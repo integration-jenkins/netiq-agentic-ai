@@ -285,6 +285,7 @@ The embedding model and vector database settings are maintained in `configs/mode
 
 The embedding model is selected through configuration rather than hardcoded into the document processing implementation. Automatic model downloading is disabled.
 
+
 ### Vector Metadata
 
 Every stored chunk includes metadata such as:
@@ -292,4 +293,72 @@ Every stored chunk includes metadata such as:
 - `source_file`
 - `document_title`
 - `page`
-- `chunk
+- `chunk`
+- `doc_type`
+- `source_path`
+
+This allows the chatbot to identify the original document and page associated with retrieved information.
+
+### Files Added or Changed
+
+| File | Purpose |
+|---|---|
+| `app/knowledge/vector_store.py` | Document extraction, chunking, embedding generation, ChromaDB storage and retrieval |
+| `app/knowledge/__init__.py` | Knowledge package initialization |
+| `scripts/ingest_knowledge.py` | Document ingestion and embedding generation entry point |
+| `configs/models.yaml` | Embedding model and knowledge indexing configuration |
+| `app/orchestrator/chat_service.py` | Knowledge retrieval integration into chat orchestration |
+| `src/api/routes/agents.py` | Knowledge agent retrieval integration |
+| `data/knowledge/` | Approved NETIQ Solution Document and User Manual |
+| `docs/knowledge_ingestion.md` | Document ingestion and execution guide |
+| `tests/unit/test_knowledge_chunking.py` | Document chunking tests |
+| `requirements.txt` | ChromaDB and PyMuPDF dependencies |
+
+### How to Run
+
+Install dependencies:
+
+```bash
+python -m pip install -r requirements.txt
+```
+
+Ensure Ollama is running and the configured embedding model is available locally:
+
+```bash
+ollama list
+```
+
+Generate document embeddings and populate ChromaDB:
+
+```bash
+python -m scripts.ingest_knowledge
+```
+
+Rebuild the vector index:
+
+```bash
+python -m scripts.ingest_knowledge --force
+```
+
+Start the FastAPI service:
+
+```bash
+python -m uvicorn src.api.app:app --host 127.0.0.1 --port 8000
+```
+
+### Storage
+
+- Original documents: `data/knowledge/`
+- Persistent vector database: `data/chromadb/`
+- Ingestion documentation: `docs/knowledge_ingestion.md`
+
+Once document ingestion is completed, the generated vectors remain persistently stored in ChromaDB. The chatbot can reuse these embeddings for subsequent questions without reprocessing the original PDFs on every request.
+
+### Validation
+
+- Document chunking unit tests added.
+- Python compilation checked.
+- YAML configuration validated.
+- Actual Ollama embedding generation and ChromaDB end-to-end retrieval require execution in the local environment.
+
+**Scope restriction:** The document embedding pipeline is limited to the NETIQ Solution Document v3.3 and NETIQ User Manual v3.5. Other knowledge files and fixed Q&A resources are not included in this PDF embedding pipeline.
