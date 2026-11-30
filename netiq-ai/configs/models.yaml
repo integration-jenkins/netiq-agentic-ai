@@ -81,3 +81,19 @@ models:
       temperature: 0.0
       max_tokens: 512
       purpose: "SQL-focused benchmark"
+
+  # Only these two approved PDFs are ingested into the local knowledge index.
+  knowledge_index:
+    fixed_qa_enabled: false
+    source_dir: "data/knowledge"
+    documents:
+      - "NETIQ_Solution_Document_v3.3_04-10-2026.pdf"
+      - "NETIQ_User_Manual_Avendum_v3.5_04-10-2026.pdf"
+    collection: "netiq_official_manuals"
+    persist_directory: "data/chromadb"
+    chunk_size: 1100
+    chunk_overlap: 180
+    embedding_batch_size: 32
+    upsert_batch_size: 64
+    top_k: 5
+    max_cosine_distance: 0.8

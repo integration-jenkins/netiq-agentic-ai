@@ -234,3 +234,62 @@ Files changed
 
 - `app/orchestrator/chat_service.py`: the fixed Q&A matcher and the guardrails, which run as step 0 of `process_chat` before export, comparison and report routing. Severity questions are also sent to the knowledge agent.
 - `data/knowledge/`: the five data files above.
+
+## Document Processing, Embedding & Vector Knowledge Base (Offline RAG)
+
+The chatbot now supports document processing and embedding generation using only the two approved NETIQ documents stored in `data/knowledge/`:
+
+- `NETIQ_Solution_Document_v3.3_04-10-2026.pdf`
+- `NETIQ_User_Manual_Avendum_v3.5_04-10-2026.pdf`
+
+No other documents are included in the document embedding pipeline.
+
+### What it does
+
+- **Document loading:** Reads the two approved PDF documents from `data/knowledge/`.
+- **Text extraction:** Extracts document text page by page using PyMuPDF.
+- **Document chunking:** Splits extracted text into manageable overlapping chunks (1100 characters with 180 characters overlap).
+- **Metadata generation:** Each chunk stores its source document, document title, page number, chunk number and document type.
+- **Offline embeddings:** Uses the locally hosted Ollama embedding model configured in `configs/models.yaml`. The configured embedding model is `qwen3-embedding:0.6b`.
+- **Vector storage:** Generates embeddings and stores them in a persistent ChromaDB collection.
+- **Knowledge retrieval:** The chatbot embeds incoming questions, searches the stored vectors and retrieves the most relevant document chunks.
+- **Grounded answers:** Retrieved document content can be used by the Knowledge Agent to generate answers based on the NETIQ Solution Document and User Manual, with source metadata available for citations.
+
+### Document Processing Architecture
+
+1. Load approved PDF documents from `data/knowledge/`.
+2. Extract and clean text page by page.
+3. Split text into overlapping chunks.
+4. Attach document and page-level metadata.
+5. Generate embeddings using the configured local Ollama embedding model.
+6. Store vectors and metadata in ChromaDB.
+7. Retrieve relevant chunks when the chatbot receives a knowledge-related question.
+8. Pass retrieved context to the Knowledge Agent for answer generation.
+
+### Configuration
+
+The embedding model and vector database settings are maintained in `configs/models.yaml`.
+
+| Configuration | Value |
+|---|---|
+| Embedding provider | Ollama (local) |
+| Embedding model | `qwen3-embedding:0.6b` |
+| Source directory | `data/knowledge/` |
+| Vector database | ChromaDB |
+| Persistent storage | `data/chromadb/` |
+| Collection | `netiq_official_manuals` |
+| Chunk size | 1100 characters |
+| Chunk overlap | 180 characters |
+| Retrieval top-k | 5 |
+| Maximum cosine distance | 0.8 |
+
+The embedding model is selected through configuration rather than hardcoded into the document processing implementation. Automatic model downloading is disabled.
+
+### Vector Metadata
+
+Every stored chunk includes metadata such as:
+
+- `source_file`
+- `document_title`
+- `page`
+- `chunk

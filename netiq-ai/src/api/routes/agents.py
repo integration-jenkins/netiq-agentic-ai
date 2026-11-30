@@ -106,13 +106,11 @@ async def test_agent(
             )
 
         if body.agent == "knowledge_retriever":
-            docs = _load_knowledge_docs()
-            q_words = set(body.question.lower().split())
-            matched = [
-                d.model_dump()
-                for d in docs
-                if q_words.intersection(set(f"{d.doc_id} {d.title} {d.content}".lower().split()))
-            ][:5]
+            try:
+                docs = _load_knowledge_docs(body.question, top_k=5)
+                matched = [d.model_dump() for d in docs]
+            except Exception as exc:
+                raise HTTPException(status_code=503, detail=f"Knowledge index unavailable: {exc}") from exc
             return AgentTestResponse(
                 status="SUCCESS",
                 agent=body.agent,
@@ -124,7 +122,10 @@ async def test_agent(
             )
 
         if body.agent == "knowledge_agent":
-            docs = _load_knowledge_docs()[:2]
+            try:
+                docs = _load_knowledge_docs(body.question, top_k=5)
+            except Exception as exc:
+                raise HTTPException(status_code=503, detail=f"Knowledge index unavailable: {exc}") from exc
             ans = await default_knowledge_agent.answer_question(body.question, documents=docs)
             return AgentTestResponse(
                 status="SUCCESS",

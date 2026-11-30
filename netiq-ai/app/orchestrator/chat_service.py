@@ -46,7 +46,7 @@ from src.session.result_store import (
     default_result_store,
 )
 from src.settings.env import PROJECT_ROOT, settings
-from src.settings.loader import load_catalog_config
+from src.settings.loader import load_catalog_config, load_models_config
 from src.tools.data_extraction.retrieval import ReportRetrievalService
 
 _CIRCLE_ALIASES = {
@@ -66,26 +66,6 @@ _CIRCLE_ALIASES = {
     "tamilnadu": "TN",
     "tn": "TN",
 }
-
-_BUILTIN_KNOWLEDGE_DOCS = [
-    KnowledgeDocument(
-        doc_id="SOP-RAN-402",
-        title="RAN Cell Availability and Incident Escalation",
-        domain="RAN",
-        content="SOP-RAN-402: eNodeB cell availability below 98.5% triggers Severity-2 and notification to the NOC RAN team.",
-    ),
-    KnowledgeDocument(
-        doc_id="GLOSSARY-NETIQ-001",
-        title="LTE / 5G Control Plane (CPLANE) vs User Plane (UPLANE)",
-        domain="RAN",
-        content=(
-            "CPLANE (Control Plane) carries signaling traffic such as RRC, S1-AP, and NG-AP used for "
-            "call setup, handover, and mobility management. UPLANE (User Plane) carries subscriber IP "
-            "data payload over GTP-U tunnels between the eNodeB/gNodeB and the core gateway (SGW/UPF)."
-        ),
-    ),
-]
-
 
 def _infer_column_type(values: list[Any]) -> str:
     """Infer column type strictly from observed non-null row values."""
@@ -140,25 +120,25 @@ def _extract_circles_from_text(text: str) -> list[str]:
     return found
 
 
-def _load_knowledge_docs() -> list[KnowledgeDocument]:
-    """Load local markdown documents from knowledge_base/ plus built-in verified SOPs."""
-    docs = list(_BUILTIN_KNOWLEDGE_DOCS)
-    kb_dir = PROJECT_ROOT / "knowledge_base"
-    if kb_dir.is_dir():
-        for md_file in sorted(kb_dir.rglob("*.md")):
-            try:
-                content = md_file.read_text(encoding="utf-8").strip()
-                if content:
-                    docs.append(
-                        KnowledgeDocument(
-                            doc_id=md_file.stem.upper(),
-                            title=md_file.stem.replace("_", " ").title(),
-                            domain=md_file.parent.name.upper(),
-                            content=content[:2000],
-                        )
-                    )
-            except OSError:
-                continue
+def _load_knowledge_docs(query: str | None = None, top_k: int = 5) -> list[KnowledgeDocument]:
+    """Retrieve chunks only from the two approved PDFs indexed in local ChromaDB."""
+    if not query:
+        return []
+    from app.knowledge.vector_store import get_knowledge_store
+
+    hits = get_knowledge_store().search(query, top_k=top_k)
+    docs: list[KnowledgeDocument] = []
+    for hit in hits:
+        meta = hit["metadata"]
+        source = str(meta["source_file"])
+        page = int(meta["page"])
+        chunk = int(meta["chunk"])
+        docs.append(KnowledgeDocument(
+            doc_id=f"{Path(source).stem}:p{page}:c{chunk}",
+            title=f"{meta['document_title']} (page {page}, chunk {chunk})",
+            domain="NETIQ",
+            content=hit["content"],
+        ))
     return docs
 
 
@@ -796,7 +776,15 @@ class ChatService:
                 or bool(_FQA_DATA_REQUEST.search(query))
                 or bool(_FQA_DEICTIC.search(query))
             )
-            hit = _fixed_qa.match(query, strict=strict, exact_only=not _FQA_QUESTION_START.search(query))
+            # Knowledge answers are sourced from the configured PDF vector index only.
+            # Legacy fixed-QA JSON is disabled unless explicitly enabled in models.yaml.
+            fixed_qa_enabled = bool(
+                load_models_config().get("knowledge_index", {}).get("fixed_qa_enabled", False)
+            )
+            hit = (
+                _fixed_qa.match(query, strict=strict, exact_only=not _FQA_QUESTION_START.search(query))
+                if fixed_qa_enabled else None
+            )
             if hit:
                 entry, score, how = hit
                 answer = entry["answer"].strip()
@@ -1126,16 +1114,23 @@ class ChatService:
         session_id: str,
         t0: float,
     ) -> ChatResponse:
-        docs = _load_knowledge_docs()
-        q_tokens = set(re.findall(r"[a-z0-9-]+", request.query.lower()))
-        scored: list[tuple[int, KnowledgeDocument]] = []
-        for doc in docs:
-            doc_tokens = set(re.findall(r"[a-z0-9-]+", f"{doc.doc_id} {doc.title} {doc.content}".lower()))
-            overlap = len(q_tokens.intersection(doc_tokens))
-            if overlap > 0:
-                scored.append((overlap, doc))
-        scored.sort(key=lambda x: x[0], reverse=True)
-        top_docs = [d for _, d in scored[:2]]
+        try:
+            top_docs = _load_knowledge_docs(request.query, top_k=5)
+        except Exception as exc:
+            elapsed_ms = int((time.perf_counter() - t0) * 1000)
+            return ChatResponse(
+                request_id=request.request_id,
+                session_id=session_id,
+                status="KNOWLEDGE_INDEX_UNAVAILABLE",
+                intent="KNOWLEDGE",
+                agent="KNOWLEDGE_AGENT",
+                answer=("The local NETIQ document index is unavailable. Install the configured dependencies, "
+                        "ensure Ollama and the embedding model are available, then run "
+                        "`python -m scripts.ingest_knowledge`. "
+                        f"Technical detail: {type(exc).__name__}: {exc}"),
+                mode=settings.netiq_api_mode.value,
+                execution_time_ms=elapsed_ms,
+            )
 
         if not top_docs:
             elapsed_ms = int((time.perf_counter() - t0) * 1000)
