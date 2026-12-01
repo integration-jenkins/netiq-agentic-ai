@@ -15,6 +15,7 @@ from __future__ import annotations
 
 import difflib
 import json
+import logging
 import math
 import os
 import re
@@ -48,6 +49,8 @@ from src.session.result_store import (
 from src.settings.env import PROJECT_ROOT, settings
 from src.settings.loader import load_catalog_config, load_models_config
 from src.tools.data_extraction.retrieval import ReportRetrievalService
+
+log = logging.getLogger(__name__)
 
 _CIRCLE_ALIASES = {
     "bihar": "BR",
@@ -121,25 +124,29 @@ def _extract_circles_from_text(text: str) -> list[str]:
 
 
 def _load_knowledge_docs(query: str | None = None, top_k: int = 5) -> list[KnowledgeDocument]:
-    """Retrieve chunks only from the two approved PDFs indexed in local ChromaDB."""
+    """Passages from the two approved PDFs, found by the hybrid retrieval in app/knowledge/retrieval
+    (keyword + vector search, reranker, relevance check).
+
+    One document per section and page; its doc_id is the citation the user sees. Nothing found returns [].
+    Raises RuntimeError when the search itself failed, so the caller can say the index is unavailable.
+    """
     if not query:
         return []
-    from app.knowledge.vector_store import get_knowledge_store
+    from app.knowledge import retrieval
 
-    hits = get_knowledge_store().search(query, top_k=top_k)
-    docs: list[KnowledgeDocument] = []
-    for hit in hits:
-        meta = hit["metadata"]
-        source = str(meta["source_file"])
-        page = int(meta["page"])
-        chunk = int(meta["chunk"])
-        docs.append(KnowledgeDocument(
-            doc_id=f"{Path(source).stem}:p{page}:c{chunk}",
-            title=f"{meta['document_title']} (page {page}, chunk {chunk})",
-            domain="NETIQ",
-            content=hit["content"],
-        ))
-    return docs
+    result = retrieval.retrieve(query, top_k=top_k)
+    if result.status == retrieval.RETRIEVAL_ERROR:
+        raise RuntimeError(result.error or "retrieval_error")
+    grouped: dict[str, tuple[str, list[str]]] = {}
+    for passage in result.passages:
+        src = passage.source
+        section = f"§{src.section}" if src.section else ""
+        doc_id = " ".join(x for x in (src.document_name, section, f"p.{src.page}") if x)
+        heading = " ".join(x for x in (section, src.section_title or "") if x)
+        title = f"{src.document_name}, {heading} (page {src.page})" if heading else f"{src.document_name} (page {src.page})"
+        grouped.setdefault(doc_id, (title, []))[1].append(passage.text)
+    return [KnowledgeDocument(doc_id=doc_id, title=title, domain="NETIQ", content="\n\n".join(texts))
+            for doc_id, (title, texts) in grouped.items()]
 
 
 # ---------------------------------------------------------------------------
@@ -1127,6 +1134,8 @@ class ChatService:
         try:
             top_docs = _load_knowledge_docs(request.query, top_k=5)
         except Exception as exc:
+            # Details stay in the log; the user gets a plain message (setup: run `python -m scripts.ingest_knowledge`).
+            log.warning("knowledge_index_unavailable", extra={"error_type": type(exc).__name__, "error_code": str(exc)[:80]})
             elapsed_ms = int((time.perf_counter() - t0) * 1000)
             return ChatResponse(
                 request_id=request.request_id,
@@ -1134,10 +1143,8 @@ class ChatService:
                 status="KNOWLEDGE_INDEX_UNAVAILABLE",
                 intent="KNOWLEDGE",
                 agent="KNOWLEDGE_AGENT",
-                answer=("The local NETIQ document index is unavailable. Install the configured dependencies, "
-                        "ensure Ollama and the embedding model are available, then run "
-                        "`python -m scripts.ingest_knowledge`. "
-                        f"Technical detail: {type(exc).__name__}: {exc}"),
+                answer=("The NETIQ document search is unavailable right now, so this question cannot be answered "
+                        "from the documents. Please try again later or contact the administrator."),
                 mode=settings.netiq_api_mode.value,
                 execution_time_ms=elapsed_ms,
             )

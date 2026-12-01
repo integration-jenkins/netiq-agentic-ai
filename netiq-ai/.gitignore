@@ -1,2 +1,11 @@
 # Log files are written at run time (configs/logging.yaml) and never go to GitHub.
 logs/
+
+# Local Python virtual environment (python -m venv .venv); each developer creates their own.
+.venv/
+
+# The local vector index is rebuilt from the PDFs with `python -m scripts.ingest_knowledge`; never commit it.
+data/chromadb/
+
+# Local model files (for example the reranker) are copied to each machine in advance; never commit them.
+data/models/

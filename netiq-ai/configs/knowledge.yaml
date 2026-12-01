@@ -1,2 +1,42 @@
-# Knowledge ingestion and retrieval configuration.
-knowledge: {}
+# Knowledge retrieval configuration (hybrid search: BM25 + vector search).
+# Ingestion settings (documents, chunk size, ChromaDB path) live in models.yaml -> knowledge_index.
+# All numbers are starting values; tune them with `python -m scripts.eval_retrieval`.
+knowledge:
+  retrieval:
+    # Load the index, keyword index, reranker and LLM in the background when the server starts,
+    # so the first question is not slow (it took 14-23 s cold).
+    warm_up_on_start: true
+    bm25:
+      k1: 1.5
+      b: 0.75
+      top_n: 10               # keyword candidates passed to fusion
+    vector:
+      top_n: 5                # existing baseline; evaluate 10
+      # Qwen3 task text added to questions only (never to documents). Measured 30 Nov on 721 approved
+      # questions: vector hit@1 18.7% -> 33.4%, hybrid hit@1 43.0% -> 49.0%. Empty = old behaviour.
+      query_instruction: "Given a question about the NETIQ network inventory platform, retrieve documentation passages that answer it"
+    fusion:
+      rrf_k: 60
+      candidates: 20          # candidates kept after RRF
+    # Cross-encoder reranking on CPU (ONNX, no torch). Measured 1 Dec on 200 questions: right passage
+    # first 53% -> 63%, about 0.33 s per question. Missing model files or an error keep the RRF order.
+    reranker:
+      enabled: true
+      model_file: data/models/ms-marco-MiniLM-L-6-v2/onnx/model.onnx
+      tokenizer_file: data/models/ms-marco-MiniLM-L-6-v2/tokenizer.json
+      max_length: 512
+      top_n: 20               # candidates re-scored
+    final_top_k: 5
+    validation:
+      # Cosine distance of the closest passage; above it the answer is NOT_FOUND. Not a confidence score.
+      # Chosen 1 Dec on 721 answerable + 57 unanswerable questions: 0.42 keeps 95.1% of real questions
+      # and rejects 48 of 57 unanswerable ones (0.8, the old value, rejected none).
+      max_distance: 0.42
+      bm25_min_score: 0.0     # used only when vector search is down
+    degraded_modes:
+      allow_bm25_only: true   # vector search down -> keyword search alone
+      allow_vector_only: true # keyword index down -> vector search alone
+    # An explicit mention of a document in the question limits the search to that file.
+    document_aliases:
+      "user manual": NETIQ_User_Manual_Avendum_v3.5_04-10-2026.pdf
+      "solution document": NETIQ_Solution_Document_v3.3_04-10-2026.pdf

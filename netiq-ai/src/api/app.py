@@ -3,6 +3,8 @@
 Routes are declared in configs/api_routes.yaml and registered here.
 """
 
+import logging
+from contextlib import asynccontextmanager
 from importlib import import_module
 
 from fastapi import FastAPI
@@ -22,9 +24,21 @@ def load_api_routes() -> list[dict]:
     return routes
 
 
+@asynccontextmanager
+async def _lifespan(app: FastAPI):
+    """At start-up, warm up the knowledge search in the background (see app/knowledge/warm_up.py)."""
+    try:
+        from app.knowledge import warm_up
+
+        warm_up.start_warm_up()
+    except Exception as exc:  # a failed warm-up must never stop the server
+        logging.getLogger(__name__).warning("knowledge_warm_up_not_started", extra={"error_type": type(exc).__name__})
+    yield
+
+
 def create_app() -> FastAPI:
     setup_logging()  # logs/ files per component, configs/logging.yaml
-    app = FastAPI(title="NetIQ Agentic AI", version="0.1.0")
+    app = FastAPI(title="NetIQ Agentic AI", version="0.1.0", lifespan=_lifespan)
 
     seen: set[tuple[str, str]] = set()
     for route in load_api_routes():

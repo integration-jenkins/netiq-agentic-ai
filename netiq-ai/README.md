@@ -148,7 +148,7 @@ What it does
 - Errors: every warning and error is also copied to `errors.log`. A crash is written with its full stack trace. The user gets a short 500 reply that includes the request ID, so a complaint can be traced.
 - Never logged: passwords, tokens, cookies, session IDs and API keys. They are replaced with `[REDACTED]` wherever they appear, even inside a URL or an error message. The question text is not logged either, only its length. Library lines that print full URLs are switched off, because the NETIQ login can send the password in the URL.
 - Format: each line in a file is one JSON object with the same core fields: `timestamp`, `level`, `module`, `event`, `request_id`, plus that event's own fields. The console shows a short, readable version.
-- Old files: at midnight each file starts fresh. The old one is kept with the date added to its name. Files are deleted after 30 days, or 90 days for `audit.log`.
+- Old files: at midnight each file starts fresh. The old one is kept with the date added to its name. Old files are never deleted automatically; clearing them is a manual decision.
 
 Log files
 
@@ -175,7 +175,7 @@ Settings (in `.env` or as environment variables)
 
 - `LOG_LEVEL`: `DEBUG`, `INFO` (default), `WARNING` or `ERROR`.
 - `LOG_DIR`: where the files go. The default is `logs/` inside this folder. The `logs/` folder is not committed to git.
-- Everything else (files, which code writes to which file, how many days to keep) is in `configs/logging.yaml`.
+- Everything else (files, which code writes to which file, keeping old files) is in `configs/logging.yaml`.
 
 Monitoring
 
@@ -362,3 +362,103 @@ Once document ingestion is completed, the generated vectors remain persistently 
 - Actual Ollama embedding generation and ChromaDB end-to-end retrieval require execution in the local environment.
 
 **Scope restriction:** The document embedding pipeline is limited to the NETIQ Solution Document v3.3 and NETIQ User Manual v3.5. Other knowledge files and fixed Q&A resources are not included in this PDF embedding pipeline.
+
+
+## Hybrid Search and Source References
+
+Knowledge questions can now be searched in two ways at once: by exact words (keyword search) and by meaning (vector search). The two result lists are merged into one, re-ordered by a small reranking model, checked for relevance, and every passage comes back with its document, section and page. It works on the chunks stored in ChromaDB and uses the same embedding model. Nothing new has to be installed: the two extra packages it uses (`onnxruntime`, `tokenizers`) already come with ChromaDB and are now also listed in `requirements.txt`.
+
+The chat now uses this search for knowledge questions (it replaces the vector-only search described above). The order is: an approved fixed Q&A answer first, when the question matches one confidently; otherwise this search. The knowledge agent receives one passage per document section and page, and the citation the user sees looks like `[NETIQ User Manual Avendum v3.5 04-10-2026 §1.2.1 p.8]`. If nothing passes the relevance check, the chat answers "INSUFFICIENT_EVIDENCE" without calling the LLM. If the search itself fails, the user gets a plain "document search is unavailable" message; the technical details go only to the log.
+
+How it works
+
+1. The question is checked: an empty question is not searched.
+2. If the question names one document ("user manual" or "solution document"), both searches look only in that document.
+3. Keyword search (BM25) and vector search run at the same time. Keyword search uses the same chunks and chunk IDs as ChromaDB, so both lists talk about the same chunks. Codes such as SOP-RAN-402, 9.10.6 or 4G are kept as one word.
+4. The two lists are merged by rank (Reciprocal Rank Fusion), so a chunk found by both searches comes first. Repeated text is dropped.
+5. A reranking model (ms-marco-MiniLM-L-6-v2, run on the CPU) reads the question together with each candidate passage and puts the best answers first. If its files are missing or it fails, the merged order is kept.
+6. The relevance check looks at how close each passage is to the question. The result is one of:
+   - `FOUND`: the passages that pass go on, best first, at most 5.
+   - `NOT_FOUND`: nothing passed, so the LLM should not be asked to guess.
+   - `RETRIEVAL_ERROR`: the search itself failed (for example, the index is missing). This is never reported as `NOT_FOUND`.
+7. Each passage gets its source from the stored metadata: document name, section number, section title, file and page. A passage without a file or page is dropped, never guessed.
+
+If Ollama is down, keyword search carries on alone and the result is marked `bm25_only`. Both fallbacks can be switched off in the settings.
+
+Changes to document processing
+
+- Each chunk now records the section it belongs to (number and title), taken from the PDF's own bookmarks. A chunk never mixes two sections.
+- The page header and footer lines (document name, "Confidential", page number) are removed before chunking. They were inside about half of all chunks.
+- The contents, document-control and revision-history pages are skipped.
+- Tables come from the Word copy of each PDF (the `.docx` with the same name in `data/knowledge/`). Word keeps every row and column, so each table is stored as clean `cell | cell` rows with its header repeated, under the same section and page as in the PDF, and marked as a table. PDF text runs table cells together, so the clean version helps the search and the LLM. If the Word copy is missing, tables are only in the PDF text (ingestion prints a warning).
+- After this change the index must be rebuilt once: `python -m scripts.ingest_knowledge --force` (1015 chunks, 242 of them tables).
+
+Results on 1 Dec 2026 (721 approved questions and their rephrasings; a hit is the right document and a page inside the expected section)
+
+| Search | Right passage first | Right passage in top 5 |
+|---|---|---|
+| Keyword only | 51.0% | 76.6% |
+| Vector only | 40.1% | 63.8% |
+| Hybrid | 54.1% | 79.1% |
+| Hybrid + reranker (what the chat gets) | **63.5%** | **84.3%** |
+
+- The section-based, cleaned chunks raised every row by 3 to 7 points compared with the first run on 30 Nov. Adding the clean tables left these numbers about the same (top 5 is 1 point lower, because a table and its PDF text can take two of the five places); their gain is in the answer, since the LLM now reads real rows and columns.
+- The vector search gets a short task instruction in front of the question (Qwen3 recommends this). Without it, vector search found the right passage first only 18.7% of the time.
+- Time per question on the dev laptop: about 0.7 seconds in the middle case (0.38 s for the embedding, 0.34 s for the reranker). The slowest 1 in 20 questions take up to 5.5 seconds; this still needs work.
+- When the server starts, a background step loads the index, the keyword index, the reranker and the LLM (`warm_up_on_start` in `configs/knowledge.yaml`). The server is ready at once; about 7 seconds later the warm-up is done. The first knowledge question then took about 5 seconds instead of about 14.
+- A larger reranker (bge-reranker-base) was tried and stopped: on the CPU it needed more than 7 seconds per question.
+- Relevance cutoff: 0.42 (it was 0.8, which let every unrelated question through). Tested on 721 real questions and 57 questions the documents cannot answer: 95.6% of real questions get an answer, and 48 of the 57 unanswerable ones are correctly told "not found". The ones that still pass are short general questions such as "weather today"; the chat's question router and the knowledge agent's own "insufficient evidence" reply are there to catch those. About 5% of real questions will get "not found" by mistake.
+
+Reranker model files (one-time, copied in advance because the server has no internet)
+
+The model is about 90 MB and is not committed. Download it once on a machine with internet, then copy the folder to the same place on the server:
+
+```bash
+python -c "from huggingface_hub import hf_hub_download as d; [d('cross-encoder/ms-marco-MiniLM-L-6-v2', f, local_dir='data/models/ms-marco-MiniLM-L-6-v2') for f in ('onnx/model.onnx', 'tokenizer.json')]"
+```
+
+Settings: `configs/knowledge.yaml` holds how many results each search returns, the merge settings, the reranker switch and model paths, the relevance cutoff, the fallbacks and the document names. Its search lines go to `logs/tools.log` as `knowledge_search`, with the question's length but never its text.
+
+Virtual environment
+
+Each developer keeps a Python virtual environment in `netiq-ai/.venv` (not committed). Create it once and install everything into it:
+
+```powershell
+python -m venv .venv
+.venv\Scripts\Activate.ps1
+python -m pip install -r requirements.txt pytest
+```
+
+Run `.venv\Scripts\Activate.ps1` in every new terminal before starting the backend, Streamlit or the tests. In VS Code, choose `.venv\Scripts\python.exe` under "Python: Select Interpreter" and new terminals use it automatically.
+
+Files added or changed
+
+- `app/knowledge/retrieval/` (new): `bm25_search.py`, `vector_search.py`, `hybrid_search.py`, `rrf.py`, `metadata_filter.py`, `deduplication.py`, `reranker.py`, `retrieval_validation.py`, `source_references.py`, `retrieval_pipeline.py`, `schemas.py`.
+- `app/knowledge/pdf_sections.py` (new): removes page headers and footers, skips the contents pages, and finds each chunk's section.
+- `app/knowledge/docx_tables.py` (new): reads the tables from the Word copy and finds their section and page in the PDF.
+- `app/knowledge/warm_up.py` (new) and `src/api/app.py`: the start-up warm-up described above.
+- `app/orchestrator/chat_service.py`: `_load_knowledge_docs` now calls the hybrid search and builds the section citations; the "index unavailable" reply no longer shows technical error text. The developer test agents in `src/api/routes/agents.py` use the same function, so they get the new search too.
+- `app/knowledge/vector_store.py`: ingestion now uses the cleaned, section-based text and stores the section in each chunk. ChromaDB's anonymous usage statistics (telemetry) are switched off, so nothing tries to leave the machine. The store is now opened only once even when the start-up warm-up and the first question ask for it at the same moment (before, one of them could fail with "index unavailable").
+- `data/knowledge/kb_unanswerable.jsonl` (new): 50 questions the documents cannot answer (off-topic, telecom questions outside NETIQ, Hinglish), used to tune the relevance cutoff. They are a first draft and should be reviewed by the team.
+- `configs/knowledge.yaml`: the retrieval settings.
+- `src/settings/loader.py`: reads `configs/knowledge.yaml`.
+- `configs/logging.yaml`: sends the search lines to `tools.log`.
+- `requirements.txt`: lists `onnxruntime` and `tokenizers`.
+- `.gitignore`: keeps `.venv/`, `data/chromadb/` and `data/models/` out of git.
+- `scripts/eval_retrieval.py` (new): measures keyword, vector, hybrid and reranked search and the relevance cutoff.
+- Tests: `tests/unit/test_hybrid_retrieval.py` (including the chat hand-off), `tests/unit/test_pdf_sections.py`, `tests/unit/test_docx_tables.py`, `tests/unit/test_knowledge_warm_up.py`, a telemetry check in `tests/unit/test_knowledge_chunking.py`, and the "index unavailable" chat reply in `tests/workflow/test_chat_and_export_api.py`.
+
+Other changes in this commit
+
+- Logging: old log files are no longer deleted after 30 days (90 for `audit.log`); they are kept until someone removes them (`configs/logging.yaml`, test in `tests/unit/test_logging.py`).
+- The CPLANE/UPLANE chat test now expects the correct answer for a question the documents do not cover: "INSUFFICIENT_EVIDENCE", not an invented explanation (`tests/workflow/test_chat_and_export_api.py`).
+
+How to try it (venv active, Ollama running, index rebuilt, reranker files downloaded)
+
+```bash
+python -m scripts.eval_retrieval --limit 100
+python -m scripts.eval_retrieval --quick   # ranking comparison only, about 5 minutes for all questions
+python -c "from app.knowledge.retrieval import retrieve; r = retrieve('How does NETIQ identify MW nodes?'); print(r.status, [(s.document_name, s.section, s.page) for s in r.sources])"
+```
+
+Run the tests: `python -m pytest tests/unit/test_hybrid_retrieval.py tests/unit/test_pdf_sections.py`

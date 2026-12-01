@@ -129,18 +129,18 @@ def test_setting_up_twice_still_writes_each_line_once(app_and_logs):
     assert len(lines(log_dir, "api", "request_done")) == 1
 
 
-def test_files_rotate_at_midnight_and_old_ones_are_deleted(app_and_logs):
+def test_files_rotate_at_midnight_and_old_ones_are_never_deleted(app_and_logs):
     client, log_dir = app_and_logs
     handlers = {h.baseFilename.rsplit("\\", 1)[-1].rsplit("/", 1)[-1]: h
                 for name in ("src.api", "netiq.audit") for h in logging.getLogger(name).handlers if hasattr(h, "baseFilename")}
-    assert handlers["api.log"].when == "MIDNIGHT" and handlers["api.log"].backupCount == 30
-    assert handlers["audit.log"].backupCount == 90
+    assert handlers["api.log"].when == "MIDNIGHT"
+    assert handlers["audit.log"].backupCount == 0  # audit had its own limit before; it must keep everything too
 
     for n in range(1, 41):  # 40 old days on disk
         (log_dir / f"api.log.{date(2026, 10, 1) + timedelta(days=n)}").write_text("")
     client.get("/health")
     handlers["api.log"].doRollover()
-    assert len(list(log_dir.glob("api.log.*"))) == 30
+    assert len(list(log_dir.glob("api.log.*"))) == 41  # the 40 old days plus the file just rotated
 
 
 def test_monitoring_summary_counts_requests_refusals_and_llm_calls(app_and_logs):

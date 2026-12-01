@@ -103,6 +103,16 @@ def load_models_config() -> dict[str, Any]:
     return data["models"]
 
 
+@lru_cache(maxsize=1)
+def load_knowledge_config() -> dict[str, Any]:
+    """Load knowledge retrieval configuration from `configs/knowledge.yaml`."""
+    path = settings.config_dir / "knowledge.yaml"
+    data = load_yaml_file(path)
+    if not isinstance(data, dict) or not isinstance(data.get("knowledge"), dict):
+        raise ConfigurationError(f"Malformed knowledge configuration in {path}: 'knowledge' key missing")
+    return data["knowledge"]
+
+
 def load_report_definition(report_id: str) -> dict[str, Any]:
     """Load an individual report definition by report ID or report code.
     
@@ -135,3 +145,4 @@ def clear_config_cache() -> None:
     load_allowed_apis_config.cache_clear()
     load_catalog_config.cache_clear()
     load_models_config.cache_clear()
+    load_knowledge_config.cache_clear()

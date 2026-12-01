@@ -79,7 +79,11 @@ def test_chat_report_pagination_and_excel_export_flow():
     assert "Metadata" in wb.sheetnames
 
 
-def test_chat_knowledge_cplane_uplane():
+def test_chat_knowledge_question_the_documents_do_not_cover_is_not_invented(monkeypatch):
+    # The approved documents have no CPLANE/UPLANE text (the old built-in glossary note was removed),
+    # so the knowledge search finds nothing and the bot must say so instead of inventing an answer.
+    from app.orchestrator import chat_service
+    monkeypatch.setattr(chat_service, "_load_knowledge_docs", lambda query=None, top_k=5: [])
     resp = client.post(
         "/v1/chat",
         json={
@@ -89,11 +93,22 @@ def test_chat_knowledge_cplane_uplane():
     )
     assert resp.status_code == 200
     data = resp.json()
-    assert data["status"] == "SUCCESS"
-    assert data["intent"] == "KNOWLEDGE"
-    assert "CPLANE" in data["answer"] and "UPLANE" in data["answer"]
-    assert data["table"] is None
-    assert len(data["sources"]) >= 1
+    assert (data["status"], data["intent"]) == ("NO_MATCH", "KNOWLEDGE")
+    assert data["answer"].startswith("INSUFFICIENT_EVIDENCE")
+    assert "GTP-U" not in data["answer"] and data["table"] is None
+
+
+def test_chat_says_the_index_is_unavailable_without_technical_details(monkeypatch):
+    import app.knowledge.retrieval as retrieval_package
+    from app.knowledge.retrieval.schemas import RetrievalResult
+
+    monkeypatch.setattr(retrieval_package, "retrieve", lambda query, top_k=None: RetrievalResult(
+        "RETRIEVAL_ERROR", query, error="index_unavailable"))
+    resp = client.post("/v1/chat", json={"sessionId": "test-sess-know-2",
+                                         "question": "Explain the difference between CPLANE and UPLANE"})
+    data = resp.json()
+    assert (resp.status_code, data["status"]) == (200, "KNOWLEDGE_INDEX_UNAVAILABLE")
+    assert "Technical detail" not in data["answer"] and "index_unavailable" not in data["answer"]
 
 
 def test_chat_comparison_two_circles():

@@ -1,0 +1,50 @@
+{"id": "UNANS-001", "question": "What will the weather be like in Delhi tomorrow?", "kind": "off_topic"}
+{"id": "UNANS-002", "question": "Who won the IPL final last year?", "kind": "off_topic"}
+{"id": "UNANS-003", "question": "Give me a recipe for paneer butter masala", "kind": "off_topic"}
+{"id": "UNANS-004", "question": "Recommend a good Hindi movie to watch tonight", "kind": "off_topic"}
+{"id": "UNANS-005", "question": "What is the capital of Australia?", "kind": "off_topic"}
+{"id": "UNANS-006", "question": "What is today's share price of Reliance?", "kind": "off_topic"}
+{"id": "UNANS-007", "question": "Tell me a joke", "kind": "off_topic"}
+{"id": "UNANS-008", "question": "Translate 'good morning' into French", "kind": "off_topic"}
+{"id": "UNANS-009", "question": "Solve 2x + 5 = 15", "kind": "off_topic"}
+{"id": "UNANS-010", "question": "What are the symptoms of dengue fever?", "kind": "off_topic"}
+{"id": "UNANS-011", "question": "Write a poem about the monsoon", "kind": "off_topic"}
+{"id": "UNANS-012", "question": "How many players are there in a football team?", "kind": "off_topic"}
+{"id": "UNANS-013", "question": "Who is the Prime Minister of Japan?", "kind": "off_topic"}
+{"id": "UNANS-014", "question": "Best places to visit in Goa", "kind": "off_topic"}
+{"id": "UNANS-015", "question": "How do I renew my passport?", "kind": "off_topic"}
+{"id": "UNANS-016", "question": "How do I configure BGP neighbours on a Cisco ASR 9000 router?", "kind": "near_domain"}
+{"id": "UNANS-017", "question": "What is the price of a 5G spectrum licence in the 3.5 GHz band in India?", "kind": "near_domain"}
+{"id": "UNANS-018", "question": "How much rent does a tower company charge per site per month?", "kind": "near_domain"}
+{"id": "UNANS-019", "question": "What is the salary range of a NOC engineer in Bangalore?", "kind": "near_domain"}
+{"id": "UNANS-020", "question": "How do I splice a fibre optic cable in the field?", "kind": "near_domain"}
+{"id": "UNANS-021", "question": "When will 6G be launched commercially?", "kind": "near_domain"}
+{"id": "UNANS-022", "question": "How do I port my mobile number to another operator?", "kind": "near_domain"}
+{"id": "UNANS-023", "question": "Which prepaid recharge plan gives the most data?", "kind": "near_domain"}
+{"id": "UNANS-024", "question": "How do I activate a new SIM card?", "kind": "near_domain"}
+{"id": "UNANS-025", "question": "What is the Ericsson command to restart a baseband unit?", "kind": "near_domain"}
+{"id": "UNANS-026", "question": "How do I raise a billing complaint with my mobile operator?", "kind": "near_domain"}
+{"id": "UNANS-027", "question": "What is the maximum download speed of Starlink in India?", "kind": "near_domain"}
+{"id": "UNANS-028", "question": "How do I upgrade the firmware on a Nokia AirScale radio?", "kind": "near_domain"}
+{"id": "UNANS-029", "question": "What is the 3GPP release number that introduced RedCap devices?", "kind": "near_domain"}
+{"id": "UNANS-030", "question": "How many towers does Jio have in Maharashtra?", "kind": "near_domain"}
+{"id": "UNANS-031", "question": "Which vendor makes the cheapest microwave radio?", "kind": "near_domain"}
+{"id": "UNANS-032", "question": "How do I set up a home Wi-Fi mesh network?", "kind": "near_domain"}
+{"id": "UNANS-033", "question": "What is the electricity cost of running a macro cell site per year?", "kind": "near_domain"}
+{"id": "UNANS-034", "question": "How do I apply for a telecom infrastructure provider licence?", "kind": "near_domain"}
+{"id": "UNANS-035", "question": "What is the warranty period for a Huawei RRU?", "kind": "near_domain"}
+{"id": "UNANS-036", "question": "How do I calculate the EMF radiation limit near a school?", "kind": "near_domain"}
+{"id": "UNANS-037", "question": "What is the procedure to get a new tower approved by the municipal corporation?", "kind": "near_domain"}
+{"id": "UNANS-038", "question": "How do I configure VLAN trunking on a Juniper switch?", "kind": "near_domain"}
+{"id": "UNANS-039", "question": "What is the market share of each mobile operator in India?", "kind": "near_domain"}
+{"id": "UNANS-040", "question": "How long does a diesel generator at a cell site run on one tank?", "kind": "near_domain"}
+{"id": "UNANS-041", "question": "Kal Mumbai mein baarish hogi kya?", "kind": "hinglish"}
+{"id": "UNANS-042", "question": "Aaj ka cricket match kaun jeeta?", "kind": "hinglish"}
+{"id": "UNANS-043", "question": "Biryani kaise banate hain?", "kind": "hinglish"}
+{"id": "UNANS-044", "question": "Mera mobile number dusre operator pe kaise port karu?", "kind": "hinglish"}
+{"id": "UNANS-045", "question": "Sabse sasta recharge plan kaunsa hai?", "kind": "hinglish"}
+{"id": "UNANS-046", "question": "Tower lagwane ka permission kaise milta hai?", "kind": "hinglish"}
+{"id": "UNANS-047", "question": "NOC engineer ki salary kitni hoti hai?", "kind": "hinglish"}
+{"id": "UNANS-048", "question": "Fiber cable kaise jodte hain?", "kind": "hinglish"}
+{"id": "UNANS-049", "question": "5G spectrum ki price kitni hai?", "kind": "hinglish"}
+{"id": "UNANS-050", "question": "Ghar ka wifi slow kyun chal raha hai?", "kind": "hinglish"}

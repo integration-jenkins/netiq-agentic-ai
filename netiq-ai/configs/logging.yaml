@@ -4,8 +4,8 @@
 # Every part of the code logs under its module name (logging.getLogger(__name__)), and the
 # "loggers" section below sends each part to its own file in LOG_DIR (default: logs/).
 # Warnings and errors from every part are also copied into errors.log, and everything is shown
-# in the terminal. Files hold one JSON object per line; a new file starts every midnight and
-# files older than backupCount days are deleted. LOG_LEVEL in .env sets the level (default INFO).
+# in the terminal. Files hold one JSON object per line; a new file starts every midnight and old
+# files are never deleted automatically (backupCount: 0). LOG_LEVEL in .env sets the level (default INFO).
 # ponytail: one server process per log folder. If the server is ever run with several workers,
 # give each worker its own LOG_DIR (or add a QueueHandler), else they clash at midnight rotation.
 version: 1
@@ -22,7 +22,7 @@ handlers:
     class: logging.handlers.TimedRotatingFileHandler
     filename: app.log
     when: midnight
-    backupCount: 30                # days of old files kept
+    backupCount: 0                 # 0 = keep every old file; logs are never deleted automatically
     encoding: utf-8
     delay: true                    # a file is created on its first line
     formatter: json
@@ -31,7 +31,7 @@ handlers:
   agents:   {<<: *file, filename: agents.log}     # orchestrator and agents: route chosen, agent run
   tools:    {<<: *file, filename: tools.log}      # NETIQ API calls and report tools: time, rows
   database: {<<: *file, filename: database.log}   # chat DB and Oracle: failures, clean-ups
-  audit:    {<<: *file, filename: audit.log, backupCount: 90}   # logins, logouts, refused requests
+  audit:    {<<: *file, filename: audit.log}      # logins, logouts, refused requests
   errors:   {<<: *file, filename: errors.log, level: WARNING}   # copy of every warning and error
   console:
     class: logging.StreamHandler
@@ -46,6 +46,7 @@ loggers:
   app.orchestrator:        {handlers: [agents, errors, console], propagate: false}
   src.tools:               {handlers: [tools, errors, console], propagate: false}
   src.adapters.netiq_http: {handlers: [tools, errors, console], propagate: false}
+  app.knowledge.retrieval: {handlers: [tools, errors, console], propagate: false}
   src.session.chat_store:  {handlers: [database, errors, console], propagate: false}
   src.adapters.oracle:     {handlers: [database, errors, console], propagate: false}
 

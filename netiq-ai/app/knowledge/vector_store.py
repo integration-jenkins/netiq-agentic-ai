@@ -6,11 +6,15 @@ from __future__ import annotations
 
 import hashlib
 import logging
+import threading
+from collections import Counter
 from pathlib import Path
 from typing import Any
 
 import httpx
 
+from app.knowledge.docx_tables import table_records
+from app.knowledge.pdf_sections import DEFAULT_SKIP_SECTIONS, iter_sections, parse_heading
 from src.settings.env import PROJECT_ROOT
 from src.settings.loader import load_models_config
 
@@ -76,9 +80,11 @@ class OfflineKnowledgeStore:
         self.timeout = float(load_models_config().get("timeout_seconds", 60))
         try:
             import chromadb
+            from chromadb.config import Settings
         except ImportError as exc:
             raise RuntimeError("chromadb is not installed; run `pip install -r requirements.txt`") from exc
-        self.client = chromadb.PersistentClient(path=str(self.db_dir))
+        # Offline rule: ChromaDB must never try to send its anonymous usage statistics anywhere.
+        self.client = chromadb.PersistentClient(path=str(self.db_dir), settings=Settings(anonymized_telemetry=False))
         self.collection = self.client.get_or_create_collection(
             name=str(self.cfg.get("collection", "netiq_manuals")),
             metadata={"hnsw:space": "cosine", "embedding_model": self.model},
@@ -121,24 +127,45 @@ class OfflineKnowledgeStore:
         except ImportError as exc:
             raise RuntimeError("PyMuPDF is not installed; run `pip install -r requirements.txt`") from exc
         records: list[tuple[str, str, dict[str, Any]]] = []
-        total_pages = 0
+        total_pages = table_chunks = 0
+        skip_sections = self.cfg.get("skip_sections") or DEFAULT_SKIP_SECTIONS
         for pdf_path in self.pdf_paths:
             with fitz.open(pdf_path) as pdf:
                 total_pages += len(pdf)
-                for page_no, page in enumerate(pdf, start=1):
-                    page_text = page.get_text("text")
-                    for chunk_no, chunk in enumerate(_chunks(page_text, chunk_size, overlap), start=1):
+                chunks_on_page: Counter[int] = Counter()
+                # Page headers/footers and contents pages are dropped; a chunk never spans two sections.
+                for page_no, heading, text in iter_sections(pdf, skip_sections):
+                    section, section_title = parse_heading(heading)
+                    for chunk in _chunks(text, chunk_size, overlap):
+                        chunks_on_page[page_no] += 1
+                        chunk_no = chunks_on_page[page_no]
                         digest = hashlib.sha256(
                             f"{pdf_path.name}|{page_no}|{chunk_no}|{chunk}".encode("utf-8")
                         ).hexdigest()
-                        records.append((digest, chunk, {
+                        metadata: dict[str, Any] = {
                             "source_file": pdf_path.name,
                             "document_title": pdf_path.stem.replace("_", " "),
                             "page": page_no,
                             "chunk": chunk_no,
                             "doc_type": "NETIQ_OFFICIAL_DOCUMENTATION",
                             "source_path": f"data/knowledge/{pdf_path.name}",
-                        }))
+                        }
+                        if section:
+                            metadata["section"] = section
+                        if section_title:
+                            metadata["section_title"] = section_title
+                        records.append((digest, chunk, metadata))
+
+                # Tables as clean "cell | cell" rows from the Word copy with the same name, when it is present.
+                docx_path = pdf_path.with_suffix(".docx")
+                if docx_path.is_file():
+                    base = {"source_file": pdf_path.name, "document_title": pdf_path.stem.replace("_", " "),
+                            "doc_type": "NETIQ_OFFICIAL_DOCUMENTATION", "source_path": f"data/knowledge/{docx_path.name}"}
+                    tables = table_records(pdf, docx_path, base, chunk_size, skip_sections)
+                    table_chunks += len(tables)
+                    records.extend(tables)
+                else:
+                    log.warning("Word copy %s not found; tables are indexed only as PDF text", docx_path.name)
 
         if not records:
             raise RuntimeError("No extractable text found in the configured PDF documents")
@@ -164,7 +191,7 @@ class OfflineKnowledgeStore:
             "status": "SUCCESS", "collection": self.collection.name,
             "embedding_model": self.model, "documents": len(self.pdf_paths),
             "pages": total_pages,
-            "chunks_processed": len(records), "vectors_stored": self.collection.count(),
+            "chunks_processed": len(records), "table_chunks": table_chunks, "vectors_stored": self.collection.count(),
             "persist_directory": str(self.db_dir),
         }
 
@@ -190,9 +217,15 @@ class OfflineKnowledgeStore:
 
 
 _default_store: OfflineKnowledgeStore | None = None
+_store_lock = threading.Lock()
+
 
 def get_knowledge_store() -> OfflineKnowledgeStore:
+    """One store per process. The lock matters: the start-up warm-up and the first chat question can ask
+    at the same time, and two ChromaDB clients opened together fail ("Could not connect to tenant")."""
     global _default_store
     if _default_store is None:
-        _default_store = OfflineKnowledgeStore()
+        with _store_lock:
+            if _default_store is None:
+                _default_store = OfflineKnowledgeStore()
     return _default_store
