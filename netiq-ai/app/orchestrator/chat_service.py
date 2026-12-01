@@ -776,10 +776,12 @@ class ChatService:
                 or bool(_FQA_DATA_REQUEST.search(query))
                 or bool(_FQA_DEICTIC.search(query))
             )
-            # Knowledge answers are sourced from the configured PDF vector index only.
-            # Legacy fixed-QA JSON is disabled unless explicitly enabled in models.yaml.
+            # Order of answering for knowledge questions:
+            #   1) approved fixed Q&A JSON (verbatim answer) when a question matches confidently;
+            #   2) otherwise fall through to the PDF embeddings (vector search) below.
+            # Set knowledge_index.fixed_qa_enabled: false in models.yaml to turn the JSON step off.
             fixed_qa_enabled = bool(
-                load_models_config().get("knowledge_index", {}).get("fixed_qa_enabled", False)
+                load_models_config().get("knowledge_index", {}).get("fixed_qa_enabled", True)
             )
             hit = (
                 _fixed_qa.match(query, strict=strict, exact_only=not _FQA_QUESTION_START.search(query))
@@ -943,6 +945,14 @@ class ChatService:
                 )
         else:
             sel = default_report_selector.select_report(query)
+            if sel.status == "NO_MATCH" and (
+                _FQA_QUESTION_START.search(query)
+                and not q_lower.startswith(_FQA_STRICT_START)
+                and not _FQA_DATA_REQUEST.search(query)
+                and not _FQA_DEICTIC.search(query)
+            ):
+                # Not in the fixed Q&A JSON and not a report request -> search the PDF embeddings.
+                return await self._handle_knowledge(request, user, session_id, t0)
             if sel.status == "NO_MATCH":
                 elapsed_ms = int((time.perf_counter() - t0) * 1000)
                 return ChatResponse(

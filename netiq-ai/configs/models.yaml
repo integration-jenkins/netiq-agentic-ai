@@ -84,7 +84,7 @@ models:
 
   # Only these two approved PDFs are ingested into the local knowledge index.
   knowledge_index:
-    fixed_qa_enabled: false
+    fixed_qa_enabled: true
     source_dir: "data/knowledge"
     documents:
       - "NETIQ_Solution_Document_v3.3_04-10-2026.pdf"
