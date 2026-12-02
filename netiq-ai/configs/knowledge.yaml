@@ -38,5 +38,5 @@ knowledge:
       allow_vector_only: true # keyword index down -> vector search alone
     # An explicit mention of a document in the question limits the search to that file.
     document_aliases:
-      "user manual": NETIQ_User_Manual_Avendum_v3.5_04-10-2026.pdf
-      "solution document": NETIQ_Solution_Document_v3.3_04-10-2026.pdf
+      "user manual": NETIQ_User_Manual_Knowledge_Base.md
+      "solution document": NETIQ_Solution_Document_Knowledge_Base.md

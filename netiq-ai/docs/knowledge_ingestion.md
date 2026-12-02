@@ -2,14 +2,14 @@
 
 ## Approved source boundary
 
-The vector pipeline reads **only** the two filenames listed under `models.knowledge_index.documents` in `configs/models.yaml`: the NETIQ Solution Document and NETIQ User Manual. It does not crawl the rest of `data/knowledge`, `knowledge_base/`, or other folders. The legacy fixed-Q&A JSON matcher is disabled (`fixed_qa_enabled: false`) so factual knowledge answers flow through this PDF-backed index instead. Each extracted chunk records its source filename, page number, chunk number, document title, and relative source path.
+The vector pipeline reads **only** the two markdown files listed under `models.knowledge_index.documents` in `configs/models.yaml`: `NETIQ_Solution_Document_Knowledge_Base.md` and `NETIQ_User_Manual_Knowledge_Base.md` (the knowledge-base versions of the NETIQ Solution Document and User Manual). It does not crawl the rest of `data/knowledge`, `knowledge_base/`, or other folders. The legacy fixed-Q&A JSON matcher is disabled (`fixed_qa_enabled: false`) so factual knowledge answers flow through this markdown-backed index instead. Each chunk records its source filename, section number and title, section path, chunk number, document title, and relative source path. Markdown has no pages, so no page number is stored and answers cite the section (for example `§9.10.6.4`).
 
 ## Architecture
 
-1. PyMuPDF extracts text page by page from the configured PDFs.
-2. Text is normalized and split into overlapping chunks (`chunk_size`, `chunk_overlap`).
+1. `app/knowledge/markdown_sections.py` reads each `.md` file and opens a new section at every numbered heading (and every top-level heading); unnumbered sub-headings stay inside their section.
+2. Each section is split into chunks of about `chunk_size` characters: paragraphs and list items stay whole, tables are cut between rows with the header repeated, and every chunk starts with its section path (`Section: 9 Module-Wise System Design > 9.10 ... > 9.10.6.4 ...`) so it is findable by section number and by topic. Very long paragraphs are cut at word boundaries with `chunk_overlap`.
 3. The embedding model is read from `models.registry.embedding.tag`; the Ollama base URL and timeout come from the same `models.yaml`. No cloud API or model auto-download is used.
-4. ChromaDB persists vectors and metadata under `data/chromadb/`, collection `netiq_official_manuals`.
+4. ChromaDB persists vectors and metadata under `data/chromadb/`, collection `netiq_official_manuals_md` (the earlier PDF-based collection `netiq_official_manuals` is not used and can be deleted).
 5. The knowledge route embeds the user query with the same model, performs cosine vector search, and passes the top chunks to the grounded knowledge agent.
 
 ## Setup and ingestion
@@ -39,7 +39,7 @@ Recreate the collection from scratch:
 python -m scripts.ingest_knowledge --force
 ```
 
-The normal run is idempotent: chunk IDs are content-addressed and re-ingestion upserts them. If a PDF changes, old chunks from that PDF may remain; use `--force` to guarantee a clean rebuild.
+The normal run is idempotent: chunk IDs are content-addressed and re-ingestion upserts them. If a knowledge file changes, old chunks from that file may remain; use `--force` to guarantee a clean rebuild.
 
 ## Configuration
 
@@ -47,4 +47,12 @@ Edit `configs/models.yaml` → `models.knowledge_index` for the two approved fil
 
 ## Runtime
 
-The `KNOWLEDGE` chat path and developer `knowledge_retriever` test agent both query ChromaDB. Returned source references include document name and page/chunk IDs. If the index is missing or Ollama is unavailable, the chat response reports that the knowledge index is unavailable rather than silently falling back to unrelated files.
+The `KNOWLEDGE` chat path and developer `knowledge_retriever` test agent both query ChromaDB. Returned source references include document name, section and chunk IDs. If the index is missing or Ollama is unavailable, the chat response reports that the knowledge index is unavailable rather than silently falling back to unrelated files.
+
+## Switching from the PDFs to the markdown files
+
+1. Put the two `*_Knowledge_Base.md` files in `data/knowledge/` (they are already listed in `configs/models.yaml`).
+2. Run `python -m scripts.ingest_knowledge --force` with Ollama running. This builds the new collection `netiq_official_manuals_md`.
+3. Run `python -m scripts.eval_retrieval` to re-check retrieval quality. It now scores a hit by section (the gold section or one of its sub-sections) instead of by PDF page range. The `max_distance`, `top_n` and reranker settings in `configs/knowledge.yaml` were tuned on the PDF chunks, so re-tune them from this report if the numbers move.
+
+The PDF reader (`pdf_sections.py`, `docx_tables.py`) is still in the code: listing a `.pdf` under `documents` indexes it the old way.

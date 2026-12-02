@@ -82,14 +82,15 @@ models:
       max_tokens: 512
       purpose: "SQL-focused benchmark"
 
-  # Only these two approved PDFs are ingested into the local knowledge index.
+  # Only these two approved markdown knowledge files are ingested into the local knowledge index.
   knowledge_index:
     fixed_qa_enabled: true
     source_dir: "data/knowledge"
     documents:
-      - "NETIQ_Solution_Document_v3.3_04-10-2026.pdf"
-      - "NETIQ_User_Manual_Avendum_v3.5_04-10-2026.pdf"
-    collection: "netiq_official_manuals"
+      - "NETIQ_Solution_Document_Knowledge_Base.md"
+      - "NETIQ_User_Manual_Knowledge_Base.md"
+    # New collection name: the old "netiq_official_manuals" holds the PDF-based chunks and is left untouched.
+    collection: "netiq_official_manuals_md"
     persist_directory: "data/chromadb"
     chunk_size: 1100
     chunk_overlap: 180

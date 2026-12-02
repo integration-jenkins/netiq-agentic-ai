@@ -124,10 +124,10 @@ def _extract_circles_from_text(text: str) -> list[str]:
 
 
 def _load_knowledge_docs(query: str | None = None, top_k: int = 5) -> list[KnowledgeDocument]:
-    """Passages from the two approved PDFs, found by the hybrid retrieval in app/knowledge/retrieval
+    """Passages from the two approved knowledge files, found by the hybrid retrieval in app/knowledge/retrieval
     (keyword + vector search, reranker, relevance check).
 
-    One document per section and page; its doc_id is the citation the user sees. Nothing found returns [].
+    One document per section (and page, for PDF sources); its doc_id is the citation the user sees. Nothing found returns [].
     Raises RuntimeError when the search itself failed, so the caller can say the index is unavailable.
     """
     if not query:
@@ -141,9 +141,11 @@ def _load_knowledge_docs(query: str | None = None, top_k: int = 5) -> list[Knowl
     for passage in result.passages:
         src = passage.source
         section = f"§{src.section}" if src.section else ""
-        doc_id = " ".join(x for x in (src.document_name, section, f"p.{src.page}") if x)
+        page = f"p.{src.page}" if src.page is not None else ""
+        doc_id = " ".join(x for x in (src.document_name, section or (src.section_title if src.page is None else ""), page) if x)
         heading = " ".join(x for x in (section, src.section_title or "") if x)
-        title = f"{src.document_name}, {heading} (page {src.page})" if heading else f"{src.document_name} (page {src.page})"
+        where = f" (page {src.page})" if src.page is not None else ""
+        title = f"{src.document_name}, {heading}{where}" if heading else f"{src.document_name}{where}"
         grouped.setdefault(doc_id, (title, []))[1].append(passage.text)
     return [KnowledgeDocument(doc_id=doc_id, title=title, domain="NETIQ", content="\n\n".join(texts))
             for doc_id, (title, texts) in grouped.items()]

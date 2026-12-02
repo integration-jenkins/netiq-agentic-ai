@@ -5,8 +5,8 @@ Run from the netiq-ai folder, with Ollama running and the index built (`python -
     python -m scripts.eval_retrieval --limit 100  # a random sample
 
 Gold answers come from data/knowledge/netiq_chatbot_knowledge_base.json (document + section per entry).
-A hit is a passage from the same document whose page lies inside the gold section's pages, taken
-from the PDF outline. ponytail: page-level until ingestion stores section metadata; then compare sections.
+A hit is a passage from the same document whose section is the gold section or one of its
+sub-sections (ingestion stores the heading number of every chunk, so no page ranges are needed).
 """
 from __future__ import annotations
 
@@ -22,24 +22,23 @@ import statistics
 import time
 from pathlib import Path
 
-from app.knowledge.pdf_sections import section_ranges  # noqa: F401  (also used by tests)
-
 ROOT = Path(__file__).resolve().parents[1]
 KB_FILE = ROOT / "data" / "knowledge" / "netiq_chatbot_knowledge_base.json"
 TESTSET_FILE = ROOT / "data" / "knowledge" / "kb_testset.jsonl"
 UNANSWERABLE_FILE = ROOT / "data" / "knowledge" / "kb_unanswerable.jsonl"  # questions the documents cannot answer
 
-Gold = list[tuple[str, int, int]]  # (source_file, first page, last page)
+Gold = list[tuple[str, str]]  # (source_file, section number, e.g. "9.10.6")
 
 
 def first_hit_rank(metadatas: list[dict], gold: Gold) -> int | None:
     for rank, m in enumerate(metadatas, start=1):
-        if any(m.get("source_file") == f and a <= int(m.get("page", -1)) <= b for f, a, b in gold):
+        section = str(m.get("section") or "")
+        if any(m.get("source_file") == f and section and (section == n or section.startswith(n + ".")) for f, n in gold):
             return rank
     return None
 
 
-def load_cases(aliases: dict[str, str], ranges: dict[str, dict[str, tuple[int, int]]]) -> list[tuple[str, Gold]]:
+def load_cases(aliases: dict[str, str]) -> list[tuple[str, Gold]]:
     from app.knowledge.retrieval.metadata_filter import detect
 
     cases = []
@@ -48,8 +47,8 @@ def load_cases(aliases: dict[str, str], ranges: dict[str, dict[str, tuple[int, i
         for ref in entry.get("source_references") or []:
             source_file = detect(str(ref.get("document", "")), aliases).get("source_file")
             for number in re.findall(r"§\s*(\d+(?:\.\d+)*)", str(ref.get("section", ""))):
-                if source_file and number in ranges.get(source_file, {}):
-                    gold.append((source_file, *ranges[source_file][number]))
+                if source_file:
+                    gold.append((source_file, number))
         if gold:
             cases += [(q, gold) for q in [entry["question"], *(entry.get("alternate_questions") or [])]]
     return cases
@@ -70,8 +69,6 @@ def main() -> None:
     parser.add_argument("--quick", action="store_true", help="ranking comparison only; skip the slower full-pipeline run")
     args = parser.parse_args()
 
-    import pymupdf as fitz
-
     from app.knowledge.retrieval import FOUND, NOT_FOUND, reranker, retrieve
     from app.knowledge.retrieval.bm25_search import index_for
     from app.knowledge.retrieval.rrf import fuse
@@ -81,11 +78,7 @@ def main() -> None:
 
     cfg = load_knowledge_config()["retrieval"]
     store = get_knowledge_store()
-    ranges = {}
-    for source_file in set(cfg["document_aliases"].values()):
-        with fitz.open(ROOT / "data" / "knowledge" / source_file) as pdf:
-            ranges[source_file] = section_ranges(pdf.get_toc(), len(pdf))
-    cases = load_cases(cfg["document_aliases"], ranges)
+    cases = load_cases(cfg["document_aliases"])
     if args.limit:
         random.Random(args.seed).shuffle(cases)
         cases = cases[: args.limit]

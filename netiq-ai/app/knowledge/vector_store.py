@@ -1,6 +1,8 @@
-"""PDF -> chunk -> local Ollama embeddings -> persistent ChromaDB pipeline.
+"""Knowledge file -> chunk -> local Ollama embeddings -> persistent ChromaDB pipeline.
 
-Only the two explicitly configured PDFs under data/knowledge are indexed.
+Only the explicitly configured files under data/knowledge are indexed: the two approved markdown
+knowledge files (solution document and user manual). A configured .pdf is still read the old way
+(with its Word copy for tables), but the default configuration uses markdown only.
 """
 from __future__ import annotations
 
@@ -14,6 +16,7 @@ from typing import Any
 import httpx
 
 from app.knowledge.docx_tables import table_records
+from app.knowledge.markdown_sections import chunk_section, iter_sections as iter_markdown_sections
 from app.knowledge.pdf_sections import DEFAULT_SKIP_SECTIONS, iter_sections, parse_heading
 from src.settings.env import PROJECT_ROOT
 from src.settings.loader import load_models_config
@@ -29,20 +32,23 @@ def _config() -> dict[str, Any]:
     return cfg
 
 
-def _paths() -> tuple[Path, Path]:
+_SUPPORTED_SUFFIXES = (".md", ".pdf")
+
+
+def _paths() -> tuple[Path, list[Path]]:
     cfg = _config()
     source_dir = (PROJECT_ROOT / cfg.get("source_dir", "data/knowledge")).resolve()
     db_dir = (PROJECT_ROOT / cfg.get("persist_directory", "data/chromadb")).resolve()
     allowed = cfg.get("documents", [])
     if not allowed:
-        raise ValueError("No PDF documents configured in models.knowledge_index.documents")
+        raise ValueError("No documents configured in models.knowledge_index.documents")
     paths = []
     for name in allowed:
         path = (source_dir / str(name)).resolve()
-        if source_dir not in path.parents or path.suffix.lower() != ".pdf":
-            raise ValueError(f"Knowledge source must be a PDF inside data/knowledge: {name}")
+        if source_dir not in path.parents or path.suffix.lower() not in _SUPPORTED_SUFFIXES:
+            raise ValueError(f"Knowledge source must be a .md (or .pdf) file inside data/knowledge: {name}")
         if not path.is_file():
-            raise FileNotFoundError(f"Configured knowledge PDF not found: {path}")
+            raise FileNotFoundError(f"Configured knowledge file not found: {path}")
         paths.append(path)
     return db_dir, paths
 
@@ -67,12 +73,48 @@ def _chunks(text: str, size: int, overlap: int) -> list[str]:
     return result
 
 
+def _markdown_records(path: Path, chunk_size: int, overlap: int) -> list[tuple[str, str, dict[str, Any]]]:
+    """One markdown knowledge file as (id, text, metadata) records.
+
+    There are no pages in markdown, so a chunk is traced to its heading: `section` and `section_title`
+    (the nearest numbered heading), `section_path` (all headings above it) and its chunk number inside
+    that section. Chunk IDs are content-addressed, so re-ingesting an unchanged file changes nothing.
+    """
+    text = path.read_text(encoding="utf-8")
+    title = path.stem.replace("_", " ")
+    records: list[tuple[str, str, dict[str, Any]]] = []
+    seen: Counter[str] = Counter()
+    for section in iter_markdown_sections(text):
+        key = section.path or section.title or "front"
+        for chunk in chunk_section(section, chunk_size, overlap):
+            seen[key] += 1
+            chunk_no = seen[key]
+            digest = hashlib.sha256(f"{path.name}|{key}|{chunk_no}|{chunk}".encode("utf-8")).hexdigest()
+            metadata: dict[str, Any] = {
+                "source_file": path.name,
+                "document_title": title,
+                "chunk": chunk_no,
+                "doc_type": "NETIQ_OFFICIAL_DOCUMENTATION",
+                "source_path": f"data/knowledge/{path.name}",
+            }
+            if section.number:
+                metadata["section"] = section.number
+            if section.title:
+                metadata["section_title"] = section.title
+            if section.path:
+                metadata["section_path"] = section.path
+            if "\n|" in chunk and "|---" in chunk:
+                metadata["content_type"] = "table"
+            records.append((digest, chunk, metadata))
+    return records
+
+
 class OfflineKnowledgeStore:
     """Persistent local vector store backed by the configured Ollama embedding model."""
 
     def __init__(self) -> None:
         self.cfg = _config()
-        self.db_dir, self.pdf_paths = _paths()
+        self.db_dir, self.source_paths = _paths()
         self.base_url = str(load_models_config().get("ollama_base_url", "http://127.0.0.1:11434")).rstrip("/")
         self.model = str(load_models_config().get("registry", {}).get("embedding", {}).get("tag", ""))
         if not self.model:
@@ -116,59 +158,76 @@ class OfflineKnowledgeStore:
             raise RuntimeError("Embedding vectors have inconsistent or empty dimensions")
         return vectors
 
+    def _pdf_records(self, pdf_path: Path, chunk_size: int, overlap: int,
+                     skip_sections: Any) -> tuple[list[tuple[str, str, dict[str, Any]]], int, int]:
+        """Legacy path: one PDF (plus the tables of its Word copy) as (id, text, metadata) records."""
+        try:
+            import fitz
+        except ImportError as exc:
+            raise RuntimeError("PyMuPDF is not installed; run `pip install -r requirements.txt`") from exc
+        records: list[tuple[str, str, dict[str, Any]]] = []
+        table_chunks = 0
+        with fitz.open(pdf_path) as pdf:
+            total_pages = len(pdf)
+            chunks_on_page: Counter[int] = Counter()
+            # Page headers/footers and contents pages are dropped; a chunk never spans two sections.
+            for page_no, heading, text in iter_sections(pdf, skip_sections):
+                section, section_title = parse_heading(heading)
+                for chunk in _chunks(text, chunk_size, overlap):
+                    chunks_on_page[page_no] += 1
+                    chunk_no = chunks_on_page[page_no]
+                    digest = hashlib.sha256(
+                        f"{pdf_path.name}|{page_no}|{chunk_no}|{chunk}".encode("utf-8")
+                    ).hexdigest()
+                    metadata: dict[str, Any] = {
+                        "source_file": pdf_path.name,
+                        "document_title": pdf_path.stem.replace("_", " "),
+                        "page": page_no,
+                        "chunk": chunk_no,
+                        "doc_type": "NETIQ_OFFICIAL_DOCUMENTATION",
+                        "source_path": f"data/knowledge/{pdf_path.name}",
+                    }
+                    if section:
+                        metadata["section"] = section
+                    if section_title:
+                        metadata["section_title"] = section_title
+                    records.append((digest, chunk, metadata))
+
+            # Tables as clean "cell | cell" rows from the Word copy with the same name, when it is present.
+            docx_path = pdf_path.with_suffix(".docx")
+            if docx_path.is_file():
+                base = {"source_file": pdf_path.name, "document_title": pdf_path.stem.replace("_", " "),
+                        "doc_type": "NETIQ_OFFICIAL_DOCUMENTATION", "source_path": f"data/knowledge/{docx_path.name}"}
+                tables = table_records(pdf, docx_path, base, chunk_size, skip_sections)
+                table_chunks += len(tables)
+                records.extend(tables)
+            else:
+                log.warning("Word copy %s not found; tables are indexed only as PDF text", docx_path.name)
+        return records, total_pages, table_chunks
+
     def ingest(self, *, force: bool = False) -> dict[str, Any]:
         chunk_size = int(self.cfg.get("chunk_size", 1100))
         overlap = int(self.cfg.get("chunk_overlap", 180))
         if chunk_size < 200 or overlap < 0 or overlap >= chunk_size:
             raise ValueError("Invalid chunk_size/chunk_overlap configuration")
 
-        try:
-            import fitz
-        except ImportError as exc:
-            raise RuntimeError("PyMuPDF is not installed; run `pip install -r requirements.txt`") from exc
         records: list[tuple[str, str, dict[str, Any]]] = []
-        total_pages = table_chunks = 0
+        total_pages = total_sections = table_chunks = 0
         skip_sections = self.cfg.get("skip_sections") or DEFAULT_SKIP_SECTIONS
-        for pdf_path in self.pdf_paths:
-            with fitz.open(pdf_path) as pdf:
-                total_pages += len(pdf)
-                chunks_on_page: Counter[int] = Counter()
-                # Page headers/footers and contents pages are dropped; a chunk never spans two sections.
-                for page_no, heading, text in iter_sections(pdf, skip_sections):
-                    section, section_title = parse_heading(heading)
-                    for chunk in _chunks(text, chunk_size, overlap):
-                        chunks_on_page[page_no] += 1
-                        chunk_no = chunks_on_page[page_no]
-                        digest = hashlib.sha256(
-                            f"{pdf_path.name}|{page_no}|{chunk_no}|{chunk}".encode("utf-8")
-                        ).hexdigest()
-                        metadata: dict[str, Any] = {
-                            "source_file": pdf_path.name,
-                            "document_title": pdf_path.stem.replace("_", " "),
-                            "page": page_no,
-                            "chunk": chunk_no,
-                            "doc_type": "NETIQ_OFFICIAL_DOCUMENTATION",
-                            "source_path": f"data/knowledge/{pdf_path.name}",
-                        }
-                        if section:
-                            metadata["section"] = section
-                        if section_title:
-                            metadata["section_title"] = section_title
-                        records.append((digest, chunk, metadata))
-
-                # Tables as clean "cell | cell" rows from the Word copy with the same name, when it is present.
-                docx_path = pdf_path.with_suffix(".docx")
-                if docx_path.is_file():
-                    base = {"source_file": pdf_path.name, "document_title": pdf_path.stem.replace("_", " "),
-                            "doc_type": "NETIQ_OFFICIAL_DOCUMENTATION", "source_path": f"data/knowledge/{docx_path.name}"}
-                    tables = table_records(pdf, docx_path, base, chunk_size, skip_sections)
-                    table_chunks += len(tables)
-                    records.extend(tables)
-                else:
-                    log.warning("Word copy %s not found; tables are indexed only as PDF text", docx_path.name)
+        for path in self.source_paths:
+            if path.suffix.lower() == ".md":
+                found = _markdown_records(path, chunk_size, overlap)
+                total_sections += len({r[2].get("section_path") for r in found})
+                table_chunks += sum(1 for r in found if r[2].get("content_type") == "table")
+                records.extend(found)
+            else:
+                pdf_records, pages, tables = self._pdf_records(path, chunk_size, overlap, skip_sections)
+                total_pages += pages
+                table_chunks += tables
+                records.extend(pdf_records)
 
         if not records:
-            raise RuntimeError("No extractable text found in the configured PDF documents")
+            raise RuntimeError("No extractable text found in the configured knowledge documents")
 
         if force:
             self.client.delete_collection(str(self.cfg.get("collection", "netiq_manuals")))
@@ -189,8 +248,8 @@ class OfflineKnowledgeStore:
             )
         return {
             "status": "SUCCESS", "collection": self.collection.name,
-            "embedding_model": self.model, "documents": len(self.pdf_paths),
-            "pages": total_pages,
+            "embedding_model": self.model, "documents": len(self.source_paths),
+            "pages": total_pages, "sections": total_sections,
             "chunks_processed": len(records), "table_chunks": table_chunks, "vectors_stored": self.collection.count(),
             "persist_directory": str(self.db_dir),
         }

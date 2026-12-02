@@ -167,12 +167,18 @@ def test_section_is_included_once_ingestion_provides_it():
     assert (p.source.section, p.source.section_title) == ("4.1.2.2", "How to use it")
 
 
-def test_a_passage_without_file_or_page_is_dropped_not_guessed():
+def test_a_passage_without_a_file_or_without_page_and_section_is_dropped_not_guessed():
     no_page = {k: v for k, v in meta().items() if k != "page"}
     no_file = {k: v for k, v in meta().items() if k != "source_file"}
     kept = attach_sources([Passage("a", "t", no_page, 0.02), Passage("b", "t", no_file, 0.01),
                            Passage("c", "t", meta(), 0.005)])
     assert [p.chunk_id for p in kept] == ["c"]
+
+
+def test_a_markdown_passage_is_sourced_by_section_without_a_page():
+    md = {k: v for k, v in meta().items() if k != "page"}
+    [p] = attach_sources([Passage("m", "t", {**md, "section": "9.10.6.4", "section_title": "MW Node Identification"}, 0.01)])
+    assert (p.source.page, p.source.section, p.source.section_title) == (None, "9.10.6.4", "MW Node Identification")
 
 
 # --- full pipeline over a real in-memory ChromaDB (only the Ollama call is replaced) ----
@@ -323,18 +329,15 @@ def test_the_search_log_line_never_holds_the_question_text(collection, caplog):
 
 # --- evaluation script helpers ---------------------------------------------------------
 
-from scripts.eval_retrieval import first_hit_rank, section_ranges
+from scripts.eval_retrieval import first_hit_rank
 
 
-def test_a_section_runs_until_the_next_section_that_is_not_inside_it():
-    toc = [(1, "1 Intro", 3), (2, "1.1 Login", 4), (2, "1.2 Logout", 6), (1, "2 Reports", 8), (1, "Annexure", 9)]
-    assert section_ranges(toc, last_page=10) == {"1": (3, 8), "1.1": (4, 6), "1.2": (6, 8), "2": (8, 9)}
-
-
-def test_first_hit_rank_needs_the_same_document_and_a_page_inside_the_range():
-    metas = [{"source_file": SD, "page": 5}, {"source_file": UM, "page": 4}]
-    assert first_hit_rank(metas, [(UM, 4, 6)]) == 2
-    assert first_hit_rank(metas, [(UM, 7, 9)]) is None
+def test_first_hit_rank_needs_the_same_document_and_the_gold_section_or_a_sub_section():
+    metas = [{"source_file": SD, "section": "4.1"}, {"source_file": UM, "section": "4.1.2"}]
+    assert first_hit_rank(metas, [(UM, "4.1")]) == 2          # 4.1.2 is inside 4.1
+    assert first_hit_rank(metas, [(UM, "4.2")]) is None
+    assert first_hit_rank(metas, [(UM, "4.1.2.1")]) is None   # a parent section is not a hit for its child
+    assert first_hit_rank([{"source_file": UM, "section": "4.10"}], [(UM, "4.1")]) is None  # not a prefix match
 
 
 # --- reranker (cross-encoder) ----------------------------------------------------------
@@ -417,6 +420,18 @@ def test_chat_gets_passages_with_section_citations_and_one_source_per_section_pa
                                          "NETIQ Solution Document v3.3 04-10-2026 p.9"]
     assert docs[0].content == "MW nodes are matched by VLAN.\n\nProbability is computed per VLAN."
     assert docs[0].title == "NETIQ Solution Document v3.3 04-10-2026, §9.10.6.4 MW Node Identification (page 35)"
+
+
+def test_chat_cites_markdown_passages_by_section_without_a_page(monkeypatch):
+    p = Passage("m", "MW nodes are matched by VLAN.", {"source_file": "x.md"}, 0.01)
+    p.source = SourceReference("m", "NETIQ Solution Document Knowledge Base", "x.md", None, "9.10.6.4", "MW Node Identification")
+    q = Passage("n", "Executive summary text.", {"source_file": "x.md"}, 0.01)
+    q.source = SourceReference("n", "NETIQ Solution Document Knowledge Base", "x.md", None, None, "Executive Summary")
+    monkeypatch.setattr(retrieval_package, "retrieve", found(p, q))
+    docs = _load_knowledge_docs("How are MW nodes identified?", top_k=5)
+    assert [d.doc_id for d in docs] == ["NETIQ Solution Document Knowledge Base §9.10.6.4",
+                                         "NETIQ Solution Document Knowledge Base Executive Summary"]
+    assert docs[0].title == "NETIQ Solution Document Knowledge Base, §9.10.6.4 MW Node Identification"
 
 
 def test_chat_gets_no_passages_when_retrieval_finds_nothing(monkeypatch):

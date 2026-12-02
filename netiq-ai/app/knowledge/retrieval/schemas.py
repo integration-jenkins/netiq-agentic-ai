@@ -27,8 +27,8 @@ class SourceReference:
     chunk_id: str
     document_name: str
     source_file: str
-    page: int
-    section: str | None = None         # heading number from the PDF outline, e.g. "4.1.2.2"
+    page: int | None = None            # PDF sources only; markdown sources have no pages
+    section: str | None = None         # heading number, e.g. "4.1.2.2"
     section_title: str | None = None   # heading text, e.g. "How to use it"
 
 
