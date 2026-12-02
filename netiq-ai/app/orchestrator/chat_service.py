@@ -123,6 +123,38 @@ def _extract_circles_from_text(text: str) -> list[str]:
     return found
 
 
+_DOCUMENT_TAG = re.compile(r"\s*\[[^\[\]]*(?:§|\bp\.\s*\d|Solution Document|User Manual)[^\[\]]*\]")
+# "(see Section 16.11)", "(Section 19)", "(§9.10)", "(Figure 21)" - pointers into documents the user cannot open
+_SECTION_POINTER = re.compile(r"\s*\((?:see\s+|refer to\s+)?(?:sections?|§|chapter|appendix|figure|fig\.)\s*\d+(?:\.\d+)*[^()]*\)",
+                              re.IGNORECASE)
+# "defined in Section 19", "in Section 20", "described in Sections 15-18" - copied from the documents by the LLM
+_IN_SECTION = re.compile(
+    r"\s*(?:(?:defined|described|listed|shown|given|documented|explained|covered|detailed|specified)\s+)?"
+    r"(?:in|under|per)\s+(?:sections?|§|chapters?|appendix|figures?|fig\.)\s*\d+(?:\.\d+)*(?:\s*(?:-|–|to|and)\s*\d+(?:\.\d+)*)?",
+    re.IGNORECASE)
+# A sentence that still points into a document ("Section 22 (Appendix) carries ...") is dropped whole.
+_POINTS_INTO_DOCUMENT = re.compile(r"\b(?:sections?|chapters?|figures?|fig\.)\s*\d|§\s*\d|\bappendix\b", re.IGNORECASE)
+
+
+def _strip_document_references(text: str, doc_ids: list[str]) -> str:
+    """Remove every pointer into the source documents from an answer, keeping the facts.
+
+    Users have no access to the source documents, so the answer must not point to them; the response's
+    sources list still carries them for the evidence panel and audit. Returns "" when nothing but
+    pointers was left.
+    """
+    for doc_id in doc_ids:
+        text = text.replace(f"[{doc_id}]", "")
+    text = _DOCUMENT_TAG.sub("", text)
+    text = _SECTION_POINTER.sub("", text)
+    text = _IN_SECTION.sub("", text)
+    text = re.sub(r"^\s*Answer:\s*", "", text)
+    sentences = re.split(r"(?<=[.!?])\s+", text.strip())
+    text = " ".join(s for s in sentences if not _POINTS_INTO_DOCUMENT.search(s))
+    text = re.sub(r"[ \t]+([.,;:!?])", r"\1", re.sub(r"[ \t]{2,}", " ", text))
+    return text.strip()
+
+
 def _load_knowledge_docs(query: str | None = None, top_k: int = 5) -> list[KnowledgeDocument]:
     """Passages from the two approved knowledge files, found by the hybrid retrieval in app/knowledge/retrieval
     (keyword + vector search, reranker, relevance check).
@@ -391,6 +423,16 @@ _FQA_DATA_REQUEST = re.compile(
     r"|^\s*what\s+(sites|cells|nodes|links|records)\b",
     re.I,
 )
+# "How do I find / where is / in the UI / which menu" asks how to use the tool, not for data,
+# even when it names a report ("how to find RAN report in UI").
+_UI_NAVIGATION = re.compile(
+    r"\bhow\s+(?:do|can|to|should)\s+(?:i\s+|we\s+|you\s+)?(?:find|open|reach|see|get\s+to|navigate|access|locate|use)\b"
+    r"|\bwhere\s+(?:is|are|can|do|does|to)\b|\bin\s+(?:the\s+)?(?:ui|tool|app|application|portal|console)\b"
+    r"|\bwhich\s+(?:menu|screen|page|tab|button)\b|\bnavigat\w*|\bkaha[n]?\s+(?:milega|milegi|hai|dekhu|dekhe)\b",
+    re.I,
+)
+# An ID or long number ("S-1001", "10.12.23.40") means the user wants records, not directions.
+_HAS_RECORD_ID = re.compile(r"\b[A-Za-z]{1,6}[-_]?\d{3,}\b|\b\d{3,}\b")
 # Context-dependent wording ("this node", "these mismatches") refers to a previous result.
 _FQA_DEICTIC = re.compile(
     r"\b(this|these|that|those)\s+(node|nodes|cell|cells|site|sites|link|links|audit|result|results|mismatch\w*|"
@@ -922,6 +964,10 @@ class ChatService:
             "severity" in q_lower and not q_lower.startswith(_FQA_STRICT_START)
         ):
             return await self._handle_knowledge(request, user, session_id, t0)
+        # 4b. How to use the tool ("how to find RAN report in UI"), unless a circle or record ID asks for data
+        if _UI_NAVIGATION.search(query) and not extracted_circles and not _HAS_RECORD_ID.search(query) \
+                and not _FQA_DATA_REQUEST.search(query) and not _FQA_DEICTIC.search(query):
+            return await self._handle_knowledge(request, user, session_id, t0)
 
         # 5. Authorize Circle before Report Execution
         try:
@@ -954,13 +1000,9 @@ class ChatService:
                 )
         else:
             sel = default_report_selector.select_report(query)
-            if sel.status == "NO_MATCH" and (
-                _FQA_QUESTION_START.search(query)
-                and not q_lower.startswith(_FQA_STRICT_START)
-                and not _FQA_DATA_REQUEST.search(query)
-                and not _FQA_DEICTIC.search(query)
-            ):
-                # Not in the fixed Q&A JSON and not a report request -> search the PDF embeddings.
+            if sel.status == "NO_MATCH" and not _FQA_DATA_REQUEST.search(query) and not _FQA_DEICTIC.search(query):
+                # Not in the fixed Q&A JSON and no report matches -> search the documents, even for a short topic
+                # with no question word ("System overview"). Unrelated questions stop at the relevance check.
                 return await self._handle_knowledge(request, user, session_id, t0)
             if sel.status == "NO_MATCH":
                 elapsed_ms = int((time.perf_counter() - t0) * 1000)
@@ -1176,10 +1218,23 @@ class ChatService:
         except Exception:
             # Offline fallback when Ollama daemon is not running: return strictly grounded excerpt
             if det_sev:
-                answer_text = f"[{top_docs[0].doc_id}] {det_rule}. {top_docs[0].content}"
+                answer_text = f"{det_rule}. {top_docs[0].content}"
             else:
-                answer_text = f"[{top_docs[0].doc_id}] {top_docs[0].content}"
+                answer_text = top_docs[0].content
             cited = [top_docs[0].doc_id]
+        # Users cannot open the documents, so the answer never names them; the sources list below keeps them.
+        answer_text = _strip_document_references(answer_text, [d.doc_id for d in top_docs])
+        if not answer_text:  # the answer was only a pointer into the documents ("see Section 22"), useless to the user
+            return ChatResponse(
+                request_id=request.request_id,
+                session_id=session_id,
+                status="NO_MATCH",
+                intent="KNOWLEDGE",
+                agent="KNOWLEDGE_AGENT",
+                answer="INSUFFICIENT_EVIDENCE: The documents do not give a direct answer to this question.",
+                mode=settings.netiq_api_mode.value,
+                execution_time_ms=int((time.perf_counter() - t0) * 1000),
+            )
 
         sources = [
             SourceReference(

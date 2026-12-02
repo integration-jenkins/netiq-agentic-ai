@@ -368,7 +368,7 @@ Once document ingestion is completed, the generated vectors remain persistently 
 
 Knowledge questions can now be searched in two ways at once: by exact words (keyword search) and by meaning (vector search). The two result lists are merged into one, re-ordered by a small reranking model, checked for relevance, and every passage comes back with its document, section and page. It works on the chunks stored in ChromaDB and uses the same embedding model. Nothing new has to be installed: the two extra packages it uses (`onnxruntime`, `tokenizers`) already come with ChromaDB and are now also listed in `requirements.txt`.
 
-The chat now uses this search for knowledge questions (it replaces the vector-only search described above). The order is: an approved fixed Q&A answer first, when the question matches one confidently; otherwise this search. The knowledge agent receives one passage per document section and page, and the citation the user sees looks like `[NETIQ User Manual Avendum v3.5 04-10-2026 §1.2.1 p.8]`. If nothing passes the relevance check, the chat answers "INSUFFICIENT_EVIDENCE" without calling the LLM. If the search itself fails, the user gets a plain "document search is unavailable" message; the technical details go only to the log.
+The chat now uses this search for knowledge questions (it replaces the vector-only search described above). The order is: an approved fixed Q&A answer first, when the question matches one confidently; otherwise this search. The knowledge agent receives one passage per document section and page. Users cannot open the source documents, so the answer text never names a document, section or page: the LLM is told not to, any leftover tag such as `[NETIQ User Manual … §1.2.1 p.8]` is removed, pointers copied from the documents such as "defined in Section 19" are cut out, and a sentence that only points into a document ("Section 22 (Appendix) lists …") is dropped. If nothing but such pointers was left, the answer is "INSUFFICIENT_EVIDENCE". The sources (document, section, page) are still returned with the answer and shown in the "Data Sources & Evidence" panel. If nothing passes the relevance check, the chat answers "INSUFFICIENT_EVIDENCE" without calling the LLM. If the search itself fails, the user gets a plain "document search is unavailable" message; the technical details go only to the log.
 
 How it works
 
@@ -437,7 +437,8 @@ Files added or changed
 - `app/knowledge/pdf_sections.py` (new): removes page headers and footers, skips the contents pages, and finds each chunk's section.
 - `app/knowledge/docx_tables.py` (new): reads the tables from the Word copy and finds their section and page in the PDF.
 - `app/knowledge/warm_up.py` (new) and `src/api/app.py`: the start-up warm-up described above.
-- `app/orchestrator/chat_service.py`: `_load_knowledge_docs` now calls the hybrid search and builds the section citations; the "index unavailable" reply no longer shows technical error text. The developer test agents in `src/api/routes/agents.py` use the same function, so they get the new search too.
+- `app/llms/knowledge_agent.py`: the LLM is told not to mention document names, sections or pages in the answer.
+- `app/orchestrator/chat_service.py`: `_load_knowledge_docs` now calls the hybrid search and builds the section citations, and document tags are removed from the answer text; the "index unavailable" reply no longer shows technical error text. The developer test agents in `src/api/routes/agents.py` use the same function, so they get the new search too.
 - `app/knowledge/vector_store.py`: ingestion now uses the cleaned, section-based text and stores the section in each chunk. ChromaDB's anonymous usage statistics (telemetry) are switched off, so nothing tries to leave the machine. The store is now opened only once even when the start-up warm-up and the first question ask for it at the same moment (before, one of them could fail with "index unavailable").
 - `data/knowledge/kb_unanswerable.jsonl` (new): 50 questions the documents cannot answer (off-topic, telecom questions outside NETIQ, Hinglish), used to tune the relevance cutoff. They are a first draft and should be reviewed by the team.
 - `configs/knowledge.yaml`: the retrieval settings.
@@ -462,3 +463,22 @@ python -c "from app.knowledge.retrieval import retrieve; r = retrieve('How does 
 ```
 
 Run the tests: `python -m pytest tests/unit/test_hybrid_retrieval.py tests/unit/test_pdf_sections.py`
+
+
+## Cleaner Knowledge Answers and Better Question Routing
+
+Two fixes for how knowledge questions are answered in the chat.
+
+No document references in answers
+
+- Users cannot open the source documents, so a knowledge answer no longer names a document, section, appendix, figure or page.
+- The LLM is told not to, and the chat also removes anything that slips through: tags such as `[User Manual §1.1.3 p.7]`, pointers such as "defined in Section 19", and sentences that only point into a document. If nothing else is left, the answer is "INSUFFICIENT_EVIDENCE".
+- The sources are still listed in the "Data Sources & Evidence" panel.
+
+More questions reach the document search
+
+- A question about using the tool ("how to find RAN report in UI", "Where can I see the wireline VLAN report?") now goes to the document search even when it mentions a report. If it names a circle or a record ID ("how many 4G cells in Delhi?", "Where is site S-1001?"), it still goes to the reports.
+- When no report matches, the question goes to the document search even without a question word ("System overview"). Unrelated questions still get "INSUFFICIENT_EVIDENCE" or the out-of-scope reply.
+- Still open: knowledge questions that contain report words but no "how/where" wording ("Which microwave vendors are covered in the board report?") still go to the reports; the report selector needs its own fix.
+
+Files changed: `app/llms/knowledge_agent.py`, `app/orchestrator/chat_service.py`, `tests/workflow/test_chat_and_export_api.py`.

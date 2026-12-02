@@ -111,6 +111,123 @@ def test_chat_says_the_index_is_unavailable_without_technical_details(monkeypatc
     assert "Technical detail" not in data["answer"] and "index_unavailable" not in data["answer"]
 
 
+FIGURE_DOC_ID = "NETIQ User Manual Avendum v3.5 04-10-2026 §12.1 p.113"
+
+
+def _figure_docs():
+    from app.llms.knowledge_agent import KnowledgeDocument
+
+    return [KnowledgeDocument(doc_id=FIGURE_DOC_ID, title="NETIQ User Manual, §12.1 Figure Index (page 113)",
+                              domain="NETIQ", content="Every numbered figure is listed with its click-path.")]
+
+
+def test_knowledge_answer_text_never_names_documents_but_the_sources_panel_keeps_them(monkeypatch):
+    # Users cannot open the documents, so the answer must not mention document names, sections or pages.
+    from app.llms.knowledge_agent import KnowledgeAnswer
+    from app.orchestrator import chat_service
+
+    monkeypatch.setattr(chat_service, "_load_knowledge_docs", lambda query=None, top_k=5: _figure_docs())
+
+    async def llm_that_cites(query, documents=None, model=None):
+        return KnowledgeAnswer(status="GROUNDED", cited_sources=[FIGURE_DOC_ID],
+                               answer=f"Answer: The figure index lists every figure with its click-path. [{FIGURE_DOC_ID}]")
+
+    monkeypatch.setattr(chat_service.default_knowledge_agent, "answer_question", llm_that_cites)
+    data = client.post("/v1/chat", json={"sessionId": "test-sess-know-3",
+                                         "question": "Where can I find every figure with its click path?"}).json()
+    assert data["answer"] == "The figure index lists every figure with its click-path."
+    assert [s["docId"] for s in data["sources"]] == [FIGURE_DOC_ID]
+
+
+def test_cross_references_to_document_sections_are_removed_from_the_answer(monkeypatch):
+    from app.llms.knowledge_agent import KnowledgeAnswer
+    from app.orchestrator import chat_service
+
+    monkeypatch.setattr(chat_service, "_load_knowledge_docs", lambda query=None, top_k=5: _figure_docs())
+
+    async def llm_with_cross_refs(query, documents=None, model=None):
+        return KnowledgeAnswer(status="GROUNDED", cited_sources=[FIGURE_DOC_ID],
+                               answer="Audit rules run every cycle (see Section 16.11) and record findings (§9.10).")
+
+    monkeypatch.setattr(chat_service.default_knowledge_agent, "answer_question", llm_with_cross_refs)
+    data = client.post("/v1/chat", json={"sessionId": "test-sess-know-5",
+                                         "question": "Where can I find every figure with its click path?"}).json()
+    assert data["answer"] == "Audit rules run every cycle and record findings."
+
+
+def _ask_with_llm_answer(monkeypatch, llm_text, session):
+    from app.llms.knowledge_agent import KnowledgeAnswer
+    from app.orchestrator import chat_service
+
+    monkeypatch.setattr(chat_service, "_load_knowledge_docs", lambda query=None, top_k=5: _figure_docs())
+
+    async def llm(query, documents=None, model=None):
+        return KnowledgeAnswer(status="GROUNDED", cited_sources=[FIGURE_DOC_ID], answer=llm_text)
+
+    monkeypatch.setattr(chat_service.default_knowledge_agent, "answer_question", llm)
+    return client.post("/v1/chat", json={"sessionId": session,
+                                         "question": "Where can I find every figure with its click path?"}).json()
+
+
+def test_pointers_like_defined_in_section_19_are_cut_and_the_facts_stay(monkeypatch):
+    data = _ask_with_llm_answer(monkeypatch, (
+        "Acceptance is measured against the KPIs defined in Section 19 and validated through the test cases in "
+        "Section 20. In summary, it is accepted when it ingests every domain."), "test-sess-know-6")
+    assert data["answer"] == ("Acceptance is measured against the KPIs and validated through the test cases. "
+                              "In summary, it is accepted when it ingests every domain.")
+
+
+def test_an_answer_that_only_points_into_the_documents_becomes_insufficient_evidence(monkeypatch):
+    data = _ask_with_llm_answer(monkeypatch, (
+        "Section 22 (Appendix) carries a Navigation Quick Reference that indexes every figure by its click-path."),
+        "test-sess-know-7")
+    assert data["status"] == "NO_MATCH" and data["answer"].startswith("INSUFFICIENT_EVIDENCE")
+    assert "Section" not in data["answer"] and "Appendix" not in data["answer"]
+
+
+def test_fallback_answer_when_the_llm_fails_does_not_name_documents(monkeypatch):
+    from app.orchestrator import chat_service
+
+    monkeypatch.setattr(chat_service, "_load_knowledge_docs", lambda query=None, top_k=5: _figure_docs())
+
+    async def llm_down(query, documents=None, model=None):
+        raise RuntimeError("Ollama is not running")
+
+    monkeypatch.setattr(chat_service.default_knowledge_agent, "answer_question", llm_down)
+    data = client.post("/v1/chat", json={"sessionId": "test-sess-know-4",
+                                         "question": "Where can I find every figure with its click path?"}).json()
+    assert data["answer"] == "Every numbered figure is listed with its click-path."
+    assert [s["docId"] for s in data["sources"]] == [FIGURE_DOC_ID]
+
+
+def _route(monkeypatch, question, session):
+    """Which path a question takes; the knowledge search itself is replaced so only routing is tested."""
+    from app.llms.knowledge_agent import KnowledgeAnswer
+    from app.orchestrator import chat_service
+
+    monkeypatch.setattr(chat_service, "_load_knowledge_docs", lambda query=None, top_k=5: _figure_docs())
+
+    async def llm(query, documents=None, model=None):
+        return KnowledgeAnswer(status="GROUNDED", cited_sources=[FIGURE_DOC_ID], answer="Grounded answer.")
+
+    monkeypatch.setattr(chat_service.default_knowledge_agent, "answer_question", llm)
+    data = client.post("/v1/chat", json={"sessionId": session, "question": question}).json()
+    return data["intent"], data.get("agent")
+
+
+def test_a_ui_navigation_question_goes_to_the_knowledge_search_even_if_it_says_report(monkeypatch):
+    assert _route(monkeypatch, "how to find RAN report in UI", "route-1") == ("KNOWLEDGE", "KNOWLEDGE_AGENT")
+
+
+def test_a_short_topic_with_no_matching_report_goes_to_the_knowledge_search(monkeypatch):
+    assert _route(monkeypatch, "System overview", "route-2") == ("KNOWLEDGE", "KNOWLEDGE_AGENT")
+
+
+def test_a_data_question_with_a_circle_still_goes_to_the_reports(monkeypatch):
+    intent, _ = _route(monkeypatch, "how many 4G cells in Delhi?", "route-3")
+    assert intent == "REPORT"
+
+
 def test_chat_comparison_two_circles():
     resp = client.post(
         "/v1/chat",

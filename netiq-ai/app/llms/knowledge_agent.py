@@ -7,7 +7,8 @@ Guarantees:
 1. Retrieval Grounding: Answers exclusively from retrieved, approved knowledge documents.
 2. Anti-Hallucination: Never extrapolates or invents severity levels (e.g. inventing Severity-1).
 3. Deterministic Threshold Rule Engine: Mathematically evaluates numerical rules (e.g. 97% < 98.5%).
-4. Source Attribution: Explicitly includes document citations (e.g. [SOP-RAN-402]).
+4. Source Attribution: The documents used are returned in cited_sources. The answer text itself does not
+   name documents, sections or pages, because users cannot open the source documents.
 5. Insufficient Evidence Detection: Returns standardized notice when evidence is missing.
 """
 
@@ -121,7 +122,10 @@ class KnowledgeAgent:
             "3. If a value (e.g. 97%) is below a stated threshold (e.g. 98.5%), apply the stated rule directly.\n"
             "4. Do NOT speculate about other severity levels (e.g. do not guess Severity-1 if not in the document).\n"
             "5. If the documents do not contain the answer, reply EXACTLY: 'INSUFFICIENT_EVIDENCE'.\n"
-            "6. Always cite the document ID (e.g. [SOP-RAN-402])."
+            "6. The user cannot open the documents. NEVER mention documents, document IDs, sections, section "
+            "numbers, chapters, appendices, figures or page numbers in the answer. Give the facts themselves.\n"
+            "7. If the only answer is a pointer to a part of a document (for example 'see Section 22' or "
+            "'the appendix lists it'), reply EXACTLY: 'INSUFFICIENT_EVIDENCE'."
         )
 
         user_prompt = f"Provided Documents:\n{context_str}\n\nQuestion: {query}\n\nAnswer:"
@@ -155,7 +159,7 @@ class KnowledgeAgent:
             if det_severity:
                 # Fall back to deterministically verified rule answer
                 clean_answer = (
-                    f"Based on [{docs[0].doc_id}], when eNodeB cell availability falls to 97% "
+                    "Based on the approved documentation, when eNodeB cell availability falls to 97% "
                     f"(which is below the 98.5% threshold), {det_severity} is triggered and the NOC RAN team must be notified."
                 )
                 return KnowledgeAnswer(
