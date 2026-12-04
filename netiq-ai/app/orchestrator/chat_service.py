@@ -13,6 +13,7 @@ Coordinates:
 
 from __future__ import annotations
 
+import asyncio
 import logging
 import re
 import time
@@ -150,6 +151,26 @@ def _strip_document_references(text: str, doc_ids: list[str]) -> str:
     return text.strip()
 
 
+_AI_DOWN = "The AI model is not responding right now, so I can't write an answer."
+
+
+def _search_text(query: str, history: str | None) -> str:
+    """What the document search looks for. A follow-up ("and its purpose?") names nothing to search for,
+    so the user's previous question is searched together with it."""
+    earlier = [line[len("User: "):] for line in (history or "").splitlines() if line.startswith("User: ")]
+    return f"{earlier[-1]} {query}" if earlier else query
+
+
+def _readable_excerpt(text: str, limit: int = 700) -> str:
+    """A passage as the user can read it: without the 'Section: ...' heading line, cut at a sentence end."""
+    body = "\n".join(line for line in text.splitlines() if not line.startswith("Section: ")).strip()
+    if len(body) <= limit:
+        return body
+    cut = body[:limit]
+    end = cut.rfind(". ")
+    return (cut[: end + 1] if end > limit // 2 else cut.rstrip()) + " ..."
+
+
 def _load_knowledge_docs(query: str | None = None, top_k: int = 5) -> list[KnowledgeDocument]:
     """Passages from the two approved knowledge files, found by the hybrid retrieval in app/knowledge/retrieval
     (keyword + vector search, reranker, relevance check).
@@ -203,6 +224,24 @@ _UI_NAVIGATION = re.compile(
 _KNOWLEDGE_QUESTION = re.compile(
     r"^\s*(?:define|definition|explain|describe|meaning|why|what\s+(?:is|are|does|do|happens)|"
     r"how\s+(?:does|do|is|are)|difference\s+between)\b",
+    re.I,
+)
+# Questions about how NETIQ works: which flag is raised, how many points, who may approve, which columns.
+# They use report words (audit, node, VLAN, 5G), so the report selector took them. Used only with _DATA_ANCHOR absent.
+_RULE_QUESTION = re.compile(
+    r"\bflag\b[^?]{0,40}\b(?:raised|set|triggered)\b"
+    r"|\bhow\s+many\b[^?]{0,30}\bpoints?\b"
+    r"|^\s*(?:in\s+)?(?:which|what|how\s+(?:much|long|many|often))\b[^?]{0,60}?\b(?:does|do)\s+(?!we\b|you\b|i\b|not\b)"
+    r"|^\s*(?:when|if|for)\b"
+    r"|\b(?:allowed|permitted)\s+to\b|\bwhich\s+roles?\b|\bwho\s+can\b"
+    r"|\bwritten\s+back\b|\bautomatically\b"
+    r"|^\s*(?:which|what)\s+(?:columns|fields)\b"
+    r"|\bsch?e?dul\w*|\be-?mail(?:ed)?\b|\bmail\b|\bevery\s+(?:mon|tues|wednes|thurs|fri|satur|sun)day\b|\bkaise\b",
+    re.I,
+)
+# Anything that points at data: then it is a report question after all.
+_DATA_ANCHOR = re.compile(
+    r"\b(?:this|that|these|those|today|yesterday|now|currently|latest|since)\b|\blast\s+(?:\d+|week|month|year)\b",
     re.I,
 )
 
@@ -517,6 +556,10 @@ class ChatService:
         if _UI_NAVIGATION.search(query) and not extracted_circles and not _HAS_RECORD_ID.search(query) \
                 and not _REPORT_DATA_REQUEST.search(query) and not _DEICTIC_DATA_REQUEST.search(query):
             return await self._handle_knowledge(request, user, session_id, t0)
+        # 4c. How NETIQ works ("Which audit flag is raised when...?"): the documents answer it, not a report
+        if _RULE_QUESTION.search(query) and not extracted_circles and not requested_circle \
+                and not _HAS_RECORD_ID.search(query) and not _DATA_ANCHOR.search(query) and not _REPORT_VERBS.match(query):
+            return await self._handle_knowledge(request, user, session_id, t0)
 
         # 5. Authorize Circle before Report Execution
         try:
@@ -723,8 +766,11 @@ class ChatService:
         session_id: str,
         t0: float,
     ) -> ChatResponse:
+        history = request.history or None  # set only for a follow-up question (session history policy)
         try:
-            top_docs = _load_knowledge_docs(request.query, top_k=5)
+            # The search is CPU work (embedding, reranker); in a worker thread it no longer blocks the server
+            # for everyone else while it runs.
+            top_docs = await asyncio.to_thread(_load_knowledge_docs, _search_text(request.query, history), 5)
         except Exception as exc:
             # Details stay in the log; the user gets a plain message (setup: run `python -m scripts.ingest_knowledge`).
             log.warning("knowledge_index_unavailable", extra={"error_type": type(exc).__name__, "error_code": str(exc)[:80]})
@@ -759,17 +805,19 @@ class ChatService:
             request.query,
             "\n".join(d.content for d in top_docs),
         )
+        status = "SUCCESS"
         try:
-            k_ans = await default_knowledge_agent.answer_question(request.query, documents=top_docs)
+            k_ans = await default_knowledge_agent.answer_question(request.query, documents=top_docs, history=history)
             answer_text = k_ans.answer
             cited = k_ans.cited_sources
+            if k_ans.status in ("INSUFFICIENT_EVIDENCE", "REJECTED_UNSUPPORTED"):
+                status = "NO_MATCH"  # a refusal is not a successful answer
         except Exception as exc:
             log.warning("knowledge_answer_generation_failed", extra={"error_type": type(exc).__name__})
-            # Offline fallback when Ollama daemon is not running: return strictly grounded excerpt
-            if det_sev:
-                answer_text = f"{det_rule}. {top_docs[0].content}"
-            else:
-                answer_text = top_docs[0].content
+            # The AI model did not answer (Ollama down or too slow): say so, and show the best passage.
+            status = "ERROR"
+            answer_text = (f"{_AI_DOWN} The most relevant passage from the documents is:\n\n"
+                           f"{(det_rule + '. ') if det_sev else ''}{_readable_excerpt(top_docs[0].content)}")
             cited = [top_docs[0].doc_id]
         # Users cannot open the documents, so the answer never names them; the sources list below keeps them.
         answer_text = _strip_document_references(answer_text, [d.doc_id for d in top_docs])
@@ -807,7 +855,7 @@ class ChatService:
         return ChatResponse(
             request_id=request.request_id,
             session_id=session_id,
-            status="SUCCESS",
+            status=status,
             intent="KNOWLEDGE",
             agent="KNOWLEDGE_AGENT",
             answer=answer_text,

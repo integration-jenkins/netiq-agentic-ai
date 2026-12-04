@@ -75,13 +75,21 @@ def test_routes_need_a_login_session():
     assert client.post("/v1/conversations", headers={"X-Session-ID": "made-up"}).status_code == 401
 
 
-def test_chat_flow_keeps_history_for_follow_ups(session):
+def test_chat_flow_keeps_history_for_follow_ups(session, monkeypatch):
+    sent = []
+
+    async def answer(request, user):
+        sent.append(request.history)
+        return await fake_answer(request, user)
+
+    monkeypatch.setattr(default_chat_service, "process_chat", answer)
     chat = client.post("/v1/conversations", headers=session).json()["conversation_id"]
     first = client.post(f"/v1/conversations/{chat}/messages", headers=session,
                         json={"question": "how many 4G cells in Mumbai?", "circle": "Mumbai"}).json()
     second = client.post(f"/v1/conversations/{chat}/messages", headers=session, json={"question": "and 5G?"}).json()
     assert first["history_used"] is False and second["history_used"] is True
     assert second["history"] == "User: how many 4G cells in Mumbai?\nAssistant: Answer for: how many 4G cells in Mumbai?"
+    assert sent == [None, second["history"]]  # the orchestrator gets the history only with the follow-up
 
     opened = client.get(f"/v1/conversations/{chat}", headers=session).json()
     assert [m["role"] for m in opened["messages"]] == ["user", "assistant", "user", "assistant"]

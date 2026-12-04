@@ -27,11 +27,38 @@ knowledge:
       max_length: 512
       top_n: 20               # candidates re-scored
     final_top_k: 5
+    # A long section is cut into chunks: the first names the topic (so it is found), the table or the later
+    # steps sit in the next chunks. The top passages also bring the next chunks of their own section.
+    # 4 Dec: "eight AI Intelligence dashboards" and "RAN-to-Core stitching" were INSUFFICIENT_EVIDENCE
+    # because the answer chunk was never sent; with 2 + 2 both are answered. 0 = off.
+    next_chunks: 2            # chunks taken after each of those passages
+    next_chunks_for_top: 2    # how many of the top passages bring them
+    # Sections always sent for one kind of question, even when no passage is close enough.
+    # "Why does NETIQ push corrected PCI values to the network?" assumes NETIQ changes the network; no passage
+    # is close to it, so the answer was "no documents matched". The Out of Scope section (NETIQ is
+    # read-and-reconcile only) lets the answer correct the question. Checked 4 Dec: the patterns match
+    # 3 of the 128 golden questions (all of this kind) and none of the team's 431 + 698 test questions.
+    pinned_sections:
+      - source_file: NETIQ_Solution_Document_Knowledge_Base.md
+        section: "3.2"        # Out of Scope
+        when_question_matches:
+          - '\bpush(es|ed|ing)?\b'
+          - '\bwrit(e|es|ing|ten)\b[^.?]{0,40}\bback\b'
+          - '\bwrit(e|es|ing)\b[^.?]{0,30}\b(to|into|on)\s+(the\s+)?(live\s+)?(network|nms|oss|ems|nodes?)\b'
+          - '\bauto[- ]?(correct|fix|heal|remediat|configur)\w*'
+          - '\bremediat\w*|\bclosed[- ]loop\b'
+          - '\bautomatically\s+(correct|fix|change|modify|update|apply|configure|push)\w*'
+          - '\b(correct|fix|change|modify|apply|configure)\w*\b[^.?]{0,60}\b(automatically|on\s+the\s+(live\s+)?network|in\s+the\s+(nms|oss|network))\b'
     validation:
       # Cosine distance of the closest passage; above it the answer is NOT_FOUND. Not a confidence score.
       # Chosen 1 Dec on 721 answerable + 57 unanswerable questions: 0.42 keeps 95.1% of real questions
       # and rejects 48 of 57 unanswerable ones (0.8, the old value, rejected none).
       max_distance: 0.42
+      # Once the question passes max_distance, each passage may be up to this far and still go on, in the
+      # reranker's order. With 0.42 for both, the passage the reranker put first was often dropped although it
+      # held the answer. 4 Dec, 118 golden questions: right passage in the top 5 went from 70% to 85%
+      # (no gain above 0.60). Unanswerable questions are still decided by max_distance alone.
+      max_passage_distance: 0.60
       bm25_min_score: 0.0     # used only when vector search is down
     degraded_modes:
       allow_bm25_only: true   # vector search down -> keyword search alone

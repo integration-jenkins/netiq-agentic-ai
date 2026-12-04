@@ -462,3 +462,101 @@ More questions reach the document search
 - Still open: knowledge questions that contain report words but no "how/where" wording ("Which microwave vendors are covered in the board report?") still go to the reports; the report selector needs its own fix.
 
 Files changed: `app/llms/knowledge_agent.py`, `app/orchestrator/chat_service.py`, `tests/workflow/test_chat_and_export_api.py`.
+
+## Fewer "Insufficient Evidence" Answers and Faster Replies
+
+Three fixes for the knowledge chat, found by testing with questions taken straight from the two documents.
+
+Long sections are now sent in full
+
+- A long section of a document is stored in several pieces (chunks). The search found the first piece, because it names the topic, but the table or the later steps that hold the answer were in the next pieces and never reached the AI. So "List all eight AI Intelligence dashboards" and "Explain how NETIQ stitches a RAN service to the Core network" got "INSUFFICIENT_EVIDENCE".
+- Now the two best pieces each bring the next two pieces of their own section, placed right after them.
+- Checked on 128 test questions: correct answers went from 82 to 83 and wrong answers from 7 to 5; no correct answer got worse. It adds about 0.1 s per question.
+
+Questions that assume NETIQ changes the network
+
+- "Why does NETIQ push corrected PCI values to the network automatically?" assumes something NETIQ never does, so no passage was close enough and the chat said "No approved local knowledge documents matched".
+- Now, when a question talks about pushing, writing back, auto-correcting or remediating, the "Out of Scope" section of the Solution Document is always sent. The answer then corrects the question: "NETIQ does not push corrected PCI values to the network automatically ... NETIQ is read-and-reconcile only."
+- The word patterns match 3 of the 128 test questions (all of this kind) and none of the team's 431 knowledge and 698 orchestrator test questions.
+
+Faster replies
+
+- Windows 11 runs a program in "efficiency mode" (slow processor cores) when its terminal window is in the background, for example while someone uses the chat in the browser. The search then took 5 to 6 seconds instead of under 1 second. The API now switches this off for itself when it starts. This only happens on Windows; nothing changes on other systems.
+- Ollama unloaded both AI models after 5 minutes without questions, so the next question waited for them to load again. They now stay loaded for 30 minutes.
+- The chat screen shows the latency in seconds (for example "1.9 s").
+- On the dev laptop the 8 test questions now take 1.1 to 2.3 seconds each; before, the chat often showed 5 to 9 seconds.
+
+Settings
+
+- `configs/knowledge.yaml`: `next_chunks` (2 pieces) and `next_chunks_for_top` (for the 2 best pieces); 0 switches this off. `pinned_sections`: the section that is always sent and the word patterns that trigger it.
+- `configs/models.yaml`: `keep_alive` ("30m"), how long Ollama keeps the models loaded.
+
+Still open
+
+- The knowledge agent's answer limit (`max_tokens: 80` for `knowledge_agent` in `configs/models.yaml`) cuts long answers short: the eight dashboards stop after five and the stitching steps stop after step 3. About 250 would let them finish; short answers stay short.
+
+Files added or changed
+
+- `app/knowledge/retrieval/retrieval_pipeline.py`: sends the next pieces of a section, and the always-sent sections.
+- `configs/knowledge.yaml`: the settings above.
+- `src/api/app.py`: switches off Windows efficiency mode when the API starts.
+- `src/adapters/llm/provider.py`, `app/knowledge/vector_store.py`, `configs/models.yaml`: keep the AI models loaded.
+- `ui/streamlit/components/metric_cards.py`: latency in seconds.
+- `tests/unit/test_hybrid_retrieval.py`: two new tests.
+
+How to try it
+
+Restart the API and the UI, then ask the questions above in the chat.
+
+Tests: `python -m pytest tests/unit/test_hybrid_retrieval.py -q`
+
+## Knowledge Chat: Right Agent, Right Passages, Honest Status, Follow-ups
+
+Five problems found in the knowledge chat test (4 Dec), now fixed.
+
+Knowledge questions no longer go to the report agent
+
+- Questions like "Which audit flag is raised when an MW port has an IF frequency but no MW Link Report entry?" or "How many points does a direct Wireline connection get in TX discovery scoring?" contain report words (audit, node, VLAN, 5G, link), so the report matcher took them and the user got a report instead of an answer.
+- Now a question about how NETIQ works (which flag is raised, how many points, who may approve, which columns, "if ... / when ... / for a 5G ...") goes to the documents. This only happens when nothing in the question points at data: no circle, no site or record ID, no "this site", no date such as "last week", and it does not start with show / list / give.
+- Checked on all three test sets: knowledge questions sent to reports went from 19 to 0 (128 document questions), 8 to 1 (the team's 431 knowledge questions) and 10 to 0 (the 698 orchestrator questions). No question that was routed correctly before is routed wrongly now.
+
+The right passage is no longer thrown away
+
+- Every passage had to be very close to the question (distance 0.42) to reach the AI. That often removed the passage the search had ranked first, although it held the answer.
+- Now 0.42 only decides whether the question can be answered at all (its closest passage must be that close). The other passages may be up to 0.60 away. Questions the documents do not cover are still turned down exactly as before.
+- Checked on 118 document questions: the right passage is among the 5 sent to the AI for 85% of them, up from 70%.
+- Asked end to end with the AI model (128 document questions): correct answers went from 84 to 93 and wrong "Insufficient Evidence" replies from 22 to 14. All 10 questions the documents do not cover are still turned down. The answers that changed for the worse were checked by hand: they were already wrong before, so no right answer became wrong. The AI reads about 180 more tokens per question, with no measurable slowdown.
+
+Refusals and failures are no longer reported as success
+
+- When the AI says the documents do not answer the question, the reply status is now NO_MATCH instead of SUCCESS.
+- When the AI model does not answer (Ollama down or too slow), the status is ERROR and the user reads "The AI model is not responding right now, so I can't write an answer. The most relevant passage from the documents is: ..." followed by that passage in readable form, instead of a raw piece of text.
+
+Follow-up questions now work
+
+- The chat already worked out the short history for a follow-up ("What is its purpose?"), but it was never given to the knowledge agent. Now it is: the agent sees the last exchanges, and the search looks for the previous question together with the new one.
+- A word like "its" or "it" late in a longer question ("What is NETIQ, and what are its objectives?") refers to that question's own subject, so it no longer counts as a follow-up.
+- Answers that failed ("INSUFFICIENT_EVIDENCE", "The AI model is not responding") are left out of the history.
+
+The server no longer freezes during a search
+
+- The document search (embedding and reranker) ran inside the server's main loop, so while one user's search ran, every other user waited. It now runs in a separate worker thread.
+
+Settings
+
+- `configs/knowledge.yaml`: `max_passage_distance` (0.60) under `validation`, next to `max_distance` (0.42).
+
+Files added or changed
+
+- `app/orchestrator/chat_service.py`: routing rule for questions about how NETIQ works, NO_MATCH / ERROR status, history to the knowledge agent, search in a worker thread.
+- `app/knowledge/retrieval/retrieval_validation.py`, `retrieval_pipeline.py`, `configs/knowledge.yaml`: the two distance limits.
+- `app/llms/knowledge_agent.py`: uses the earlier chat only to see what "it" or "that" refers to.
+- `src/schemas/chat.py`, `src/api/routes/conversations.py`: the history travels with the question.
+- `src/session/history_policy.py`: the "its" rule and the failed-answer markers.
+- Tests: `tests/unit/test_hybrid_retrieval.py`, `test_session_memory.py`, `test_knowledge_grounding.py`, `tests/workflow/test_chat_and_export_api.py`, `test_conversation_api.py`.
+
+How to try it
+
+Restart the API and the UI. Ask "Which audit flag is raised when a RAN service's best VLAN match is only 65%?", then in a new chat ask "What is NETIQ?" followed by "What are its objectives?".
+
+Tests: `python -m pytest -q` (one test fails because `configs/models.yaml` has `think: True` while the test expects False; that setting belongs to the knowledge agent owner).

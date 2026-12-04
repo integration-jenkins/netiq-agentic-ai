@@ -89,8 +89,13 @@ class KnowledgeAgent:
         query: str,
         documents: list[KnowledgeDocument] | None = None,
         model: str | None = None,
+        history: str | None = None,
     ) -> KnowledgeAnswer:
-        """Answer a telecom question strictly grounded in approved documents."""
+        """Answer a telecom question strictly grounded in approved documents.
+
+        `history` (earlier turns, only for a follow-up) tells the model what "it" or "that" refers to;
+        the facts still come only from the evidence.
+        """
         docs = documents or []
         if not docs:
             return KnowledgeAnswer(
@@ -122,6 +127,9 @@ class KnowledgeAgent:
         )
 
         user_prompt = f"Evidence:\n{context_str}\n\nQuestion: {query}\nAnswer:"
+        if history:
+            system_prompt += " Use the earlier chat only to see what the question refers to."
+            user_prompt = f"Earlier chat:\n{history}\n\n{user_prompt}"
 
         res: LLMResult = await default_llm_client.generate_completion(
             prompt=user_prompt,

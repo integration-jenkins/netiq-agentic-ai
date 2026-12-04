@@ -152,3 +152,11 @@ def test_followups_get_a_short_window_without_failed_answers():
         assert looks_like_followup(q, before), q
     text = history_for_question("and 5G?", before)
     assert "User: how many 4G cells in MH?" in text and "orchestrator" not in text
+
+
+def test_a_pointing_word_late_in_a_longer_question_means_its_own_noun():
+    assert not looks_like_followup("What is NETIQ, and what are its objectives?")
+    assert not looks_like_followup("Which audit family does GPS validation belong to, and what does it check?")
+    for q in ("What is its purpose?", "Explain how they are calculated",
+              "Can you please explain in more detail what is meant by it?"):
+        assert looks_like_followup(q), q

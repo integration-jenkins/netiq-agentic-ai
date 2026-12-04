@@ -4,6 +4,9 @@ models:
   default_model: "qwen3:4b-instruct-2507-q4_K_M"
   ollama_base_url: "http://127.0.0.1:11434"
   timeout_seconds: 60.0
+  # How long Ollama keeps a model loaded after a call. Ollama's own default is 5 minutes, so a question
+  # after a short break waited for both models to load again (several seconds).
+  keep_alive: "30m"
 
   identity_validation:
     enabled: true

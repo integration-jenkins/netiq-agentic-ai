@@ -120,6 +120,7 @@ class OfflineKnowledgeStore:
         if not self.model:
             raise ValueError("Embedding model tag missing from models.registry.embedding.tag")
         self.timeout = float(load_models_config().get("timeout_seconds", 60))
+        self.keep_alive = load_models_config().get("keep_alive")  # keeps the embedding model loaded
         try:
             import chromadb
             from chromadb.config import Settings
@@ -154,7 +155,10 @@ class OfflineKnowledgeStore:
             # /api/embed supports batching in current Ollama versions.
             for offset in range(0, len(texts), int(self.cfg.get("embedding_batch_size", 32))):
                 batch = texts[offset: offset + int(self.cfg.get("embedding_batch_size", 32))]
-                response = client.post(f"{self.base_url}/api/embed", json={"model": self.model, "input": batch})
+                body = {"model": self.model, "input": batch}
+                if self.keep_alive:
+                    body["keep_alive"] = self.keep_alive
+                response = client.post(f"{self.base_url}/api/embed", json=body)
                 if response.status_code == 404:
                     # Compatibility with older Ollama releases.
                     for item in batch:

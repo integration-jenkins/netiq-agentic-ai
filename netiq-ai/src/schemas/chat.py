@@ -94,6 +94,10 @@ class ChatRequest(BaseModel):
         default_factory=list,
         description="Authorized circle boundaries assigned to this user (e.g., ['DL', 'BR'])"
     )
+    history: str | None = Field(
+        default=None,
+        description="Earlier turns of this chat, set only for a follow-up question (src/session/history_policy.py)",
+    )
 
     @model_validator(mode="before")
     @classmethod

@@ -8,7 +8,7 @@ def render_metric_cards(metrics: list[dict[str, Any]], execution_time_ms: int | 
     """Render dynamic KPI cards from backend metrics array."""
     cards = list(metrics or [])
     if execution_time_ms is not None:
-        cards.append({"label": "Latency", "value": f"{execution_time_ms} ms"})
+        cards.append({"label": "Latency", "value": f"{execution_time_ms / 1000:.1f} s"})
 
     if not cards:
         return

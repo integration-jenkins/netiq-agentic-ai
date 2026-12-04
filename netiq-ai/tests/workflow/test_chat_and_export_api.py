@@ -128,7 +128,7 @@ def test_knowledge_answer_text_never_names_documents_but_the_sources_panel_keeps
 
     monkeypatch.setattr(chat_service, "_load_knowledge_docs", lambda query=None, top_k=5: _figure_docs())
 
-    async def llm_that_cites(query, documents=None, model=None):
+    async def llm_that_cites(query, documents=None, model=None, history=None):
         return KnowledgeAnswer(status="GROUNDED", cited_sources=[FIGURE_DOC_ID],
                                answer=f"Answer: The figure index lists every figure with its click-path. [{FIGURE_DOC_ID}]")
 
@@ -145,7 +145,7 @@ def test_cross_references_to_document_sections_are_removed_from_the_answer(monke
 
     monkeypatch.setattr(chat_service, "_load_knowledge_docs", lambda query=None, top_k=5: _figure_docs())
 
-    async def llm_with_cross_refs(query, documents=None, model=None):
+    async def llm_with_cross_refs(query, documents=None, model=None, history=None):
         return KnowledgeAnswer(status="GROUNDED", cited_sources=[FIGURE_DOC_ID],
                                answer="Audit rules run every cycle (see Section 16.11) and record findings (§9.10).")
 
@@ -161,7 +161,7 @@ def _ask_with_llm_answer(monkeypatch, llm_text, session):
 
     monkeypatch.setattr(chat_service, "_load_knowledge_docs", lambda query=None, top_k=5: _figure_docs())
 
-    async def llm(query, documents=None, model=None):
+    async def llm(query, documents=None, model=None, history=None):
         return KnowledgeAnswer(status="GROUNDED", cited_sources=[FIGURE_DOC_ID], answer=llm_text)
 
     monkeypatch.setattr(chat_service.default_knowledge_agent, "answer_question", llm)
@@ -190,14 +190,32 @@ def test_fallback_answer_when_the_llm_fails_does_not_name_documents(monkeypatch)
 
     monkeypatch.setattr(chat_service, "_load_knowledge_docs", lambda query=None, top_k=5: _figure_docs())
 
-    async def llm_down(query, documents=None, model=None):
+    async def llm_down(query, documents=None, model=None, history=None):
         raise RuntimeError("Ollama is not running")
 
     monkeypatch.setattr(chat_service.default_knowledge_agent, "answer_question", llm_down)
     data = client.post("/v1/chat", json={"sessionId": "test-sess-know-4",
                                          "question": "Where can I find every figure with its click path?"}).json()
-    assert data["answer"] == "Every numbered figure is listed with its click-path."
-    assert [s["docId"] for s in data["sources"]] == [FIGURE_DOC_ID]
+    # Not a success: the user is told the AI model is down and sees the best passage instead.
+    assert data["status"] == "ERROR" and data["answer"].startswith("The AI model is not responding")
+    assert data["answer"].endswith("Every numbered figure is listed with its click-path.")
+    assert FIGURE_DOC_ID not in data["answer"] and [s["docId"] for s in data["sources"]] == [FIGURE_DOC_ID]
+
+
+def test_a_refusal_from_the_knowledge_agent_is_not_reported_as_success(monkeypatch):
+    from app.llms.knowledge_agent import KnowledgeAnswer
+    from app.orchestrator import chat_service
+
+    monkeypatch.setattr(chat_service, "_load_knowledge_docs", lambda query=None, top_k=5: _figure_docs())
+
+    async def llm(query, documents=None, model=None, history=None):
+        return KnowledgeAnswer(status="INSUFFICIENT_EVIDENCE", cited_sources=[FIGURE_DOC_ID],
+                               answer="INSUFFICIENT_EVIDENCE: The provided documents do not contain sufficient evidence.")
+
+    monkeypatch.setattr(chat_service.default_knowledge_agent, "answer_question", llm)
+    data = client.post("/v1/chat", json={"sessionId": "test-sess-know-8",
+                                         "question": "Where can I find every figure with its click path?"}).json()
+    assert data["status"] == "NO_MATCH"
 
 
 def _route(monkeypatch, question, session):
@@ -207,7 +225,7 @@ def _route(monkeypatch, question, session):
 
     monkeypatch.setattr(chat_service, "_load_knowledge_docs", lambda query=None, top_k=5: _figure_docs())
 
-    async def llm(query, documents=None, model=None):
+    async def llm(query, documents=None, model=None, history=None):
         return KnowledgeAnswer(status="GROUNDED", cited_sources=[FIGURE_DOC_ID], answer="Grounded answer.")
 
     monkeypatch.setattr(chat_service.default_knowledge_agent, "answer_question", llm)
@@ -229,7 +247,7 @@ def test_definition_question_skips_report_matching_and_uses_knowledge_search(mon
 
     monkeypatch.setattr(chat_service, "_load_knowledge_docs", lambda query=None, top_k=5: _figure_docs())
 
-    async def llm(query, documents=None, model=None):
+    async def llm(query, documents=None, model=None, history=None):
         return KnowledgeAnswer(status="GROUNDED", cited_sources=[FIGURE_DOC_ID], answer="Grounded answer.")
 
     def report_selector_must_not_run(query):
@@ -239,6 +257,13 @@ def test_definition_question_skips_report_matching_and_uses_knowledge_search(mon
     monkeypatch.setattr(chat_service.default_report_selector, "select_report", report_selector_must_not_run)
     data = client.post("/v1/chat", json={"sessionId": "route-definition", "question": "Define RAN"}).json()
     assert data["intent"] == "KNOWLEDGE" and data["agent"] == "KNOWLEDGE_AGENT"
+
+
+def test_a_question_about_how_netiq_works_goes_to_the_documents_despite_report_words(monkeypatch):
+    for i, q in enumerate(("Which audit flag is raised when an MW port has an IF frequency but no MW Link Report entry?",
+                           "How many points does a direct Wireline connection get in TX discovery scoring?",
+                           "For 5G, which core node type is assigned to the control plane?")):
+        assert _route(monkeypatch, q, f"route-rule-{i}") == ("KNOWLEDGE", "KNOWLEDGE_AGENT"), q
 
 
 def test_a_data_question_with_a_circle_still_goes_to_the_reports(monkeypatch):

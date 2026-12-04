@@ -91,11 +91,11 @@ async def send_message(conversation_id: str, body: MessageIn, background: Backgr
         chat_store.record_keywords(user.username, {"circle": circles})
 
     # The orchestrator keeps its own state per chat (last report, circle, result) under this chat's id.
-    # ponytail: `history` is worked out and shown, but the orchestrator does not take it yet;
-    # pass it once its prompt has a place for it.
+    # A follow-up also gets the short history, so the knowledge agent knows what "it" or "that" means.
     filters = {k: v for k, v in (("circle", body.circle), ("domain", body.domain), ("report_id", body.report_id)) if v}
     request = ChatRequest(session_id=conversation_id, query=body.question, circle=body.circle, filters=filters,
-                          pagination={"page": 0, "size": body.page_size}, user_id=user.username)
+                          pagination={"page": 0, "size": body.page_size}, user_id=user.username,
+                          history=history if used else None)
     try:
         reply = await default_chat_service.process_chat(request=request, user=user.user_context())
     except (PermissionError, UnauthorizedCircleError) as err:

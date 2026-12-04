@@ -3,6 +3,7 @@ filters -> BM25 + vector -> RRF -> dedup -> optional reranker -> relevance gate 
 from __future__ import annotations
 
 import logging
+import re
 import time
 from pathlib import Path
 from typing import Any
@@ -12,11 +13,12 @@ from src.settings.env import PROJECT_ROOT
 from src.settings.loader import load_knowledge_config
 
 from . import hybrid_search, reranker
+from .bm25_search import index_for
 from .deduplication import dedupe
-from .metadata_filter import detect
+from .metadata_filter import detect, matches
 from .retrieval_validation import validate
 from .rrf import fuse
-from .schemas import FOUND, NOT_FOUND, RETRIEVAL_ERROR, RetrievalResult
+from .schemas import FOUND, NOT_FOUND, RETRIEVAL_ERROR, Passage, RetrievalResult
 from .source_references import attach_sources
 from .vector_search import distances_for
 
@@ -68,13 +70,79 @@ def retrieve(query: str, *, filters: dict[str, Any] | None = None, top_k: int | 
 
     gate = cfg["validation"]
     result.status, passages = validate(passages, bm25_ok=bm25_ok, vector_ok=vector_ok,
-                                       max_distance=gate["max_distance"], bm25_min_score=gate["bm25_min_score"])
+                                       max_distance=gate["max_distance"], bm25_min_score=gate["bm25_min_score"],
+                                       max_passage_distance=gate.get("max_passage_distance"))
     if result.status == RETRIEVAL_ERROR:
         return _finish(_error(result, "both_searches_failed"), t0)
     result.passages = attach_sources(passages)[: top_k or cfg["final_top_k"]]
     if result.status == FOUND and not result.passages:
         result.status = NOT_FOUND  # every accepted passage lacked a traceable source
+    result.passages = attach_sources(_add_next_chunks(store, result.passages, cfg))
+    pinned = attach_sources(_pinned_sections(store, query, filters, cfg, {p.chunk_id for p in result.passages}))
+    if pinned:
+        result.passages += pinned
+        result.status = FOUND
     return _finish(result, t0)
+
+
+def _pinned_sections(store: Any, query: str, filters: dict[str, Any] | None, cfg: dict[str, Any],
+                     have: set[str]) -> list:
+    """Sections always sent for one kind of question, even when no passage is close enough.
+
+    "Why does NETIQ push corrected PCI values to the network?" assumes something NETIQ never does, so no
+    passage is close to it and the answer was "no documents matched". The Out of Scope section says NETIQ
+    is read-and-reconcile only, which lets the answer correct the question.
+    """
+    rules = [r for r in cfg.get("pinned_sections") or []
+             if re.search("|".join(r["when_question_matches"]), query, re.IGNORECASE)]
+    if not rules:
+        return []
+    try:
+        chunks = index_for(store, cfg["bm25"]["k1"], cfg["bm25"]["b"]).chunks
+    except Exception as exc:
+        log.warning("pinned_sections_unavailable", extra={"error_type": type(exc).__name__})
+        return []
+    return [Passage(chunk_id=cid, text=text, metadata=m, rrf_score=0.0)
+            for r in rules for cid, text, m in chunks
+            if cid not in have and m.get("source_file") == r["source_file"]
+            and str(m.get("section") or "") == str(r["section"]) and matches(m, filters)]
+
+
+def _add_next_chunks(store: Any, passages: list, cfg: dict[str, Any]) -> list:
+    """Each of the top passages also brings the next chunks of its own section, right after it.
+
+    A long section is cut into several chunks. The first one names the topic, so it is the one found,
+    while the table or the later steps that answer the question sit in the chunks after it.
+    """
+    n, top = int(cfg.get("next_chunks", 0)), int(cfg.get("next_chunks_for_top", 0))
+    if n <= 0 or top <= 0 or not passages:
+        return passages
+    try:  # the keyword index already holds every chunk in memory
+        chunks = index_for(store, cfg["bm25"]["k1"], cfg["bm25"]["b"]).chunks
+    except Exception as exc:  # no neighbours is better than no answer
+        log.warning("next_chunks_unavailable", extra={"error_type": type(exc).__name__})
+        return passages
+    by_position = {_position(m): (cid, text, m) for cid, text, m in chunks}
+    have = {p.chunk_id for p in passages}
+    out = []
+    for i, p in enumerate(passages):
+        out.append(p)
+        if i >= top or not isinstance(p.metadata.get("chunk"), int):
+            continue
+        file, section, chunk_no = _position(p.metadata)
+        for step in range(1, n + 1):
+            nxt = by_position.get((file, section, chunk_no + step))
+            if nxt is None:
+                break
+            if nxt[0] not in have:
+                have.add(nxt[0])
+                out.append(Passage(chunk_id=nxt[0], text=nxt[1], metadata=nxt[2], rrf_score=0.0))
+    return out
+
+
+def _position(m: dict[str, Any]) -> tuple:
+    """Where ingestion put a chunk: file, section (path, or title when there is no path), chunk number."""
+    return m.get("source_file"), m.get("section_path") or m.get("section_title"), m.get("chunk")
 
 
 def _rerank(query: str, passages: list, rcfg: dict[str, Any], scorer: reranker.Scorer | None,

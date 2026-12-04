@@ -55,7 +55,13 @@ _FAILURE_MARKERS = (
     "internal error",
     "is not available right now",
     "please log in",
+    "insufficient_evidence",                # the knowledge agent found no answer
+    "the ai model is not responding",
 )
+# In a longer question a pointing word refers back only near the start ("What is its purpose?") or at the
+# very end ("Tell me more about it"). In "What is NETIQ, and what are its objectives?" it means NETIQ.
+_SHORT_QUESTION_WORDS = 6
+_POINTS_BACK_WITHIN = 5         # words before it
 
 _WINDOW_MESSAGES = 4            # the last two exchanges
 _USER_CAP, _ASSISTANT_CAP, _MAX_CHARS = 300, 160, 1000
@@ -73,7 +79,7 @@ def looks_like_followup(question: str, previous: Sequence = ()) -> bool:
         return False
     if len(text.split()) <= _SHORT_REPLY_WORDS:
         return True
-    if _CONTINUATION_OPENER.search(text) or _POINTS_BACK.search(text) or _DEMONSTRATIVE_NOUN.search(text):
+    if _CONTINUATION_OPENER.search(text) or _points_back(text) or _DEMONSTRATIVE_NOUN.search(text):
         return True
     last_answer = next((m for m in reversed(previous) if m.role == "assistant"), None)
     if last_answer is not None and not is_failure_turn(last_answer.content):
@@ -81,6 +87,17 @@ def looks_like_followup(question: str, previous: Sequence = ()) -> bool:
         if last_answer.meta.get("pending_question") or _ASKED_A_QUESTION.search(last_answer.content.strip()):
             return True
     return False
+
+
+def _points_back(text: str) -> bool:
+    """A word like "it" or "their" that refers to an earlier turn, not to a noun in this question."""
+    match = _POINTS_BACK.search(text)
+    if match is None:
+        return False
+    if len(text.split()) <= _SHORT_QUESTION_WORDS or len(text[: match.start()].split()) < _POINTS_BACK_WITHIN:
+        return True
+    last = list(_POINTS_BACK.finditer(text))[-1]
+    return not re.search(r"\w", text[last.end():])  # the question ends with it: "Tell me more about it?"
 
 
 def _compact(content: str, cap: int) -> str:

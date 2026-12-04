@@ -4,6 +4,7 @@ Routes are declared in configs/api_routes.yaml and registered here.
 """
 
 import logging
+import sys
 from contextlib import asynccontextmanager
 from importlib import import_module
 
@@ -24,9 +25,34 @@ def load_api_routes() -> list[dict]:
     return routes
 
 
+def _keep_full_cpu_speed() -> None:
+    """Stop Windows 11 from running this server in "efficiency mode" (slow cores, low clock).
+
+    Windows does that to a program whose terminal is in the background, e.g. while someone uses the
+    chat in the browser. Measured 4 Dec: the knowledge search then took 5-6 s instead of 0.7-0.8 s.
+    No effect on other systems.
+    """
+    if sys.platform != "win32":
+        return
+    import ctypes
+    from ctypes import wintypes
+
+    class _PowerThrottling(ctypes.Structure):
+        _fields_ = [("Version", wintypes.ULONG), ("ControlMask", wintypes.ULONG), ("StateMask", wintypes.ULONG)]
+
+    # Version 1; ControlMask = EXECUTION_SPEED; StateMask 0 = never throttle. 4 = ProcessPowerThrottling.
+    state = _PowerThrottling(1, 1, 0)
+    kernel32 = ctypes.windll.kernel32
+    kernel32.GetCurrentProcess.restype = wintypes.HANDLE
+    if not kernel32.SetProcessInformation(wintypes.HANDLE(kernel32.GetCurrentProcess()), 4,
+                                          ctypes.byref(state), ctypes.sizeof(state)):
+        logging.getLogger(__name__).warning("power_throttling_opt_out_failed")
+
+
 @asynccontextmanager
 async def _lifespan(app: FastAPI):
-    """At start-up, warm up the knowledge search in the background (see app/knowledge/warm_up.py)."""
+    """At start-up, keep full CPU speed and warm up the knowledge search in the background."""
+    _keep_full_cpu_speed()
     try:
         from app.knowledge import warm_up
 

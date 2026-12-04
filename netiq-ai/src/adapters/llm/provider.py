@@ -213,6 +213,12 @@ class OllamaProvider:
             payload["options"]["num_predict"] = selected_num_predict
         if format:
             payload["format"] = format
+        try:
+            keep_alive = load_models_config().get("keep_alive")
+        except Exception:
+            keep_alive = None
+        if keep_alive:
+            payload["keep_alive"] = keep_alive
 
         # Apply concurrency guard
         async with self._semaphore:

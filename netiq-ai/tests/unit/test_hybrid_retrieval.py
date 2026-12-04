@@ -133,6 +133,15 @@ def test_gate_keeps_only_passages_within_the_max_distance():
     assert status == FOUND and [p.chunk_id for p in kept] == ["near"]
 
 
+def test_gate_judges_the_question_by_its_closest_passage_and_keeps_others_up_to_the_passage_limit():
+    near, mid, far = passage("near", 0.40), passage("mid", 0.55), passage("far", 0.70)
+    status, kept = validate([mid, near, far], bm25_ok=True, vector_ok=True, max_distance=0.42,
+                            bm25_min_score=0.0, max_passage_distance=0.60)
+    assert status == FOUND and [p.chunk_id for p in kept] == ["mid", "near"]  # reranker order kept
+    assert validate([mid], bm25_ok=True, vector_ok=True, max_distance=0.42, bm25_min_score=0.0,
+                    max_passage_distance=0.60) == (NOT_FOUND, [])  # nothing close enough: still unanswerable
+
+
 def test_gate_says_not_found_when_every_passage_is_too_far_or_there_are_none():
     for passages in ([passage("far", 0.95)], []):
         status, kept = validate(passages, bm25_ok=True, vector_ok=True, max_distance=0.8, bm25_min_score=0.0)
@@ -295,6 +304,57 @@ def test_a_missing_index_is_a_retrieval_error_not_not_found(monkeypatch):
     monkeypatch.setattr(retrieval_pipeline, "get_knowledge_store", no_index)
     result = retrieve("RSL threshold", config=CONFIG)
     assert (result.status, result.error) == ("RETRIEVAL_ERROR", "index_unavailable")
+
+
+def test_the_top_passage_brings_the_next_chunks_of_its_own_section():
+    """The answer table sits in chunk 2 of the section, without the question's words; it must still be sent."""
+    section = {"section": "4.1.6", "section_path": "4 Features > 4.1.6 RSL dashboards"}
+
+    def md(chunk, **where):  # markdown chunks have a section and no page
+        m = meta(UM, chunk=chunk, **(where or section))
+        del m["page"]
+        return m
+    chunks = [
+        ("rsl-1", "RSL dashboards overview", md(1)),
+        ("rsl-2", "Degraded Link Audit | Frequency Deviation", md(2)),
+        ("rsl-3", "Baseline Parameter Audit | GPS Suggestion", md(3)),
+        ("rsl-4", "Figure 70 caption", md(4)),
+        ("other-2", "Login screen", md(2, section="3.1", section_path="3 UI > 3.1 Login")),
+    ]
+    client = chromadb.EphemeralClient(settings=Settings(anonymized_telemetry=False))
+    col = client.create_collection(f"test_{uuid.uuid4().hex[:12]}", metadata={"hnsw:space": "cosine"})
+    col.add(ids=[c[0] for c in chunks], documents=[c[1] for c in chunks], metadatas=[c[2] for c in chunks],
+            embeddings=fake_embed([c[1] for c in chunks]))
+    store = StoreForTests(col, fake_embed)
+    config = {**CONFIG, "next_chunks": 2, "next_chunks_for_top": 1}
+    result = retrieve("RSL dashboards overview", store=store, config=config, top_k=1)
+    assert [p.chunk_id for p in result.passages] == ["rsl-1", "rsl-2", "rsl-3"]  # chunk 4 is past the limit
+    assert all(p.source is not None for p in result.passages)
+    assert [p.chunk_id for p in retrieve("RSL dashboards overview", store=store, config=CONFIG, top_k=1).passages] == ["rsl-1"]
+    client.delete_collection(col.name)
+
+
+def test_a_question_assuming_netiq_changes_the_network_still_gets_the_out_of_scope_section():
+    """No passage is close to it (gate says NOT_FOUND), but the pinned section corrects its premise."""
+    chunks = [
+        ("rsl", "RSL threshold classifies degraded microwave links", meta(SD, page=10)),
+        ("scope", "Out of scope: alarm actions; writing configuration back to the network",
+         meta(SD, page=12, section="3.2")),
+    ]
+    client = chromadb.EphemeralClient(settings=Settings(anonymized_telemetry=False))
+    col = client.create_collection(f"test_{uuid.uuid4().hex[:12]}", metadata={"hnsw:space": "cosine"})
+    col.add(ids=[c[0] for c in chunks], documents=[c[1] for c in chunks], metadatas=[c[2] for c in chunks],
+            embeddings=fake_embed([c[1] for c in chunks]))
+    store = StoreForTests(col, fake_embed)
+    config = {**CONFIG, "pinned_sections": [
+        {"source_file": SD, "section": "3.2", "when_question_matches": [r"\bpush(es|ed|ing)?\b"]}]}
+    question = "Why does NETIQ push corrected PCI values?"
+    assert retrieve(question, store=store, config=CONFIG).status == "NOT_FOUND"
+    result = retrieve(question, store=store, config=config)
+    assert (result.status, [p.chunk_id for p in result.passages]) == ("FOUND", ["scope"])
+    assert result.passages[0].source is not None
+    assert retrieve("Who won the cricket match today?", store=store, config=config).status == "NOT_FOUND"
+    client.delete_collection(col.name)
 
 
 def test_an_empty_question_searches_nothing(collection):

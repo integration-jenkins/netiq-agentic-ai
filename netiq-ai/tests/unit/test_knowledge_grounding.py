@@ -130,6 +130,22 @@ async def test_knowledge_agent_grounded_answer(monkeypatch):
 
 
 @pytest.mark.anyio
+async def test_a_follow_up_sends_the_earlier_chat_and_a_new_question_does_not(monkeypatch):
+    payloads = []
+
+    def capture(request: httpx.Request) -> httpx.Response:
+        payloads.append(json.loads(request.content))
+        return httpx.Response(200, json={"response": "It audits network inventory.", "eval_count": 6, "eval_duration": 1,
+                                         "prompt_eval_count": 20, "prompt_eval_duration": 1, "done": True})
+
+    monkeypatch.setattr(default_llm_client, "provider", OllamaProvider(transport=httpx.MockTransport(capture)))
+    doc = KnowledgeDocument(doc_id="NETIQ-GUIDE", title="NETIQ Overview", content="NETIQ audits network inventory.")
+    await KnowledgeAgent().answer_question("What is its purpose?", documents=[doc], history="User: What is NETIQ?")
+    await KnowledgeAgent().answer_question("What is NETIQ?", documents=[doc])
+    assert "User: What is NETIQ?" in payloads[0]["prompt"] and "Earlier chat" not in payloads[1]["prompt"]
+
+
+@pytest.mark.anyio
 async def test_knowledge_agent_uses_concise_bounded_generation(monkeypatch):
     """Keep local generation time down while preserving the existing grounded answer path."""
     doc = KnowledgeDocument(
