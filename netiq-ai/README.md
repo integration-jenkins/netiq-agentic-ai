@@ -560,3 +560,11 @@ How to try it
 Restart the API and the UI. Ask "Which audit flag is raised when a RAN service's best VLAN match is only 65%?", then in a new chat ask "What is NETIQ?" followed by "What are its objectives?".
 
 Tests: `python -m pytest -q` (one test fails because `configs/models.yaml` has `think: True` while the test expects False; that setting belongs to the knowledge agent owner).
+
+## Server Settings: Complete Example File and Ollama Address
+
+- `.env.example` now lists every setting the chatbot reads, with its default and a one-line note: where it runs, NETIQ address and tokens, NETIQ login, Ollama, the log and chat-memory files, and the chat screen's own settings. Copy it to `.env` on the server and fill in the values from section 5 of `deploy/SERVER_PREREQUISITES.md`.
+- `OLLAMA_BASE_URL` in `.env` now works. Before, `ollama_base_url` in `configs/models.yaml` always won, so setting it in `.env` did nothing, and two parts of the code read one value while three read the other. Now the `.env` value, when set, is used everywhere. Without it nothing changes.
+- The chat screen does not read `.env`; its settings are set in its own window before starting it (listed at the end of `.env.example`).
+
+Files changed: `.env.example`, `src/settings/loader.py`, `deploy/SERVER_PREREQUISITES.md`, `tests/unit/test_sample_configs.py` (one new test).

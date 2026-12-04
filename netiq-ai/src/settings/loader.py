@@ -100,7 +100,10 @@ def load_models_config() -> dict[str, Any]:
     data = load_yaml_file(path)
     if not isinstance(data, dict) or "models" not in data:
         raise ConfigurationError(f"Malformed models configuration in {path}: 'models' key missing")
-    return data["models"]
+    models = data["models"]
+    if "ollama_base_url" in settings.model_fields_set:  # OLLAMA_BASE_URL in .env (a server's own) wins over the yaml
+        models["ollama_base_url"] = settings.ollama_base_url
+    return models
 
 
 @lru_cache(maxsize=1)
