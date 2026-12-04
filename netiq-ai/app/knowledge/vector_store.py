@@ -123,8 +123,23 @@ class OfflineKnowledgeStore:
         try:
             import chromadb
             from chromadb.config import Settings
-        except ImportError as exc:
+        except ModuleNotFoundError as exc:
+            if exc.name != "chromadb":
+                raise RuntimeError(
+                    f"ChromaDB is installed, but a required module could not be imported "
+                    f"({exc.name or type(exc).__name__}). Check the active Python environment."
+                ) from exc
             raise RuntimeError("chromadb is not installed; run `pip install -r requirements.txt`") from exc
+        except ImportError as exc:
+            log.error(
+                "chromadb_dependency_load_failed",
+                extra={"error_type": type(exc).__name__, "dependency": getattr(exc, "name", None)},
+            )
+            dependency_error = str(exc).rstrip(".")
+            raise RuntimeError(
+                f"ChromaDB is installed, but one of its dependencies failed to load: {dependency_error}. "
+                "Check the active Python environment and OS application-control logs."
+            ) from exc
         # Offline rule: ChromaDB must never try to send its anonymous usage statistics anywhere.
         self.client = chromadb.PersistentClient(path=str(self.db_dir), settings=Settings(anonymized_telemetry=False))
         self.collection = self.client.get_or_create_collection(

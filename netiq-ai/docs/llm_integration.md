@@ -55,14 +55,16 @@ models:
       model: "qwen3:4b-instruct-2507"
       display_name: "Qwen3 4B Instruct 2507"
       temperature: 0.0
-      max_tokens: 128
+      max_tokens: 8
+      think: false
       purpose: "Better candidate for interpreting varied questions"
     report_selector:
       model: "qwen3:4b-instruct-2507"
       display_name: "Qwen3 4B Instruct 2507"
       temperature: 0.0
-      max_tokens: 256
-      purpose: "Match questions to NETIQ report metadata"
+      max_tokens: 24
+      think: false
+      purpose: "Select an exact candidate report ID or NO_MATCH"
     orchestrator_planner:
       model: "qwen3:4b-instruct-2507"
       display_name: "Qwen3 4B Instruct 2507"
@@ -73,8 +75,9 @@ models:
       model: "qwen3:4b-instruct-2507"
       display_name: "Qwen3 4B Instruct 2507"
       temperature: 0.0
-      max_tokens: 512
-      purpose: "Explain retrieved telecom documentation"
+      max_tokens: 80
+      think: false
+      purpose: "Concise, evidence-grounded NETIQ answers"
     knowledge_retriever:
       model: "qwen3-embedding:0.6b"
       display_name: "Qwen3 Embedding 0.6B"

@@ -49,7 +49,7 @@ class LLMClient:
     async def classify_intent(self, query: str, model: str | None = None) -> LLMResult:
         """Classify user query into REPORT, SQL, KNOWLEDGE, or COMPARISON."""
         return await self.provider.generate(
-            prompt=f'Query: "{query}"\nClassification:',
+            prompt=f"Query: {query}\nLabel:",
             model=model,
             system_prompt=INTENT_CLASSIFICATION_SYSTEM_PROMPT,
             role="intent_classifier",
@@ -58,7 +58,7 @@ class LLMClient:
     async def select_report(self, query: str, candidate_reports: list[str], model: str | None = None) -> LLMResult:
         """Select matching report from candidate report IDs."""
         candidates_str = ", ".join(candidate_reports)
-        prompt = f"Query: \"{query}\"\nCandidate Reports: [{candidates_str}]\nSelected Report ID:"
+        prompt = f"Query: {query}\nCandidate report IDs: {candidates_str}\nSelection:"
         return await self.provider.generate(
             prompt=prompt,
             model=model,
@@ -68,8 +68,8 @@ class LLMClient:
 
     async def generate_sql(self, requirement: str, schema_info: str | None = None, model: str | None = None) -> LLMResult:
         """Generate read-only Oracle SQL for telecom queries."""
-        schema_ctx = f"\nDatabase Schema Context:\n{schema_info}" if schema_info else ""
-        prompt = f"Requirement: {requirement}{schema_ctx}\nSQL Query:"
+        schema_ctx = f"\nSchema:\n{schema_info}" if schema_info else "\nSchema: not supplied"
+        prompt = f"Request: {requirement}{schema_ctx}\nSQL:"
         return await self.provider.generate(
             prompt=prompt,
             model=model,

@@ -8,7 +8,7 @@ sqlglot>=25.0,<31.0
 streamlit>=1.38,<2
 pandas>=2.0,<3
 openpyxl>=3.1,<4
-chromadb>=0.5.23,<2
+chromadb==0.5.23
 PyMuPDF>=1.24,<2
 onnxruntime>=1.17,<2
 tokenizers>=0.15,<1

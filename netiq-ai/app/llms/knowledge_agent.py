@@ -112,23 +112,16 @@ class KnowledgeAgent:
             # Check if multiple conflicting rules for the exact same metric exist
             pass
 
-        # 3. Build Strict Retrieval-Grounded Prompt
-        context_str = "\n\n".join(f"[{d.doc_id}] {d.title}:\n{d.content}" for d in docs)
+        # 3. Build a concise retrieval-grounded prompt; citations are returned separately.
+        context_str = "\n\n".join(d.content for d in docs)
         system_prompt = (
-            "You are the NETIQ Telecom Knowledge Verification Agent.\n"
-            "CRITICAL RULES:\n"
-            "1. Answer ONLY using explicit facts directly stated in the Provided Documents.\n"
-            "2. NEVER invent or extrapolate severity levels, operational policies, or thresholds.\n"
-            "3. If a value (e.g. 97%) is below a stated threshold (e.g. 98.5%), apply the stated rule directly.\n"
-            "4. Do NOT speculate about other severity levels (e.g. do not guess Severity-1 if not in the document).\n"
-            "5. If the documents do not contain the answer, reply EXACTLY: 'INSUFFICIENT_EVIDENCE'.\n"
-            "6. The user cannot open the documents. NEVER mention documents, document IDs, sections, section "
-            "numbers, chapters, appendices, figures or page numbers in the answer. Give the facts themselves.\n"
-            "7. If the only answer is a pointer to a part of a document (for example 'see Section 22' or "
-            "'the appendix lists it'), reply EXACTLY: 'INSUFFICIENT_EVIDENCE'."
+            "Answer directly using only the supplied evidence; do not infer. Apply stated numeric rules exactly. "
+            "If the evidence cannot fully answer, reply exactly INSUFFICIENT_EVIDENCE. "
+            "Keep under 55 words; cover every requested part and preserve distinct key facts. "
+            "Never name source references."
         )
 
-        user_prompt = f"Provided Documents:\n{context_str}\n\nQuestion: {query}\n\nAnswer:"
+        user_prompt = f"Evidence:\n{context_str}\n\nQuestion: {query}\nAnswer:"
 
         res: LLMResult = await default_llm_client.generate_completion(
             prompt=user_prompt,
@@ -136,7 +129,7 @@ class KnowledgeAgent:
             model=model,
             role="knowledge_agent",
             temperature=0.0,
-            max_tokens=512,
+            max_tokens=80,
         )
 
         raw_answer = res.response_text.strip()

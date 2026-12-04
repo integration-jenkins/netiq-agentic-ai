@@ -206,34 +206,13 @@ How to try it
 Run the tests: `python -m pytest tests/unit/test_logging.py`
 
 
-## Fixed Q&A Knowledge Base
+## Embedding-Grounded Knowledge Answers
 
-The chatbot now answers a fixed set of NETIQ questions (product, scope, architecture, ingestion, security, dashboards, audits, service stitching, AI audit, troubleshooting) with approved answers and source citations. These answers come from the NETIQ Solution Document v3.3 and the User Manual v3.5. They do not use the LLM.
+Factual knowledge answers use hybrid keyword and vector retrieval over the two approved Markdown knowledge documents, followed by relevance checks and a grounded answer prompt. The chatbot does not load fixed-Q&A JSON or substitute saved answers. Questions that match a registered report continue through the report route; other knowledge questions are answered from retrieved evidence, or return an insufficient-evidence response.
 
-What it does
+`netiq_chatbot_knowledge_base.json` is retained only as gold metadata for `scripts/eval_retrieval.py`; it is not loaded by the chatbot. The fixed-answer exports `netiq_fixed_qa.json` and `netiq_fixed_qa_expanded.json` are not part of the runtime.
 
-- Fixed answers first: a question that matches a fixed question is answered with the approved answer word for word, with `SUCCESS` status, intent `KNOWLEDGE` and agent `FIXED_QA_AGENT`. The source (document and section) and the entry ID (for example `NETIQ-STI-001`) are returned in `sources`.
-- Matching: spelling, case and punctuation do not matter. Chat-style shortcuts ("wat is srvc stitching") and common Hinglish ("service stitching ka matlab kya hai") also match. A question that matches only loosely is not answered from the fixed set.
-- Reports are not hijacked: a request that starts with show, list, get, export and so on, a "which sites / cells..." question, or a question naming a circle, vendor or site ID that the fixed answer does not cover, goes to the normal report route. Keyword-style phrasing (no question word) is answered only when it is an exact saved alias.
-- Deployment-specific answers (server sizing, SLA, RPO/RTO, support contacts, SSO/MFA, retention) carry a note and a warning to confirm the value with the NETIQ administrator.
-- Questions the fixed set does not cover go on to the existing knowledge agent (SOP-RAN-402, glossary), report and comparison routes, unchanged.
-
-Data files (`data/knowledge/`)
-
-| File | Use |
-|---|---|
-| `netiq_chatbot_knowledge_base.json` | Main file the bot loads: 199 Q&A entries with alternate questions, keywords, audience, type and sources |
-| `netiq_fixed_qa_expanded.json` | One row per question wording, same answer. Used only if the main file is missing |
-| `netiq_fixed_qa.json` | One row per question (`id`, `category`, `question`, `answer`). Used only if the two above are missing |
-| `netiq_chatbot_knowledge_base.md` | The same content in Markdown, for people and for loading into a knowledge-base tool. The bot does not read it |
-| `kb_testset.jsonl` | Test questions with expected route, status and answer checks. Not loaded by the bot |
-
-To add or change an answer, edit `netiq_chatbot_knowledge_base.json` (keep `id`, `question`, `answer`; add other wordings under `alternate_questions`) and restart the service. Set `NETIQ_FIXED_QA_PATH` to load a different file.
-
-Files changed
-
-- `app/orchestrator/chat_service.py`: the fixed Q&A matcher and the guardrails, which run as step 0 of `process_chat` before export, comparison and report routing. Severity questions are also sent to the knowledge agent.
-- `data/knowledge/`: the five data files above.
+See [docs/knowledge_ingestion.md](docs/knowledge_ingestion.md) for indexing, model setup, and retrieval troubleshooting.
 
 ## Document Processing, Embedding & Vector Knowledge Base (Offline RAG)
 
@@ -421,15 +400,16 @@ Settings: `configs/knowledge.yaml` holds how many results each search returns, t
 
 Virtual environment
 
-Each developer keeps a Python virtual environment in `netiq-ai/.venv` (not committed). Create it once and install everything into it:
+Use the project-local `venv` referenced by `venv\Scripts\activate.bat`. Create it if it does not exist, and always install and run packages through that same interpreter:
 
 ```powershell
-python -m venv .venv
-.venv\Scripts\Activate.ps1
-python -m pip install -r requirements.txt pytest
+python -m venv venv
+.\venv\Scripts\Activate.ps1
+python -m pip install -r requirements.txt
+python -m pip install pytest
 ```
 
-Run `.venv\Scripts\Activate.ps1` in every new terminal before starting the backend, Streamlit or the tests. In VS Code, choose `.venv\Scripts\python.exe` under "Python: Select Interpreter" and new terminals use it automatically.
+Run `.\venv\Scripts\Activate.ps1` in every new PowerShell terminal before starting the backend, Streamlit or the tests. In VS Code, choose `venv\Scripts\python.exe` under "Python: Select Interpreter". To verify the active environment, run `python -m pip show chromadb`; do not rely on a package installed into a different Python environment.
 
 Files added or changed
 
@@ -445,7 +425,7 @@ Files added or changed
 - `src/settings/loader.py`: reads `configs/knowledge.yaml`.
 - `configs/logging.yaml`: sends the search lines to `tools.log`.
 - `requirements.txt`: lists `onnxruntime` and `tokenizers`.
-- `.gitignore`: keeps `.venv/`, `data/chromadb/` and `data/models/` out of git.
+- `.gitignore`: keeps Python virtual environments, `data/chromadb/` and `data/models/` out of git.
 - `scripts/eval_retrieval.py` (new): measures keyword, vector, hybrid and reranked search and the relevance cutoff.
 - Tests: `tests/unit/test_hybrid_retrieval.py` (including the chat hand-off), `tests/unit/test_pdf_sections.py`, `tests/unit/test_docx_tables.py`, `tests/unit/test_knowledge_warm_up.py`, a telemetry check in `tests/unit/test_knowledge_chunking.py`, and the "index unavailable" chat reply in `tests/workflow/test_chat_and_export_api.py`.
 

@@ -46,14 +46,16 @@ models:
       display_name: "Qwen3 4B Instruct 2507"
       registry_key: "primary"
       temperature: 0.0
-      max_tokens: 128
+      max_tokens: 8
+      think: false
       purpose: "Better candidate for interpreting varied questions"
     report_selector:
       model: "qwen3:4b-instruct-2507-q4_K_M"
       display_name: "Qwen3 4B Instruct 2507"
       registry_key: "primary"
       temperature: 0.0
-      max_tokens: 256
+      max_tokens: 24
+      think: false
       purpose: "Match questions to NETIQ report metadata"
     orchestrator_planner:
       model: "qwen3:4b-instruct-2507-q4_K_M"
@@ -67,7 +69,8 @@ models:
       display_name: "Qwen3 4B Instruct 2507"
       registry_key: "primary"
       temperature: 0.0
-      max_tokens: 512
+      max_tokens: 80
+      think: True
       purpose: "Explain retrieved telecom documentation"
     knowledge_retriever:
       model: "qwen3-embedding:0.6b"
@@ -84,7 +87,6 @@ models:
 
   # Only these two approved markdown knowledge files are ingested into the local knowledge index.
   knowledge_index:
-    fixed_qa_enabled: true
     source_dir: "data/knowledge"
     documents:
       - "NETIQ_Solution_Document_Knowledge_Base.md"

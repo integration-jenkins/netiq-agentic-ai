@@ -2,7 +2,7 @@
 
 ## Approved source boundary
 
-The vector pipeline reads **only** the two markdown files listed under `models.knowledge_index.documents` in `configs/models.yaml`: `NETIQ_Solution_Document_Knowledge_Base.md` and `NETIQ_User_Manual_Knowledge_Base.md` (the knowledge-base versions of the NETIQ Solution Document and User Manual). It does not crawl the rest of `data/knowledge`, `knowledge_base/`, or other folders. The legacy fixed-Q&A JSON matcher is disabled (`fixed_qa_enabled: false`) so factual knowledge answers flow through this markdown-backed index instead. Each chunk records its source filename, section number and title, section path, chunk number, document title, and relative source path. Markdown has no pages, so no page number is stored and answers cite the section (for example `§9.10.6.4`).
+The vector pipeline reads **only** the two markdown files listed under `models.knowledge_index.documents` in `configs/models.yaml`: `NETIQ_Solution_Document_Knowledge_Base.md` and `NETIQ_User_Manual_Knowledge_Base.md` (the knowledge-base versions of the NETIQ Solution Document and User Manual). It does not crawl the rest of `data/knowledge`, `knowledge_base/`, or other folders. All factual knowledge answers are retrieved from this markdown-backed index; the legacy fixed-Q&A JSON matcher has been removed. Each chunk records its source filename, section number and title, section path, chunk number, document title, and relative source path. Markdown has no pages, so no page number is stored and answers cite the section (for example `§9.10.6.4`).
 
 ## Architecture
 
@@ -14,10 +14,11 @@ The vector pipeline reads **only** the two markdown files listed under `models.k
 
 ## Setup and ingestion
 
-Install the dependencies in the project environment:
+Create a project-local environment and install dependencies through that environment's Python. This avoids installing packages into a different Python than the one running ingestion:
 
-```bash
-pip install -r requirements.txt
+```powershell
+python -m venv venv
+.\venv\Scripts\python.exe -m pip install -r requirements.txt
 ```
 
 Start Ollama and ensure the configured embedding model is already installed locally (the project has `auto_download: false`):
@@ -27,16 +28,16 @@ ollama list
 ollama show qwen3-embedding:0.6b
 ```
 
-From the `netiq-ai` project root, build or update the index:
+From the `netiq-ai` project root, build or update the index with the same interpreter:
 
 ```bash
-python -m scripts.ingest_knowledge
+.\venv\Scripts\python.exe -m scripts.ingest_knowledge
 ```
 
 Recreate the collection from scratch:
 
 ```bash
-python -m scripts.ingest_knowledge --force
+.\venv\Scripts\python.exe -m scripts.ingest_knowledge --force
 ```
 
 The normal run is idempotent: chunk IDs are content-addressed and re-ingestion upserts them. If a knowledge file changes, old chunks from that file may remain; use `--force` to guarantee a clean rebuild.
@@ -47,7 +48,7 @@ Edit `configs/models.yaml` → `models.knowledge_index` for the two approved fil
 
 ## Runtime
 
-The `KNOWLEDGE` chat path and developer `knowledge_retriever` test agent both query ChromaDB. Returned source references include document name, section and chunk IDs. If the index is missing or Ollama is unavailable, the chat response reports that the knowledge index is unavailable rather than silently falling back to unrelated files.
+The `KNOWLEDGE` chat path and developer `knowledge_retriever` test agent both query ChromaDB. Returned source references include document name, section and chunk IDs. If the index is missing or Ollama is unavailable, the chat response reports that the knowledge index is unavailable rather than silently falling back to unrelated files. If `chromadb` is listed by `python -m pip show chromadb` but startup reports a dependency load failure, use the same Python executable for the service and package checks, then check the Windows application-control logs; a blocked native dependency such as `grpcio` is not fixed by reinstalling the already-present ChromaDB package.
 
 ## Switching from the PDFs to the markdown files
 

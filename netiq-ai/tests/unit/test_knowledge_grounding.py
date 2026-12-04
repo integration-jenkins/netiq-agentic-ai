@@ -1,5 +1,7 @@
 """Unit tests for Knowledge Agent grounding, threshold evaluation, and anti-hallucination."""
 
+import json
+
 import httpx
 import pytest
 from app.llms.knowledge_agent import (
@@ -125,3 +127,38 @@ async def test_knowledge_agent_grounded_answer(monkeypatch):
     assert "Severity-2" in ans.answer
     assert "Severity-1" not in ans.answer
     assert "SOP-RAN-402" in ans.cited_sources
+
+
+@pytest.mark.anyio
+async def test_knowledge_agent_uses_concise_bounded_generation(monkeypatch):
+    """Keep local generation time down while preserving the existing grounded answer path."""
+    doc = KnowledgeDocument(
+        doc_id="NETIQ-GUIDE",
+        title="NETIQ Overview",
+        domain="NETIQ",
+        content="NETIQ provides telecom network inventory, audit, dashboards, and analytics.",
+    )
+    payloads = []
+
+    def capture_request(request: httpx.Request) -> httpx.Response:
+        payloads.append(json.loads(request.content))
+        return httpx.Response(
+            200,
+            json={
+                "response": "NETIQ provides telecom network inventory, auditing, dashboards, and analytics.",
+                "eval_count": 12,
+                "eval_duration": 100000000,
+                "prompt_eval_count": 20,
+                "prompt_eval_duration": 50000000,
+                "done": True,
+            },
+        )
+
+    monkeypatch.setattr(default_llm_client, "provider", OllamaProvider(transport=httpx.MockTransport(capture_request)))
+
+    answer = await KnowledgeAgent().answer_question("What is NETIQ?", documents=[doc])
+
+    assert answer.status == "GROUNDED"
+    assert payloads[0]["options"]["num_predict"] == 80
+    assert payloads[0]["think"] is False
+    assert "under 55 words" in payloads[0]["system"]

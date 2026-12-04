@@ -169,6 +169,7 @@ class OllamaProvider:
         selected_model = model or self.default_model
         selected_temp = temperature if temperature is not None else 0.0
         selected_num_predict = max_tokens
+        selected_think: bool | None = None
 
         # Check role configurations from models.yaml
         if role:
@@ -181,6 +182,8 @@ class OllamaProvider:
                     selected_temp = float(role_cfg["temperature"])
                 if max_tokens is None and "max_tokens" in role_cfg:
                     selected_num_predict = int(role_cfg["max_tokens"])
+                if "think" in role_cfg:
+                    selected_think = bool(role_cfg["think"])
             except Exception:
                 pass
 
@@ -204,6 +207,8 @@ class OllamaProvider:
 
         if system_prompt:
             payload["system"] = system_prompt
+        if selected_think is not None:
+            payload["think"] = selected_think
         if selected_num_predict:
             payload["options"]["num_predict"] = selected_num_predict
         if format:

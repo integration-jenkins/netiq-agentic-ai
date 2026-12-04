@@ -223,6 +223,24 @@ def test_a_short_topic_with_no_matching_report_goes_to_the_knowledge_search(monk
     assert _route(monkeypatch, "System overview", "route-2") == ("KNOWLEDGE", "KNOWLEDGE_AGENT")
 
 
+def test_definition_question_skips_report_matching_and_uses_knowledge_search(monkeypatch):
+    from app.llms.knowledge_agent import KnowledgeAnswer
+    from app.orchestrator import chat_service
+
+    monkeypatch.setattr(chat_service, "_load_knowledge_docs", lambda query=None, top_k=5: _figure_docs())
+
+    async def llm(query, documents=None, model=None):
+        return KnowledgeAnswer(status="GROUNDED", cited_sources=[FIGURE_DOC_ID], answer="Grounded answer.")
+
+    def report_selector_must_not_run(query):
+        raise AssertionError("Definition questions should route directly to document retrieval")
+
+    monkeypatch.setattr(chat_service.default_knowledge_agent, "answer_question", llm)
+    monkeypatch.setattr(chat_service.default_report_selector, "select_report", report_selector_must_not_run)
+    data = client.post("/v1/chat", json={"sessionId": "route-definition", "question": "Define RAN"}).json()
+    assert data["intent"] == "KNOWLEDGE" and data["agent"] == "KNOWLEDGE_AGENT"
+
+
 def test_a_data_question_with_a_circle_still_goes_to_the_reports(monkeypatch):
     intent, _ = _route(monkeypatch, "how many 4G cells in Delhi?", "route-3")
     assert intent == "REPORT"
