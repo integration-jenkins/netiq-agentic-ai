@@ -52,6 +52,14 @@ models:
       max_tokens: 8
       think: false
       purpose: "Better candidate for interpreting varied questions"
+    structured_understanding:
+      model: "qwen3:4b-instruct-2507-q4_K_M"
+      display_name: "Qwen3 4B Instruct 2507"
+      registry_key: "primary"
+      temperature: 0.0
+      max_tokens: 1024
+      think: false
+      purpose: "Structured NETIQ intent and entity extraction"
     report_selector:
       model: "qwen3:4b-instruct-2507-q4_K_M"
       display_name: "Qwen3 4B Instruct 2507"

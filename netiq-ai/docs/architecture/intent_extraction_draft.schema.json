@@ -1,0 +1,609 @@
+{
+  "$defs": {
+    "DraftExtractedEntities": {
+      "additionalProperties": false,
+      "description": "Untrusted LLM-facing entity container permitting raw unnormalized circle strings.",
+      "properties": {
+        "domains": {
+          "description": "NETIQ domains (e.g. RAN, MW, FTTH, Wireline, AI)",
+          "items": {
+            "type": "string"
+          },
+          "title": "Domains",
+          "type": "array"
+        },
+        "requested_circle_scope": {
+          "$ref": "#/$defs/RequestedCircleScope",
+          "default": "UNSPECIFIED",
+          "description": "Requested geographic scope (UNSPECIFIED, SPECIFIC, ALL)"
+        },
+        "vendors": {
+          "description": "Requested equipment vendors",
+          "items": {
+            "type": "string"
+          },
+          "title": "Vendors",
+          "type": "array"
+        },
+        "technologies": {
+          "description": "Requested technologies (2G, 4G, 5G, MW, UBR, FTTH)",
+          "items": {
+            "type": "string"
+          },
+          "title": "Technologies",
+          "type": "array"
+        },
+        "technology_conjunction": {
+          "$ref": "#/$defs/TechnologyConjunction",
+          "default": "UNSPECIFIED",
+          "description": "Logical conjunction for multiple technologies (AND, OR, UNSPECIFIED)"
+        },
+        "node_types": {
+          "description": "Requested node types (e.g. eNodeB, gNodeB, BTS, OLT)",
+          "items": {
+            "type": "string"
+          },
+          "title": "Node Types",
+          "type": "array"
+        },
+        "network_elements": {
+          "description": "Network element nouns (Cell, Node, Site, Port, Link)",
+          "items": {
+            "type": "string"
+          },
+          "title": "Network Elements",
+          "type": "array"
+        },
+        "report_candidates": {
+          "description": "Matched catalog report IDs",
+          "items": {
+            "type": "string"
+          },
+          "title": "Report Candidates",
+          "type": "array"
+        },
+        "report_codes": {
+          "description": "Matched catalog report codes",
+          "items": {
+            "type": "string"
+          },
+          "title": "Report Codes",
+          "type": "array"
+        },
+        "site_ids": {
+          "description": "Case-preserved site identifiers",
+          "items": {
+            "type": "string"
+          },
+          "title": "Site Ids",
+          "type": "array"
+        },
+        "node_ids": {
+          "description": "Case-preserved node identifiers",
+          "items": {
+            "type": "string"
+          },
+          "title": "Node Ids",
+          "type": "array"
+        },
+        "cell_ids": {
+          "description": "Case-preserved cell identifiers",
+          "items": {
+            "type": "string"
+          },
+          "title": "Cell Ids",
+          "type": "array"
+        },
+        "link_ids": {
+          "description": "Case-preserved link identifiers",
+          "items": {
+            "type": "string"
+          },
+          "title": "Link Ids",
+          "type": "array"
+        },
+        "ip_addresses": {
+          "description": "IPv4/IPv6 addresses",
+          "items": {
+            "type": "string"
+          },
+          "title": "Ip Addresses",
+          "type": "array"
+        },
+        "statuses": {
+          "description": "Operational statuses (UP, DOWN, ACTIVE, etc.)",
+          "items": {
+            "type": "string"
+          },
+          "title": "Statuses",
+          "type": "array"
+        },
+        "severities": {
+          "description": "Alarm/audit severities",
+          "items": {
+            "type": "string"
+          },
+          "title": "Severities",
+          "type": "array"
+        },
+        "filters": {
+          "description": "Structured filter criteria",
+          "items": {
+            "$ref": "#/$defs/EntityFilter"
+          },
+          "title": "Filters",
+          "type": "array"
+        },
+        "group_by": {
+          "description": "Grouping dimensions",
+          "items": {
+            "type": "string"
+          },
+          "title": "Group By",
+          "type": "array"
+        },
+        "metrics": {
+          "description": "Requested aggregation metrics",
+          "items": {
+            "type": "string"
+          },
+          "title": "Metrics",
+          "type": "array"
+        },
+        "sort_direction": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/SortDirection"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "Requested sort direction"
+        },
+        "sort_by": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "Requested sort field",
+          "title": "Sort By"
+        },
+        "limit": {
+          "anyOf": [
+            {
+              "exclusiveMinimum": 0,
+              "type": "integer"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "User-requested row limit (distinct from API page size)",
+          "title": "Limit"
+        },
+        "time_range": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/TimeRange"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "Requested time range"
+        },
+        "export_format": {
+          "anyOf": [
+            {
+              "const": "XLSX",
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "Requested export format",
+          "title": "Export Format"
+        },
+        "comparison_dimension": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "Dimension being compared (circle, vendor, etc.)",
+          "title": "Comparison Dimension"
+        },
+        "circles": {
+          "description": "Raw circle names or codes inferred from text",
+          "items": {
+            "type": "string"
+          },
+          "title": "Circles",
+          "type": "array"
+        }
+      },
+      "title": "DraftExtractedEntities",
+      "type": "object"
+    },
+    "DraftSubRequest": {
+      "additionalProperties": false,
+      "description": "Untrusted LLM sub-request preserving per-operand entity associations.",
+      "properties": {
+        "sub_request_id": {
+          "minLength": 1,
+          "title": "Sub Request Id",
+          "type": "string"
+        },
+        "intent": {
+          "$ref": "#/$defs/IntentCategory"
+        },
+        "operations": {
+          "items": {
+            "$ref": "#/$defs/RequestedOperation"
+          },
+          "title": "Operations",
+          "type": "array"
+        },
+        "entities": {
+          "$ref": "#/$defs/DraftExtractedEntities"
+        },
+        "question_segment": {
+          "minLength": 1,
+          "title": "Question Segment",
+          "type": "string"
+        }
+      },
+      "required": [
+        "sub_request_id",
+        "intent",
+        "question_segment"
+      ],
+      "title": "DraftSubRequest",
+      "type": "object"
+    },
+    "EntityFilter": {
+      "additionalProperties": false,
+      "description": "Typed filter criterion requested by the user (independent of report support).",
+      "properties": {
+        "field": {
+          "description": "Requested attribute or column name",
+          "minLength": 1,
+          "title": "Field",
+          "type": "string"
+        },
+        "operator": {
+          "$ref": "#/$defs/FilterOperator",
+          "default": "EQ",
+          "description": "Filter comparison operator"
+        },
+        "value": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "integer"
+            },
+            {
+              "type": "number"
+            },
+            {
+              "type": "boolean"
+            },
+            {
+              "items": {
+                "anyOf": [
+                  {
+                    "type": "string"
+                  },
+                  {
+                    "type": "integer"
+                  },
+                  {
+                    "type": "number"
+                  }
+                ]
+              },
+              "type": "array"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "Scalar or collection filter value",
+          "title": "Value"
+        }
+      },
+      "required": [
+        "field"
+      ],
+      "title": "EntityFilter",
+      "type": "object"
+    },
+    "FilterOperator": {
+      "description": "Supported filter comparison operators.",
+      "enum": [
+        "EQ",
+        "NEQ",
+        "IN",
+        "NOT_IN",
+        "CONTAINS",
+        "STARTS_WITH",
+        "GT",
+        "GTE",
+        "LT",
+        "LTE",
+        "BETWEEN",
+        "IS_NULL",
+        "IS_NOT_NULL"
+      ],
+      "title": "FilterOperator",
+      "type": "string"
+    },
+    "IntentCategory": {
+      "description": "High-level internal intent categories for NETIQ NLU.",
+      "enum": [
+        "REPORT",
+        "KNOWLEDGE",
+        "COMBINED",
+        "EXPORT",
+        "GREETING_OR_HELP",
+        "UNSUPPORTED"
+      ],
+      "title": "IntentCategory",
+      "type": "string"
+    },
+    "RequestedCircleScope": {
+      "description": "User-requested geographic scope (never an authorization grant).",
+      "enum": [
+        "UNSPECIFIED",
+        "SPECIFIC",
+        "ALL"
+      ],
+      "title": "RequestedCircleScope",
+      "type": "string"
+    },
+    "RequestedOperation": {
+      "description": "Typed operations requested by the user (multiple compatible ops allowed).",
+      "enum": [
+        "LIST",
+        "COUNT",
+        "GROUP_BY",
+        "COMPARE",
+        "TOP_N",
+        "FILTER",
+        "SUMMARY",
+        "TREND",
+        "DUPLICATE_ANALYSIS",
+        "EXPLAIN",
+        "EXPORT"
+      ],
+      "title": "RequestedOperation",
+      "type": "string"
+    },
+    "SortDirection": {
+      "description": "Sort direction for ordered results.",
+      "enum": [
+        "ASC",
+        "DESC"
+      ],
+      "title": "SortDirection",
+      "type": "string"
+    },
+    "TechnologyConjunction": {
+      "description": "Logical conjunction semantics when multiple technologies are requested.",
+      "enum": [
+        "AND",
+        "OR",
+        "UNSPECIFIED"
+      ],
+      "title": "TechnologyConjunction",
+      "type": "string"
+    },
+    "TimeRange": {
+      "additionalProperties": false,
+      "description": "Requested time expression and optional explicit date/datetime boundaries.",
+      "properties": {
+        "raw_expression": {
+          "description": "Original user time phrase",
+          "minLength": 1,
+          "title": "Raw Expression",
+          "type": "string"
+        },
+        "start_date": {
+          "anyOf": [
+            {
+              "format": "date",
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "Explicit start date",
+          "title": "Start Date"
+        },
+        "end_date": {
+          "anyOf": [
+            {
+              "format": "date",
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "Explicit end date",
+          "title": "End Date"
+        },
+        "start_datetime": {
+          "anyOf": [
+            {
+              "format": "date-time",
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "Explicit start timestamp",
+          "title": "Start Datetime"
+        },
+        "end_datetime": {
+          "anyOf": [
+            {
+              "format": "date-time",
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "Explicit end timestamp",
+          "title": "End Datetime"
+        },
+        "relative_period": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "Normalized relative period token (e.g. 'LAST_7_DAYS')",
+          "title": "Relative Period"
+        },
+        "timezone": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "Optional IANA timezone or offset",
+          "title": "Timezone"
+        }
+      },
+      "required": [
+        "raw_expression"
+      ],
+      "title": "TimeRange",
+      "type": "object"
+    }
+  },
+  "additionalProperties": false,
+  "description": "Model-facing structured output schema for Ollama JSON-Schema inference.\n\nContains only fields that an LLM can legitimately infer from user text.\nServer-owned fields (provenance, auth, session IDs, result IDs) are excluded\nand any extra fields are strictly rejected.",
+  "properties": {
+    "intent": {
+      "$ref": "#/$defs/IntentCategory"
+    },
+    "operations": {
+      "items": {
+        "$ref": "#/$defs/RequestedOperation"
+      },
+      "title": "Operations",
+      "type": "array"
+    },
+    "entities": {
+      "$ref": "#/$defs/DraftExtractedEntities"
+    },
+    "sub_requests": {
+      "items": {
+        "$ref": "#/$defs/DraftSubRequest"
+      },
+      "title": "Sub Requests",
+      "type": "array"
+    },
+    "is_followup": {
+      "default": false,
+      "title": "Is Followup",
+      "type": "boolean"
+    },
+    "requires_previous_context": {
+      "default": false,
+      "title": "Requires Previous Context",
+      "type": "boolean"
+    },
+    "unresolved_terms": {
+      "items": {
+        "type": "string"
+      },
+      "title": "Unresolved Terms",
+      "type": "array"
+    },
+    "needs_clarification": {
+      "default": false,
+      "title": "Needs Clarification",
+      "type": "boolean"
+    },
+    "clarification_question": {
+      "anyOf": [
+        {
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null,
+      "title": "Clarification Question"
+    },
+    "unsupported_reason": {
+      "anyOf": [
+        {
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null,
+      "title": "Unsupported Reason"
+    },
+    "confidence": {
+      "anyOf": [
+        {
+          "maximum": 1.0,
+          "minimum": 0.0,
+          "type": "number"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null,
+      "description": "Optional non-authoritative model confidence; never used for authorization or sole acceptance.",
+      "title": "Confidence"
+    }
+  },
+  "required": [
+    "intent"
+  ],
+  "title": "IntentExtractionDraft",
+  "type": "object"
+}

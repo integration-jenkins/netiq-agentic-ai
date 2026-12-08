@@ -6,6 +6,7 @@ from app.orchestrator.chat_service import default_chat_service
 from src.schemas.chat import ChatRequest, ChatResponse
 from src.security.authentication import AuthManager, AuthenticationError
 from src.security.circle_access import UnauthorizedCircleError
+from src.settings.env import settings
 
 
 async def chat(
@@ -22,8 +23,14 @@ async def chat(
     except AuthenticationError as err:
         raise HTTPException(status_code=401, detail=str(err))
 
-    # Respect request-level permitted_circles if provided in non-enforced test mode
-    if not user.is_admin and request.user_permitted_circles:
+    # Never allow client-supplied circles to overwrite authenticated permissions in LIVE
+    # or enforced-auth mode; permit test overrides only in explicit non-enforced MOCK mode.
+    if (
+        not settings.enforce_api_auth
+        and settings.netiq_api_mode.value == "MOCK"
+        and not user.is_admin
+        and request.user_permitted_circles
+    ):
         user = user.model_copy(update={"permitted_circles": request.user_permitted_circles})
 
     try:

@@ -47,6 +47,7 @@ class LLMResult(BaseModel):
     response_text: str = Field(..., description="Generated completion text")
     metrics: LLMMetrics = Field(..., description="Speed and latency performance metrics")
     done: bool = Field(default=True, description="Whether generation completed successfully")
+    done_reason: str | None = Field(default=None, description="Optional completion stop reason (e.g. 'stop', 'length')")
 
 
 class LLMProviderError(Exception):
@@ -163,7 +164,7 @@ class OllamaProvider:
         temperature: float | None = None,
         max_tokens: int | None = None,
         role: str | None = None,
-        format: str | None = None,
+        format: str | dict[str, Any] | None = None,
     ) -> LLMResult:
         """Execute text completion and return normalized result with speed metrics."""
         selected_model = model or self.default_model
@@ -271,6 +272,7 @@ class OllamaProvider:
                 response_text=data.get("response", "").strip(),
                 metrics=metrics,
                 done=data.get("done", True),
+                done_reason=data.get("done_reason"),
             )
 
 

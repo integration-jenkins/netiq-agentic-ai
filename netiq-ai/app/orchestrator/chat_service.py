@@ -20,8 +20,10 @@ import time
 import uuid
 from typing import Any
 
+from app.agents.intent_classifier import ConversationContextHint
 from app.llms.knowledge_agent import KnowledgeDocument, default_knowledge_agent
 from app.llms.report_selector import default_report_selector
+from app.orchestrator.intent_understanding import IntentUnderstandingService
 from app.orchestrator.verify import ResponseVerifier
 from src.schemas.chat import (
     ChatRequest,
@@ -33,10 +35,19 @@ from src.schemas.chat import (
     TablePayload,
 )
 from src.schemas.errors import ErrorCode, StandardError
+from src.schemas.intent import (
+    ExtractionStatus,
+    IntentCategory,
+    IntentResult,
+    RequestedCircleScope,
+    RequestedOperation,
+    TechnologyConjunction,
+)
 from src.schemas.reports import ReportPagination, ReportQuery, ReportStatus
 from src.schemas.user import UserContext
 from src.security.authorization import AuthorizationError, AuthorizationService
 from src.security.circle_access import UnauthorizedCircleError
+from src.security.netiq_login import SESSION_IDLE_TIMEOUT
 from src.session.result_store import (
     ResultAccessDeniedError,
     ResultNotFoundError,
@@ -385,9 +396,19 @@ def _is_vague(query: str) -> bool:
 class ChatService:
     """Orchestrates chat queries into standardized, verified ChatResponse payloads."""
 
-    def __init__(self, retrieval_service: ReportRetrievalService | None = None) -> None:
+    def __init__(
+        self,
+        retrieval_service: ReportRetrievalService | None = None,
+        intent_service: IntentUnderstandingService | None = None,
+        enable_hybrid_nlu: bool | None = None,
+    ) -> None:
         self.retrieval = retrieval_service or ReportRetrievalService()
         self.auth_service = AuthorizationService()
+        self.intent_service = intent_service or IntentUnderstandingService()
+        self.enable_hybrid_nlu = settings.enable_hybrid_nlu if enable_hybrid_nlu is None else enable_hybrid_nlu
+        # Non-privileged per-(username, session_id) bounded NLU context store: (monotonic_ts, hint)
+        self._nlu_contexts: dict[tuple[str, str], tuple[float, ConversationContextHint]] = {}
+        self._nlu_context_max_entries: int = 200
 
     def _get_report_meta(self, report_id: str) -> dict[str, Any]:
         try:
@@ -470,9 +491,11 @@ class ChatService:
         query = request.query.strip()
         q_lower = query.lower()
 
-        # Merge user context with request-level circle permissions if provided
-        permitted_circles = user.permitted_circles or request.user_permitted_circles or ["*"]
-        roles = user.roles or request.user_roles
+        # Fail-closed trusted authorization context (never trust client-supplied roles/circles)
+        permitted_circles = list(user.permitted_circles)
+        roles = list(user.roles)
+        if not permitted_circles and not user.is_admin:
+            raise PermissionError("User has no authorized circles assigned.")
 
         # Load/verify session ownership
         session_state = default_result_store.get_or_create_session(session_id, user.username)
@@ -488,78 +511,455 @@ class ChatService:
         if guarded is not None:
             return guarded
 
-        # 1. Handle Export Follow-Up ("Export the result", "Export to Excel")
-        if any(w in q_lower for w in ("export", "download excel", "xlsx")) and session_state.last_result_id:
-            elapsed_ms = int((time.perf_counter() - t0) * 1000)
-            return ChatResponse(
-                request_id=request.request_id,
-                session_id=session_id,
-                result_id=session_state.last_result_id,
-                status="SUCCESS",
-                intent="EXPORT",
-                agent="EXPORT_TOOL",
-                answer=(
-                    f"Verified result '{session_state.last_result_id}' is ready for Excel export. "
-                    "Use the Export button or POST /v1/export to download the XLSX workbook."
-                ),
-                export=ExportInfo(available=True, resultId=session_state.last_result_id, formats=["XLSX"]),
-                mode=settings.netiq_api_mode.value,
-                execution_time_ms=elapsed_ms,
-            )
+        nlu_filters: dict[str, Any] = {}
+        nlu_intent_res: IntentResult | None = None
 
-        # 2. Handle Comparison Queries (e.g. "Compare RAN inventory between Delhi and Haryana")
-        if "compare" in q_lower and (len(extracted_circles) >= 2 or (len(extracted_circles) == 1 and session_state.last_circle)):
-            target_circles = (
-                extracted_circles[:2]
-                if len(extracted_circles) >= 2
-                else [session_state.last_circle, extracted_circles[0]]
-            )
-            return await self._handle_comparison(
-                request=request,
-                user=user,
-                session_id=session_id,
-                circles=[c for c in target_circles if c],
-                permitted_circles=permitted_circles,
-                roles=roles,
-                last_report_id=session_state.last_report_id,
-                t0=t0,
-            )
+        # 0b. Unified WBS 3.3 Hybrid NLU Pipeline (invoked once per request, including explicit report_id)
+        if self.enable_hybrid_nlu:
+            ctx_key = (user.username, session_id)
+            now_mono = time.monotonic()
+            cached = self._nlu_contexts.get(ctx_key)
+            prior_ctx: ConversationContextHint | None = None
+            if cached is not None:
+                ts_saved, hint_saved = cached
+                if (now_mono - ts_saved) > SESSION_IDLE_TIMEOUT:
+                    self._nlu_contexts.pop(ctx_key, None)
+                    prior_ctx = hint_saved.model_copy(update={"context_fresh": False})
+                else:
+                    prior_ctx = hint_saved
 
-        # 3. Handle Follow-Up Filter on Previous Result (e.g. "Show only Ericsson")
-        if session_state.last_result_id and any(
-            q_lower.startswith(prefix) for prefix in ("show only ", "filter ", "only ")
-        ):
-            return await self._handle_followup_filter(
-                request=request,
-                user=user,
-                session_id=session_id,
-                last_result_id=session_state.last_result_id,
-                permitted_circles=permitted_circles,
-                t0=t0,
-            )
+            explicit_report_id = (request.filters or {}).get("report_id")
+            if prior_ctx is None and (session_state.last_result_id or explicit_report_id):
+                prior_ctx = ConversationContextHint(
+                    has_previous_result=bool(session_state.last_result_id),
+                    previous_intent=IntentCategory.REPORT,
+                    previous_report_id=explicit_report_id or session_state.last_report_id,
+                    context_fresh=True,
+                )
+            elif prior_ctx is not None and (session_state.last_result_id or explicit_report_id):
+                prior_ctx = prior_ctx.model_copy(
+                    update={
+                        "has_previous_result": bool(session_state.last_result_id) or prior_ctx.has_previous_result,
+                        "previous_report_id": explicit_report_id or session_state.last_report_id or prior_ctx.previous_report_id,
+                    }
+                )
 
-        # 4. Handle Knowledge Questions
-        if any(kw in q_lower for kw in ("explain", "difference between", "what is", "what happens", "sop-", "cplane", "uplane", "rsrp")) or (
-            "severity" in q_lower and not _REPORT_VERBS.match(q_lower)
-        ):
-            return await self._handle_knowledge(request, user, session_id, t0)
-        if (
-            _KNOWLEDGE_QUESTION.search(query)
-            and not requested_circle
-            and not _HAS_RECORD_ID.search(query)
-            and not _REPORT_DATA_REQUEST.search(query)
-            and not _DEICTIC_DATA_REQUEST.search(query)
-            and not _REPORT_VERBS.match(query)
-        ):
-            return await self._handle_knowledge(request, user, session_id, t0)
-        # 4b. How to use the tool ("how to find RAN report in UI"), unless a circle or record ID asks for data
-        if _UI_NAVIGATION.search(query) and not extracted_circles and not _HAS_RECORD_ID.search(query) \
-                and not _REPORT_DATA_REQUEST.search(query) and not _DEICTIC_DATA_REQUEST.search(query):
-            return await self._handle_knowledge(request, user, session_id, t0)
-        # 4c. How NETIQ works ("Which audit flag is raised when...?"): the documents answer it, not a report
-        if _RULE_QUESTION.search(query) and not extracted_circles and not requested_circle \
-                and not _HAS_RECORD_ID.search(query) and not _DATA_ANCHOR.search(query) and not _REPORT_VERBS.match(query):
-            return await self._handle_knowledge(request, user, session_id, t0)
+            # Preserve UI-navigation & platform-rule questions (no data anchors/circles/IDs) -> KnowledgeAgent
+            if (
+                (_UI_NAVIGATION.search(query) or _RULE_QUESTION.search(query))
+                and not extracted_circles
+                and not requested_circle
+                and not _HAS_RECORD_ID.search(query)
+                and not _DATA_ANCHOR.search(query)
+                and not _REPORT_VERBS.match(query)
+            ):
+                return await self._handle_knowledge(request, user, session_id, t0)
+
+            intent_res: IntentResult = await self.intent_service.understand(
+                query,
+                context_hint=prior_ctx,
+                correlation_id=request.request_id,
+            )
+            nlu_intent_res = intent_res
+
+            def _save_nlu_ctx(hint: ConversationContextHint) -> None:
+                if len(self._nlu_contexts) >= self._nlu_context_max_entries and ctx_key not in self._nlu_contexts:
+                    oldest_key = min(self._nlu_contexts, key=lambda k: self._nlu_contexts[k][0])
+                    self._nlu_contexts.pop(oldest_key, None)
+                self._nlu_contexts[ctx_key] = (time.monotonic(), hint)
+
+            # Handle ExtractionStatus outcomes safely
+            if intent_res.extraction_status == ExtractionStatus.NEEDS_CLARIFICATION:
+                _save_nlu_ctx(ConversationContextHint(
+                    has_previous_result=bool(session_state.last_result_id),
+                    previous_intent=intent_res.intent or (prior_ctx.previous_intent if prior_ctx else None),
+                    previous_operations=list(intent_res.operations),
+                    previous_entities=intent_res.entities,
+                    previous_report_id=session_state.last_report_id,
+                    pending_clarification_question=intent_res.clarification_question,
+                    pending_original_question=query,
+                    context_fresh=True,
+                ))
+                clar_answer = intent_res.clarification_question or _MSG_AMBIGUOUS
+                default_result_store.update_session(
+                    session_id=session_id,
+                    owner_username=user.username,
+                    user_question=request.query,
+                    assistant_answer=clar_answer,
+                )
+                return ChatResponse(
+                    request_id=request.request_id,
+                    session_id=session_id,
+                    status="AMBIGUOUS",
+                    intent=intent_res.intent.value if intent_res.intent else "KNOWLEDGE",
+                    agent="CLARIFY_AGENT",
+                    answer=clar_answer,
+                    warnings=list(intent_res.warnings),
+                    mode=settings.netiq_api_mode.value,
+                    execution_time_ms=int((time.perf_counter() - t0) * 1000),
+                )
+
+            if intent_res.extraction_status == ExtractionStatus.UNSUPPORTED:
+                unsup_answer = intent_res.unsupported_reason or _MSG_OFF_TOPIC
+                default_result_store.update_session(
+                    session_id=session_id,
+                    owner_username=user.username,
+                    user_question=request.query,
+                    assistant_answer=unsup_answer,
+                )
+                return ChatResponse(
+                    request_id=request.request_id,
+                    session_id=session_id,
+                    status="NO_MATCH",
+                    intent="KNOWLEDGE",
+                    agent="POLICY_GUARD",
+                    answer=unsup_answer,
+                    warnings=list(intent_res.warnings),
+                    mode=settings.netiq_api_mode.value,
+                    execution_time_ms=int((time.perf_counter() - t0) * 1000),
+                )
+
+            if intent_res.extraction_status == ExtractionStatus.FAILED:
+                if (
+                    len(query.split()) <= 5
+                    and not extracted_circles
+                    and not requested_circle
+                    and not _HAS_RECORD_ID.search(query)
+                    and not _REPORT_VERBS.match(query)
+                    and not _REPORT_DATA_REQUEST.search(query)
+                ):
+                    return await self._handle_knowledge(request, user, session_id, t0)
+                err_answer = "I could not reliably understand your request right now. Please rephrase and try again."
+                default_result_store.update_session(
+                    session_id=session_id,
+                    owner_username=user.username,
+                    user_question=request.query,
+                    assistant_answer=err_answer,
+                )
+                return ChatResponse(
+                    request_id=request.request_id,
+                    session_id=session_id,
+                    status="ERROR",
+                    intent="KNOWLEDGE",
+                    agent="NLU_PIPELINE",
+                    answer=err_answer,
+                    warnings=list(intent_res.warnings),
+                    mode=settings.netiq_api_mode.value,
+                    execution_time_ms=int((time.perf_counter() - t0) * 1000),
+                )
+
+            # SUCCESS: store validated non-privileged context (clearing any stale pending clarification)
+            _save_nlu_ctx(ConversationContextHint(
+                has_previous_result=bool(session_state.last_result_id),
+                previous_intent=intent_res.intent,
+                previous_operations=list(intent_res.operations),
+                previous_entities=intent_res.entities,
+                previous_report_id=explicit_report_id or session_state.last_report_id,
+                context_fresh=True,
+            ))
+
+            if intent_res.intent == IntentCategory.GREETING_OR_HELP:
+                help_msg = (
+                    "Hello! I can help you explore NETIQ network inventory, audit reports, "
+                    "comparisons, and SOP knowledge. Try asking 'Show 4G cell inventory for Delhi' "
+                    "or 'What is a ghost node?'."
+                )
+                default_result_store.update_session(
+                    session_id=session_id,
+                    owner_username=user.username,
+                    user_question=request.query,
+                    assistant_answer=help_msg,
+                )
+                return ChatResponse(
+                    request_id=request.request_id,
+                    session_id=session_id,
+                    status="SUCCESS",
+                    intent="KNOWLEDGE",
+                    agent="HELP_AGENT",
+                    answer=help_msg,
+                    mode=settings.netiq_api_mode.value,
+                    execution_time_ms=int((time.perf_counter() - t0) * 1000),
+                )
+
+            if intent_res.intent == IntentCategory.EXPORT:
+                # Distinguish follow-up export of existing result vs new dataset export request
+                is_new_dataset_export = bool(
+                    not intent_res.followup_context.is_followup
+                    and (intent_res.entities.circles or intent_res.entities.vendors or intent_res.entities.domains or intent_res.entities.technologies)
+                )
+                if not is_new_dataset_export and session_state.last_result_id:
+                    return ChatResponse(
+                        request_id=request.request_id,
+                        session_id=session_id,
+                        result_id=session_state.last_result_id,
+                        status="SUCCESS",
+                        intent="EXPORT",
+                        agent="EXPORT_TOOL",
+                        answer=(
+                            f"Verified result '{session_state.last_result_id}' is ready for Excel export. "
+                            "Use the Export button or POST /v1/export to download the XLSX workbook."
+                        ),
+                        export=ExportInfo(available=True, resultId=session_state.last_result_id, formats=["XLSX"]),
+                        mode=settings.netiq_api_mode.value,
+                        execution_time_ms=int((time.perf_counter() - t0) * 1000),
+                    )
+                if is_new_dataset_export:
+                    return ChatResponse(
+                        request_id=request.request_id,
+                        session_id=session_id,
+                        status="NO_MATCH",
+                        intent="EXPORT",
+                        agent="NLU_PIPELINE",
+                        answer=(
+                            "Your request to export a newly specified dataset was understood, "
+                            "but direct export of unexecuted filtered queries is pending WBS 3.8-3.9 retrieval execution."
+                        ),
+                        limitations=["Previous unrelated result was not exported for this new dataset request."],
+                        mode=settings.netiq_api_mode.value,
+                        execution_time_ms=int((time.perf_counter() - t0) * 1000),
+                    )
+                return ChatResponse(
+                    request_id=request.request_id,
+                    session_id=session_id,
+                    status="AMBIGUOUS",
+                    intent="EXPORT",
+                    agent="EXPORT_TOOL",
+                    answer=_MSG_NEEDS_CONTEXT,
+                    mode=settings.netiq_api_mode.value,
+                    execution_time_ms=int((time.perf_counter() - t0) * 1000),
+                )
+
+            if intent_res.intent == IntentCategory.KNOWLEDGE:
+                return await self._handle_knowledge(request, user, session_id, t0)
+
+            if intent_res.intent == IntentCategory.COMBINED:
+                know_resp = await self._handle_knowledge(request, user, session_id, t0)
+                report_note = (
+                    "Note: Your combined report/data requirement was preserved in structured NLU "
+                    f"(sub_requests={len(intent_res.sub_requests)}), pending WBS 3.4 multi-step execution."
+                )
+                return know_resp.model_copy(
+                    update={"limitations": [*know_resp.limitations, report_note]}
+                )
+
+            # REPORT intent: enforce authorization on every requested circle & sub-request operand before downstream handlers
+            circles_to_auth = list(intent_res.entities.circles) or ([requested_circle] if requested_circle else [])
+            for sub in intent_res.sub_requests:
+                for sc_circle in sub.entities.circles:
+                    if sc_circle not in circles_to_auth:
+                        circles_to_auth.append(sc_circle)
+            for req_c in circles_to_auth:
+                try:
+                    self.auth_service.authorize_report_query(
+                        user_permitted_circles=permitted_circles,
+                        requested_circle=req_c,
+                        user_roles=roles,
+                    )
+                except (UnauthorizedCircleError, AuthorizationError) as err:
+                    raise PermissionError(str(err)) from err
+
+            if RequestedOperation.COMPARE in intent_res.operations:
+                # Allow simple homogeneous 2-circle comparison only when ReportSelector has a verified MATCH
+                subs = intent_res.sub_requests
+                is_homogeneous_2_circle = bool(
+                    len(intent_res.entities.circles) == 2
+                    and len(subs) == 2
+                    and subs[0].entities.vendors == subs[1].entities.vendors
+                    and subs[0].entities.technologies == subs[1].entities.technologies
+                    and subs[0].entities.domains == subs[1].entities.domains
+                    and (bool(intent_res.entities.domains) or default_report_selector.select_report(query).status in ("MATCH", "AMBIGUOUS"))
+                )
+                if is_homogeneous_2_circle:
+                    return await self._handle_comparison(
+                        request=request,
+                        user=user,
+                        session_id=session_id,
+                        circles=intent_res.entities.circles[:2],
+                        permitted_circles=permitted_circles,
+                        roles=roles,
+                        last_report_id=session_state.last_report_id,
+                        t0=t0,
+                    )
+                return ChatResponse(
+                    request_id=request.request_id,
+                    session_id=session_id,
+                    status="NO_MATCH",
+                    intent="COMPARISON",
+                    agent="NLU_PIPELINE",
+                    answer=(
+                        "Your comparison request and independent operands were preserved in structured NLU, "
+                        "but heterogeneous or unmatched multi-operand comparisons require WBS 3.4 routing."
+                    ),
+                    limitations=["Comparison was not executed against an unverified single-report fallback."],
+                    warnings=list(intent_res.warnings),
+                    mode=settings.netiq_api_mode.value,
+                    execution_time_ms=int((time.perf_counter() - t0) * 1000),
+                )
+
+            if session_state.last_result_id and (
+                (intent_res.followup_context.is_followup and (
+                    "vendors" in intent_res.followup_context.overridden_fields
+                    or "technologies" in intent_res.followup_context.overridden_fields
+                ))
+                or any(q_lower.startswith(prefix) for prefix in ("show only ", "filter ", "only "))
+            ):
+                return await self._handle_followup_filter(
+                    request=request,
+                    user=user,
+                    session_id=session_id,
+                    last_result_id=session_state.last_result_id,
+                    permitted_circles=permitted_circles,
+                    t0=t0,
+                )
+
+            # Populate downstream ReportQuery filter payload with extracted NLU requirements
+            ent = intent_res.entities
+            if ent.vendors:
+                nlu_filters["vendor"] = ent.vendors[0] if len(ent.vendors) == 1 else list(ent.vendors)
+            if ent.technologies:
+                nlu_filters["technology"] = ent.technologies[0] if len(ent.technologies) == 1 else list(ent.technologies)
+            if ent.node_types:
+                nlu_filters["node_type"] = list(ent.node_types)
+            if ent.site_ids:
+                nlu_filters["site_ids"] = list(ent.site_ids)
+            if ent.node_ids:
+                nlu_filters["node_ids"] = list(ent.node_ids)
+            if ent.cell_ids:
+                nlu_filters["cell_ids"] = list(ent.cell_ids)
+            if ent.link_ids:
+                nlu_filters["link_ids"] = list(ent.link_ids)
+            if ent.ip_addresses:
+                nlu_filters["ip_addresses"] = list(ent.ip_addresses)
+            if ent.time_range is not None:
+                nlu_filters["time_range"] = ent.time_range.model_dump(mode="json")
+            if ent.limit is not None:
+                nlu_filters["limit"] = ent.limit
+            if ent.sort_direction is not None:
+                nlu_filters["sort_direction"] = ent.sort_direction.value
+            if ent.group_by:
+                nlu_filters["group_by"] = list(ent.group_by)
+
+            # Downstream operation & filter safety: do not silently execute unfiltered or partial-page aggregations
+            unimplemented_ops = {
+                op for op in intent_res.operations
+                if op in {
+                    RequestedOperation.TOP_N,
+                    RequestedOperation.TREND,
+                    RequestedOperation.GROUP_BY,
+                    RequestedOperation.SUMMARY,
+                }
+            }
+            if RequestedOperation.COUNT in intent_res.operations and len(ent.report_candidates) != 1 and not explicit_report_id:
+                unimplemented_ops.add(RequestedOperation.COUNT)
+
+            has_unimplemented_filters = bool(
+                ent.vendors
+                or ent.node_types
+                or ent.site_ids
+                or ent.node_ids
+                or ent.cell_ids
+                or ent.link_ids
+                or ent.ip_addresses
+                or ent.time_range is not None
+                or ent.technology_conjunction == TechnologyConjunction.AND
+                or any(f.field == "missing_concept" for f in ent.filters)
+                or (ent.requested_circle_scope == RequestedCircleScope.ALL and not user.is_admin and len(permitted_circles) > 1)
+            )
+            if unimplemented_ops or has_unimplemented_filters:
+                return ChatResponse(
+                    request_id=request.request_id,
+                    session_id=session_id,
+                    status="NO_MATCH",
+                    intent="REPORT",
+                    agent="NLU_PIPELINE",
+                    answer=(
+                        "Your structured request requirements were understood "
+                        f"(operations={[o.value for o in intent_res.operations]}, filters={sorted(nlu_filters.keys())}), "
+                        "but server-side filtering, aggregation, ranking, or trend execution "
+                        "is pending downstream WBS 3.8-3.10 implementation."
+                    ),
+                    limitations=[
+                        "Unfiltered or partial first-page report data was not returned to avoid misrepresenting your filtered/aggregated request."
+                    ],
+                    warnings=list(intent_res.warnings),
+                    mode=settings.netiq_api_mode.value,
+                    execution_time_ms=int((time.perf_counter() - t0) * 1000),
+                )
+
+            if not requested_circle and len(ent.circles) == 1:
+                requested_circle = ent.circles[0]
+
+        if not self.enable_hybrid_nlu:
+            # 1. Handle Export Follow-Up ("Export the result", "Export to Excel")
+            if any(w in q_lower for w in ("export", "download excel", "xlsx")) and session_state.last_result_id:
+                elapsed_ms = int((time.perf_counter() - t0) * 1000)
+                return ChatResponse(
+                    request_id=request.request_id,
+                    session_id=session_id,
+                    result_id=session_state.last_result_id,
+                    status="SUCCESS",
+                    intent="EXPORT",
+                    agent="EXPORT_TOOL",
+                    answer=(
+                        f"Verified result '{session_state.last_result_id}' is ready for Excel export. "
+                        "Use the Export button or POST /v1/export to download the XLSX workbook."
+                    ),
+                    export=ExportInfo(available=True, resultId=session_state.last_result_id, formats=["XLSX"]),
+                    mode=settings.netiq_api_mode.value,
+                    execution_time_ms=elapsed_ms,
+                )
+
+            # 2. Handle Comparison Queries (e.g. "Compare RAN inventory between Delhi and Haryana")
+            if "compare" in q_lower and (len(extracted_circles) >= 2 or (len(extracted_circles) == 1 and session_state.last_circle)):
+                target_circles = (
+                    extracted_circles[:2]
+                    if len(extracted_circles) >= 2
+                    else [session_state.last_circle, extracted_circles[0]]
+                )
+                return await self._handle_comparison(
+                    request=request,
+                    user=user,
+                    session_id=session_id,
+                    circles=[c for c in target_circles if c],
+                    permitted_circles=permitted_circles,
+                    roles=roles,
+                    last_report_id=session_state.last_report_id,
+                    t0=t0,
+                )
+
+            # 3. Handle Follow-Up Filter on Previous Result (e.g. "Show only Ericsson")
+            if session_state.last_result_id and any(
+                q_lower.startswith(prefix) for prefix in ("show only ", "filter ", "only ")
+            ):
+                return await self._handle_followup_filter(
+                    request=request,
+                    user=user,
+                    session_id=session_id,
+                    last_result_id=session_state.last_result_id,
+                    permitted_circles=permitted_circles,
+                    t0=t0,
+                )
+
+            # 4. Handle Knowledge Questions
+            if any(kw in q_lower for kw in ("explain", "difference between", "what is", "what happens", "sop-", "cplane", "uplane", "rsrp")) or (
+                "severity" in q_lower and not _REPORT_VERBS.match(q_lower)
+            ):
+                return await self._handle_knowledge(request, user, session_id, t0)
+            if (
+                _KNOWLEDGE_QUESTION.search(query)
+                and not requested_circle
+                and not _HAS_RECORD_ID.search(query)
+                and not _REPORT_DATA_REQUEST.search(query)
+                and not _DEICTIC_DATA_REQUEST.search(query)
+                and not _REPORT_VERBS.match(query)
+            ):
+                return await self._handle_knowledge(request, user, session_id, t0)
+            if _UI_NAVIGATION.search(query) and not extracted_circles and not _HAS_RECORD_ID.search(query) \
+                    and not _REPORT_DATA_REQUEST.search(query) and not _DEICTIC_DATA_REQUEST.search(query):
+                return await self._handle_knowledge(request, user, session_id, t0)
+            if _RULE_QUESTION.search(query) and not extracted_circles and not requested_circle \
+                    and not _HAS_RECORD_ID.search(query) and not _DATA_ANCHOR.search(query) and not _REPORT_VERBS.match(query):
+                return await self._handle_knowledge(request, user, session_id, t0)
 
         # 5. Authorize Circle before Report Execution
         try:
@@ -629,7 +1029,7 @@ class ChatService:
         # 7. Retrieve Report Data via ReportRetrievalService
         page_num = int((request.pagination or {}).get("page", 0))
         page_size = int((request.pagination or {}).get("size", 50))
-        applied_filters = dict(request.filters or {})
+        applied_filters = {**nlu_filters, **dict(request.filters or {})}
         if authorized_circle:
             applied_filters["circle"] = authorized_circle
 

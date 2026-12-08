@@ -37,6 +37,10 @@ class ReportSelector:
     def __init__(self) -> None:
         self._catalog_cache: dict[str, dict[str, Any]] | None = None
 
+    def get_catalog(self) -> dict[str, dict[str, Any]]:
+        """Public accessor for the cached report catalog."""
+        return self._get_catalog()
+
     def _get_catalog(self) -> dict[str, dict[str, Any]]:
         """Load and cache report definitions from configs/reports/catalog.yaml."""
         if self._catalog_cache is None:

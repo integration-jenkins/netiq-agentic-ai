@@ -40,7 +40,7 @@ class AuthManager:
             
         Raises:
             AuthenticationError: If mode is LIVE and no token is available.
-        """
+        """     
         effective_token = token or settings.netiq_api_auth_token
         if not effective_token:
             # LIVE mode strictly requires an authenticated token

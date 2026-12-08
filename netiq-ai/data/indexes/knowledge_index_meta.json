@@ -1,0 +1,9 @@
+{
+  "model_tag": "qwen3-embedding:0.6b",
+  "model_digest": "ac6da0dfba84a81fdbfbaf330198c33cd77c4cdfc53e8bc50eb581914a15621d",
+  "architecture": "qwen3",
+  "quantization": "Q8_0",
+  "detected_dimension": 1024,
+  "indexed_documents": 4,
+  "rebuilt_at": "2026-11-26T12:15:23.399094+00:00"
+}

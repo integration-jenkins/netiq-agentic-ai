@@ -26,6 +26,7 @@ class LLMClient:
         temperature: float | None = None,
         max_tokens: int | None = None,
         role: str | None = None,
+        format: str | dict[str, Any] | None = None,
     ) -> LLMResult:
         """Generic completion with speed, quality metrics, and identity verification guard."""
         if role and not self.manager.is_role_available(role):
@@ -37,14 +38,17 @@ class LLMClient:
                 status=status,
             )
 
-        return await self.provider.generate(
-            prompt=prompt,
-            model=model,
-            system_prompt=system_prompt,
-            temperature=temperature,
-            max_tokens=max_tokens,
-            role=role,
-        )
+        kwargs: dict[str, Any] = {
+            "prompt": prompt,
+            "model": model,
+            "system_prompt": system_prompt,
+            "temperature": temperature,
+            "max_tokens": max_tokens,
+            "role": role,
+        }
+        if format is not None:
+            kwargs["format"] = format
+        return await self.provider.generate(**kwargs)
 
     async def classify_intent(self, query: str, model: str | None = None) -> LLMResult:
         """Classify user query into REPORT, SQL, KNOWLEDGE, or COMPARISON."""

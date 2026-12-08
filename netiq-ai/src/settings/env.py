@@ -124,6 +124,11 @@ class Settings(BaseSettings):
         alias="LIVE_SQL_EXECUTION_ENABLED",
         description="Strict safety gate: Live SQL execution against database is disabled by default"
     )
+    enable_hybrid_nlu: bool = Field(
+        default=True,
+        alias="ENABLE_HYBRID_NLU",
+        description="Enable unified WBS 3.3 hybrid NLU pipeline in ChatService"
+    )
     vram_budget_gb: float = Field(
         default=8.0,
         alias="VRAM_BUDGET_GB",
