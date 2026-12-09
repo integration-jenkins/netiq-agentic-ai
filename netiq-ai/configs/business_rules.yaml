@@ -1,2 +1,1527 @@
-# NETIQ business rules. Populate with approved rules.
-business_rules: []
+# NETIQ business rules: what each business word in users' questions means, how NETIQ counts it,
+# which NETIQ report holds it, and what the AI does where something is missing or unclear.
+# Made from docs/NETIQ_Business_Words.xlsx (the working sheet); change both together.
+# Read by load_business_rules() in src/settings/loader.py. The checks are in src/schemas/business_rules.py;
+# if any check fails, the file is refused.
+#
+# Fields:
+#   match_words      words that bring this rule into play when they appear in a question (plural s / es also match)
+#   also_use         other rules the answer needs too, though the question does not name them (from the NETIQ
+#                    team's expected answers, for example Q1 asks for a site's boards and MW nodes)
+#   fetch_status     available | partly | api_not_allowed (NETIQ has the API, our allowed list does not)
+#                    | no_netiq_api | no_data_in_netiq
+#   gap_types        conflict_with_netiq_team | conflict_inside_netiq | two_meanings | question_not_clear
+#                    | agent_cannot_fetch_yet | missing_in_netiq | data_quality | login_access_limit
+#   who_can_close    our_team | netiq_team | our_team_and_netiq_team | no_fix_needed | cannot_be_closed
+#   questions        NETIQ team question numbers (tests/datasets/netiq_questions_*.csv)
+#   examples         real questions that use this word; each must bring this rule into play (unit test)
+#   gap, gap_types, ai_does_for_now and who_can_close are given together, or not at all.
+
+business_rules:
+- id: site
+  word: Site (RAN site)
+  match_words:
+  - site
+  - ran site
+  - site id
+  area: Sites, nodes and cells
+  priority: high
+  meaning: 'A physical location, known by its Site ID. RAN and MW equipment at the same place share the Site ID. NETIQ
+    also labels each site by what stands there: RAN only (''RAN Site''), MW / UBR only, or both (RAN+MW, RAN+UBR, RAN+MW+UBR).'
+  counting_rule: 'One site = one Site ID inside one circle. Count distinct Site IDs, leaving out removed rows. NETIQ
+    keeps one row per site per NMS, so the same Site ID can appear more than once: always count it once.'
+  netiq_report: 'RAN Site Report: POST /api/nodes/reports/ran-site. Columns: Site ID [siteId], Circle [circle], Supported
+    Technology [supportedTechnology]. MW / UBR sites: POST /api/nodes/reports/mw-site, columns Site ID [siteId], Domain
+    [domain], Site Category [siteCategory].'
+  fetch_status: available
+  based_on: NETIQ code (site table and site report)
+  gap: Site IDs are written in different forms (BH-BHI04, 42326_DL, 452047_Gj); matching must ignore upper and lower
+    case.
+  gap_types:
+  - data_quality
+  ai_does_for_now: Match Site IDs ignoring upper and lower case (452047_Gj = 452047_GJ). If no site matches, say so;
+    never guess a near match.
+  who_can_close: our_team
+  questions:
+  - Q1
+  - Q2
+  - Q3
+  - Q7
+  - Q8
+  - Q28
+  - Q32
+  examples:
+  - Share all the details of a site BH-BHI04
+  - Are there any sites mapped to multiple nodes?
+  - Show the details of duplicate sites, including Site ID, Site Name, Circle, and Technology.
+  - How many 5G cells are present at site 42326_DL ?
+  - Give me the configuration of 452047_Gj site
+- id: total_ran_sites
+  word: Total RAN sites
+  match_words:
+  - total number of ran sites
+  - number of ran sites
+  - total ran sites
+  - site count
+  - max ran sites
+  - most ran sites
+  area: Sites, nodes and cells
+  priority: high
+  meaning: 'The number of RAN sites NETIQ holds now: the ''Total Sites'' figure on the RAN dashboard.'
+  counting_rule: Count RAN site rows that have a Site ID and are not removed, for the circles and vendor asked. PAN India
+    = all of the user's circles.
+  netiq_report: 'Dashboard figure: GET /api/dashboard/RAN (site summary). Same list: POST /api/kpis/{kpi} with filters
+    dashboard = SITE_INVENTORY, kpi = TOTAL SITES. Allowed way: POST /api/nodes/reports/ran-site; count = ''total'' in
+    the reply.'
+  fetch_status: partly
+  based_on: NETIQ code (RAN dashboard site count)
+  gap: The dashboard counts rows, not distinct Site IDs. If a site has rows from two NMS, the dashboard number can be
+    higher than the number of distinct sites. The dashboard API is not on our allowed list; the RAN Site Report total
+    should match it, to be confirmed with live data.
+  gap_types:
+  - agent_cannot_fetch_yet
+  - data_quality
+  ai_does_for_now: Give the RAN Site Report total and say it comes from that report. Once checked with live data, confirm
+    it matches the dashboard figure.
+  who_can_close: our_team
+  questions:
+  - Q9
+  - Q26
+  - Q30
+  examples:
+  - What is the total number of RAN sites displayed on the dashboard?
+  - Which manufacturer has max RAN sites in KL circle ?
+- id: site_details
+  word: Site details / site configuration
+  match_words:
+  - all the details of a site
+  - details of a site
+  - site details
+  - configuration of
+  - site configuration
+  also_use:
+  - ran_node
+  - cell
+  - board
+  - mw_node
+  area: Sites, nodes and cells
+  priority: high
+  meaning: 'Everything NETIQ holds about one site: its RAN nodes, cells, boards and MW nodes (Q1), plus site name, circle,
+    vendor, technologies, location and site type.'
+  counting_rule: Not a count. Find the Site ID in the site, RAN node, cell, board and MW node reports and show the results
+    together. 'Configuration' (Q32) = the same details as a table.
+  netiq_report: 'Filter by Site ID [siteId] in: ran-site, node-report, 4g, 5g, 2g, boards, mw-node (all POST /api/nodes/reports/{code});
+    MW links: mw-tr-link, filter SITE 1 [site1] or SITE 2 [site2].'
+  fetch_status: available
+  based_on: NETIQ team's answer (Q1, Q32); NETIQ code (site, node, cell and board links)
+  gap: The NETIQ team has not said which fields 'configuration' must show (Q32).
+  gap_types:
+  - question_not_clear
+  ai_does_for_now: Show the site's RAN nodes, cells, boards and MW nodes in a table (as the NETIQ team asked in Q1).
+  who_can_close: netiq_team
+  questions:
+  - Q1
+  - Q32
+  examples:
+  - Share all the details of a site BH-BHI04
+  - Give me the configuration of 452047_Gj site
+- id: ran_node
+  word: RAN node
+  match_words:
+  - ran node
+  - node
+  - enodeb
+  - gnodeb
+  - node type
+  also_use:
+  - vendor
+  - technology
+  - operational_status
+  area: Sites, nodes and cells
+  priority: high
+  meaning: 'A radio network element at a site: BTS (2G), eNodeB (4G), gNodeB (5G) or SRAN (several technologies in one).
+    NETIQ also stores GHOST nodes in the same table.'
+  counting_rule: One node = circle + Node ID + node type, leaving out removed rows. 'eNodeB' = node type ENODEB. '4G
+    nodes' = nodes whose supported technology includes 4G, so an SRAN with 4G and 5G counts under both.
+  netiq_report: 'Node Report: POST /api/nodes/reports/node-report; for one type add "nodeType": ENODEB / GNODEB / BTS
+    / SRANBS / GHOST at the top of the request. Columns: Node ID [nodeId], Node Type [nodeType], Supported Technology
+    [supportedTechnology], Site ID [siteId], Circle [circle].'
+  fetch_status: available
+  based_on: NETIQ code (node table and RAN dashboard)
+  gap: Q29 'ENODEB' can mean node type ENODEB only, or every node that carries 4G (SRAN too). Node IDs are unique only
+    inside a circle.
+  gap_types:
+  - question_not_clear
+  - data_quality
+  ai_does_for_now: '''ENODEB'' = node type ENODEB only; say in the answer that SRAN nodes are not included. Always match
+    a Node ID together with its circle.'
+  who_can_close: our_team
+  questions:
+  - Q2
+  - Q29
+  examples:
+  - Which RAN nodes are installed at BH-BHI04?
+  - How many ENODEB are there in DL circle where name change has occurred in past 24 hours ?
+- id: cell
+  word: Cell (4G / 5G cell)
+  match_words:
+  - cell
+  - 4g cell
+  - 5g cell
+  area: Sites, nodes and cells
+  priority: high
+  meaning: 'A radio cell carried by a node: 2G, 4G or 5G. Each cell belongs to one parent node.'
+  counting_rule: Count rows in the 2G, 4G or 5G cell report, leaving out removed rows, for the site, node or circle asked.
+    Cells at a site = cells whose parent node is at that site. If there are none, say 'No 5G cells found' (Q28).
+  netiq_report: 'Cell reports: POST /api/nodes/reports/4g, /5g, /2g. Columns: Cell ID [cellId], Cell Name [cellName],
+    Node ID [nodeId], Site ID [siteId], Bandwidth DL [downlinkBandwidths], EARFCN / NARFCN DL [downlinkEarfcn].'
+  fetch_status: available
+  based_on: NETIQ code (RAN dashboard cell counts); NETIQ team's answer (Q28)
+  gap: Q3 asks for each cell's frequency band, but the cell reports give only the EARFCN / NARFCN number, not the band
+    name.
+  gap_types:
+  - missing_in_netiq
+  ai_does_for_now: Show the EARFCN / NARFCN number and label it as that; do not call it a band. Give the band name only
+    after our team adds the standard number-to-band table.
+  who_can_close: our_team
+  questions:
+  - Q3
+  - Q28
+  examples:
+  - List all 4G and 5G cells at BH-BHI04, grouped by node.
+  - How many 5G cells are present at site 42326_DL ?
+- id: board
+  word: Board
+  match_words:
+  - board
+  - hardware
+  area: Sites, nodes and cells
+  priority: high
+  meaning: A hardware card inside a RAN or MW node, known by its serial number and board name.
+  counting_rule: Count rows in the board hardware report for the node or site, leaving out removed rows.
+  netiq_report: 'RAN Board Report: POST /api/nodes/reports/boards; columns Board Name [board_name], Board Serial Number
+    [serial_number], Node ID [node_id], Site ID [site_id]. MW boards: POST /api/nodes/reports/mw-board.'
+  fetch_status: available
+  based_on: NETIQ code (board table and hardware report)
+  questions:
+  - Q1
+  examples: []
+- id: mw_node
+  word: MW node
+  match_words:
+  - mw node
+  - microwave node
+  - transmission node
+  area: Microwave links
+  priority: high
+  meaning: Microwave or UBR equipment at a site. UBR = vendor Radwin or Cambium; all other vendors are MW.
+  counting_rule: One MW node = circle + Node ID + node type, leaving out removed rows, from the MW / UBR node report.
+    MW nodes at a site = MW nodes with that Site ID.
+  netiq_report: 'MW / UBR Node Report: POST /api/nodes/reports/mw-node; columns Node ID [nodeId], Node Type [nodeType],
+    Manufacturer [Vendor], Site ID [siteId], Node Category [nodeCategory].'
+  fetch_status: available
+  based_on: NETIQ code (MW node and site reports)
+  questions:
+  - Q1
+  examples: []
+- id: operational_status
+  word: Operational status
+  match_words:
+  - operational status
+  - admin status
+  - up or down
+  area: Sites, nodes and cells
+  priority: high
+  meaning: Whether a cell is in service. NETIQ holds only the admin status of 4G and 5G cells (for example locked or
+    unlocked).
+  counting_rule: Show the cell's Admin Status from the report. Do not work it out. Nodes and 2G cells have no status
+    in NETIQ.
+  netiq_report: '4G and 5G cell reports (POST /api/nodes/reports/4g, /5g): column Admin Status [cellAdminStatus]. The
+    Node Report and 2G cell report have no status column.'
+  fetch_status: partly
+  based_on: NETIQ team's answer (Q2); NETIQ code (4G and 5G cell reports)
+  gap: NETIQ has no operational (up / down) status, only the admin status of 4G and 5G cells.
+  gap_types:
+  - missing_in_netiq
+  ai_does_for_now: Show the 4G / 5G cell Admin Status, labelled 'Admin Status', and say NETIQ has no up / down status
+    for nodes.
+  who_can_close: netiq_team
+  questions:
+  - Q2
+  examples: []
+- id: technology
+  word: Technology
+  match_words:
+  - 2g
+  - 4g
+  - 5g
+  - technology
+  area: Sites, nodes and cells
+  priority: high
+  meaning: 'The radio generation: 2G, 4G or 5G. One node can support more than one (SRAN).'
+  counting_rule: 'Nodes: use ''supported technology''; a node with 4G and 5G counts under each. Cells: the cell report
+    they come from. Sites: a site has a technology if any of its nodes supports it.'
+  netiq_report: 'Node Report and RAN Site Report: column Supported Technology [supportedTechnology]. Cells: the report
+    code (2g, 4g, 5g).'
+  fetch_status: available
+  based_on: NETIQ code (count nodes per technology)
+  gap: Totals per technology can add up to more than the number of nodes, because one node can count twice.
+  gap_types:
+  - data_quality
+  ai_does_for_now: With totals per technology, also give the node total and say one node can count under more than one
+    technology.
+  who_can_close: our_team
+  questions:
+  - Q2
+  - Q3
+  - Q8
+  - Q28
+  examples:
+  - List all 4G and 5G cells at BH-BHI04, grouped by node.
+  - Show the details of duplicate sites, including Site ID, Site Name, Circle, and Technology.
+  - How many 5G cells are present at site 42326_DL ?
+- id: vendor
+  word: Manufacturer / vendor
+  match_words:
+  - manufacturer
+  - vendor
+  - huawei
+  - ericsson
+  - nokia
+  - zte
+  - samsung
+  - radwin
+  - cambium
+  - ceragon
+  area: Sites, nodes and cells
+  priority: high
+  meaning: The equipment maker, for example Huawei, Nokia, Ericsson, ZTE (Radwin and Cambium for UBR). 'Manufacturer'
+    and 'vendor' mean the same thing.
+  counting_rule: Filter or group by the report's vendor column. 'Which manufacturer has the most' = count per vendor,
+    highest first.
+  netiq_report: 'MW / UBR reports: column Manufacturer [Vendor / manufacturer] or VENDOR [vendor]. RAN Node and RAN Site
+    reports have no vendor column; send the vendor in the request''s vendor field.'
+  fetch_status: partly
+  based_on: NETIQ code (vendor filter on every dashboard)
+  gap: Some rows have no vendor; NETIQ shows them as UNKNOWN. RAN node and RAN site reports have no vendor column, so
+    the vendor must be sent as a filter in the request.
+  gap_types:
+  - missing_in_netiq
+  - data_quality
+  ai_does_for_now: For RAN node and site counts, ask NETIQ once per vendor using the vendor filter. Show rows with no
+    vendor as UNKNOWN.
+  who_can_close: our_team_and_netiq_team
+  questions:
+  - Q2
+  - Q22
+  - Q30
+  examples:
+  - How many Huawei Duplicate Nodes present in MH circle ?
+  - Which manufacturer has max RAN sites in KL circle ?
+- id: circle
+  word: Circle (circle codes)
+  match_words:
+  - circle
+  - ap
+  - br
+  - cn
+  - dl
+  - gj
+  - hp
+  - hr
+  - jh
+  - jk
+  - kk
+  - kl
+  - ko
+  - mh
+  - mp
+  - mu
+  - ne
+  - pb
+  - rj
+  - tn
+  - ue
+  - uw
+  - wb
+  - andhra pradesh
+  - assam
+  - bihar
+  - chennai
+  - delhi
+  - gujarat
+  - himachal pradesh
+  - haryana
+  - jharkhand
+  - jammu
+  - kashmir
+  - karnataka
+  - kerala
+  - kolkata
+  - maharashtra
+  - madhya pradesh
+  - mumbai
+  - north east
+  - odisha
+  - orissa
+  - punjab
+  - rajasthan
+  - tamil nadu
+  - uttar pradesh
+  - up east
+  - up west
+  - west bengal
+  area: Place and time
+  priority: high
+  meaning: NETIQ's 24 regions, each with a 2-letter code, for example BR Bihar, DL Delhi, MH Maharashtra, MU Mumbai,
+    KO Kolkata, KK Karnataka, UE UP East, UW UP West. NETIQ also accepts other spellings (UPE = UE, KAR = KK).
+  counting_rule: Turn the circle name or code into NETIQ's 2-letter code before filtering. Show only the user's own circles.
+  netiq_report: 'Every report: column Circle [circle] (planned-vs-configured reports: Circle [circleId]). Send it as
+    the request''s circle filter.'
+  fetch_status: available
+  based_on: NETIQ code (circle list and login circles)
+  gap: Q33 says UW (UP West) in the question but UE (UP East) in the answer; both are real circles.
+  gap_types:
+  - conflict_with_netiq_team
+  ai_does_for_now: Use the circle written in the question (UW in Q33). Never swap one circle for another.
+  who_can_close: netiq_team
+  questions:
+  - Q12
+  - Q14
+  - Q19
+  - Q20
+  - Q22
+  - Q24
+  - Q25
+  - Q26
+  - Q29
+  - Q30
+  - Q31
+  - Q33
+  examples:
+  - Please find duplicate sites in the BR circle.
+  - Show records where the circle name is blank.
+  - Give me the capacity-wise hop category for PAN India and AP circle
+  - How many capacity matched links there in DL ?
+  - How many Huawei Duplicate Nodes present in MH circle ?
+  - How many C-Band 1+0 links are present in KO circle ?
+  - What percentage of links are not deployed as per plan in UE circle ?
+  - What is the number of traffic carrying RAN sites in MP ?
+  - How many ENODEB are there in DL circle where name change has occurred in past 24 hours ?
+  - Which manufacturer has max RAN sites in KL circle ?
+  - How many new sites have been added in GJ circle ?
+  - How many sites have been removed since past 3 weeks in UW circle
+- id: pan_india
+  word: PAN India
+  match_words:
+  - pan india
+  - all circles
+  - every circle
+  area: Place and time
+  priority: high
+  meaning: All circles together.
+  counting_rule: No circle filter, but only inside the circles the user may see. Give the total, and per circle if asked.
+  netiq_report: Send no circle filter (or ALL); NETIQ then limits the reply to the user's circles.
+  fetch_status: available
+  based_on: NETIQ code (ALL / PAN INDIA = all circles)
+  gap: For a user with only some circles, PAN India can only cover those circles.
+  gap_types:
+  - login_access_limit
+  ai_does_for_now: PAN India = all circles the user may see. If that is not every circle, say so and name the circles
+    covered.
+  who_can_close: no_fix_needed
+  questions:
+  - Q13
+  - Q19
+  - Q21
+  examples:
+  - Find duplicate Node IDs across all circles.
+  - Give me the capacity-wise hop category for PAN India and AP circle
+  - What is a orphan txn link and what is its count for PAN India ?
+- id: blank_circle
+  word: Blank circle
+  match_words:
+  - circle name is blank
+  - blank circle
+  - circle is blank
+  - empty circle
+  - no circle
+  area: Data quality
+  priority: high
+  meaning: A record whose circle value is empty.
+  counting_rule: Count rows whose circle is empty or only spaces, leaving out removed rows. NETIQ dashboards show them
+    as UNKNOWN.
+  netiq_report: Column Circle [circle] in any report. No report filters on an empty circle.
+  fetch_status: partly
+  based_on: NETIQ code (empty circle shown as UNKNOWN)
+  gap: No NETIQ report lists these rows; which reports to check is still open (step 3). A user limited to some circles
+    cannot see rows with no circle.
+  gap_types:
+  - missing_in_netiq
+  - login_access_limit
+  ai_does_for_now: Read the report rows and count those with an empty circle. Tell a user limited to some circles that
+    rows with no circle cannot be shown to them.
+  who_can_close: our_team_and_netiq_team
+  questions:
+  - Q14
+  examples:
+  - Show records where the circle name is blank.
+- id: missing_or_invalid_ip
+  word: Missing or invalid IP address
+  match_words:
+  - ip address
+  - missing ip
+  - invalid ip
+  area: Data quality
+  priority: high
+  meaning: 'Missing IP: an IP record of a RAN node with no IP address. Invalid IP: a value that is not a proper IPv4
+    or IPv6 address. NETIQ''s IP Address Validator flags both, and also missing gateway IP, subnet, VLAN, VLAN name and
+    core IP.'
+  counting_rule: 'Count records in the IP Address Validator whose issues include ''Missing IP'' or ''Invalid IP'' (as
+    asked), for the circle asked. Nodes with no IP at all: NETIQ''s IP audit figure ''Nodes with Missing IPs''.'
+  netiq_report: 'IP Address Validator: POST /api/v1/audit/reports/ip-data-audit-report; column ISSUES [issueExpected]
+    (values include Missing IP, Invalid IP, Missing Gateway IP, Missing Subnet, Missing VLAN, Missing Core IP), plus
+    IP ADDRESS [nodeIp], Node ID [nodeId]. Dashboard figure ''Nodes with Missing IPs'': POST /api/ip/{type}.'
+  fetch_status: available
+  based_on: NETIQ code (IP Address Validator, Network IP audit)
+  gap: One record can have several issues; count each record once.
+  gap_types:
+  - data_quality
+  ai_does_for_now: Count each record once, even if it has several IP issues; list the issues next to the record.
+  who_can_close: our_team
+  questions:
+  - Q5
+  examples:
+  - Identify records with missing or invalid IP addresses.
+- id: site_mapped_to_multiple_nodes
+  word: Site mapped to multiple nodes
+  match_words:
+  - mapped to multiple nodes
+  - multiple nodes
+  - more than one node
+  area: Data quality
+  priority: high
+  meaning: A Site ID with more than one RAN node linked to it.
+  counting_rule: Group current RAN nodes by circle + Site ID; count Site IDs with 2 or more nodes.
+  netiq_report: 'Node Report: POST /api/nodes/reports/node-report; group by Site ID [siteId] and count Node ID [nodeId].'
+  fetch_status: available
+  based_on: Proposed by us
+  gap: NETIQ has no rule or report for this. A site normally carries several nodes (2G, 4G, 5G), so the question may
+    mean 'more than one node of the same technology'.
+  gap_types:
+  - missing_in_netiq
+  - question_not_clear
+  ai_does_for_now: Read it as 'more than one node of the same technology at one site' and say this reading in the answer.
+  who_can_close: our_team
+  questions:
+  - Q7
+  examples:
+  - Are there any sites mapped to multiple nodes?
+- id: duplicate_site
+  word: Duplicate site
+  match_words:
+  - duplicate site
+  area: Data quality
+  priority: high
+  meaning: A Site ID that appears on more than one record where it should appear once, as found by NETIQ's AI duplicate
+    check.
+  counting_rule: Count records of type 'duplicate site' in the AI RAN Duplicate results ('Duplicate Site IDs'), for the
+    circle and technology asked. Show Site ID, Site Name, Circle and Technology (Q8).
+  netiq_report: 'RAN Duplicate AI report: POST /api/v1/ai/ran-duplicate/report with reportType = DUPLICATE_SITE. Columns:
+    Site [site], Node ID [nodeId], Node Type [tech], Duplicate Attribute [duplicateAttribute], Duplicate Value [duplicateValue],
+    Duplicate Count [duplicateCount], Circle [circle].'
+  fetch_status: api_not_allowed
+  based_on: NETIQ code (AI RAN Duplicate dashboard)
+  gap: The AI duplicate results are an uploaded file. The report code ran-duplicate returns an error; the working API
+    is not on our allowed list. NETIQ's screen titles this list 'Duplicate Node IDs', and it has no Site Name column
+    (Q8 asks for it).
+  gap_types:
+  - agent_cannot_fetch_yet
+  - two_meanings
+  - missing_in_netiq
+  ai_does_for_now: Until then, say the assistant cannot get this number yet and point to the NETIQ screen that shows
+    it. Once allowed, show Site ID, Circle and Technology, and say NETIQ has no Site Name for this list.
+  who_can_close: our_team
+  questions:
+  - Q8
+  - Q12
+  examples:
+  - Show the details of duplicate sites, including Site ID, Site Name, Circle, and Technology.
+  - Please find duplicate sites in the BR circle.
+- id: duplicate_node_id
+  word: Duplicate Node ID
+  match_words:
+  - duplicate node id
+  area: Data quality
+  priority: high
+  meaning: One Node ID used by two or more different nodes.
+  counting_rule: 'RAN: in one circle, a Node ID held by 2 or more different nodes (NETIQ''s Duplicate Node Audit). MW:
+    rows with issue ''NODE_ID DUPLICATE'' in NETIQ''s MW duplicate summary. ''Across all circles'' = check each circle,
+    then add up.'
+  netiq_report: 'RAN: Duplicate Node Audit, POST /api/v1/audit/reports/duplicate-node; columns Attribute [duplicateReason],
+    Duplicate Value [duplicateValue], Count [duplicateCount], Node ID [nodeId]. MW: POST /api/nodes/reports/mw-duplicate-node,
+    column Category [issueCategory] = NODE_ID DUPLICATE.'
+  fetch_status: available
+  based_on: NETIQ code (Duplicate Node Audit, MW duplicate summary); Solution Document (Duplicate Node IDs)
+  gap: Node IDs are unique only inside a circle, so the same ID in two circles is not a duplicate in NETIQ. Q13 'across
+    all circles' may expect duplicates between circles.
+  gap_types:
+  - question_not_clear
+  - two_meanings
+  ai_does_for_now: Give NETIQ's duplicates (inside each circle) for all circles. Say that NETIQ does not count the same
+    ID in two circles as a duplicate.
+  who_can_close: our_team
+  questions:
+  - Q13
+  examples:
+  - Find duplicate Node IDs across all circles.
+- id: duplicate_node
+  word: Duplicate node
+  match_words:
+  - duplicate node
+  area: Data quality
+  priority: high
+  meaning: 'A node that appears more than once: same Node ID or same Node Name in different combinations.'
+  counting_rule: 'MW / UBR: count current rows in the MW duplicate summary with issue ''NODE_ID DUPLICATE'' or ''NODE_NAME
+    DUPLICATE'', for the vendor (Huawei) and circle asked. RAN: count rows in the Duplicate Node Audit for that vendor
+    and circle.'
+  netiq_report: 'MW / UBR: POST /api/nodes/reports/mw-duplicate-node; columns Category [issueCategory], Sub Category
+    [duplicateReason], Manufacturer [vendor], NODE CATEGORY [nodeCategory]. Txn audit list: POST /api/v1/audit/reports/TXN/txn-duplicate-node.
+    RAN: POST /api/v1/audit/reports/duplicate-node (no vendor column; send the vendor in the request).'
+  fetch_status: available
+  based_on: Solution Document (Duplicate Nodes); NETIQ code (MW duplicate summary, TXN Duplicate Node Audit)
+  gap: Q22 does not say RAN or MW (Huawei makes both). NETIQ's TXN Duplicate Node report filters issue 'NODE DUPLICATE',
+    but the dashboard counts 'NODE_ID DUPLICATE' and 'NODE_NAME DUPLICATE', so report and tile may differ.
+  gap_types:
+  - question_not_clear
+  - conflict_inside_netiq
+  ai_does_for_now: If the question does not say RAN or MW, give both counts separately. For MW, use the MW duplicate
+    summary, which matches the dashboard tile.
+  who_can_close: netiq_team
+  questions:
+  - Q22
+  examples:
+  - How many Huawei Duplicate Nodes present in MH circle ?
+- id: orphan_ran_site
+  word: Orphan RAN site
+  match_words:
+  - orphan ran site
+  - orphan site
+  area: Data quality
+  priority: high
+  meaning: A RAN site with no MW or UBR equipment, so no transmission link reaches it. NETIQ labels it 'RAN Site' (standalone
+    RAN).
+  counting_rule: Count current sites whose site type is 'RAN Site' (RAN only), for the circle asked. This is the 'Orphan
+    RAN Site' figure on the Txn Audit dashboard.
+  netiq_report: 'Txn audit: POST /api/v1/audit/reports/TXN/txn-orphan-ran-sites (filters circle, vendor, subCategory);
+    columns Site ID [siteId], Site Category [siteCategory]. Dashboard tile ''Orphan RAN Sites'': GET /api/dashboard/Txn.'
+  fetch_status: available
+  based_on: 'NETIQ code (Txn audit: Orphan RAN Site = standalone RAN sites)'
+  gap: Elsewhere the Solution Document says 'orphan sites = sites with zero nodes', a different meaning.
+  gap_types:
+  - two_meanings
+  ai_does_for_now: Use NETIQ's meaning (standalone RAN sites in the Txn audit) and say what it means in the answer.
+  who_can_close: no_fix_needed
+  questions:
+  - Q11
+  examples:
+  - Are there any orphan RAN sites?
+- id: orphan_txn_link
+  word: Orphan txn link
+  match_words:
+  - orphan txn link
+  - orphan tnx link
+  - orphan transmission link
+  - orphan link
+  area: Microwave links
+  priority: high
+  meaning: A MW / UBR link where the node at one end, or at both ends, is not found in NETIQ's MW node data.
+  counting_rule: Count links in the transmission link report with orphan flag = Y, for the circle asked (PAN India =
+    all circles).
+  netiq_report: 'Txn audit: POST /api/v1/audit/reports/TXN/txn-orphan-tnx-links; columns LINK ID [linkId], SITE 1 [site1],
+    SITE 2 [site2], NE 1 ID [node1Id], NE 2 ID [node2Id]. Dashboard tile ''Orphan Tnx Links'': GET /api/dashboard/Txn.'
+  fetch_status: available
+  based_on: NETIQ code (link report orphan flag, Txn audit 'Orphan Tnx Links'); Solution Document (Orphan Links)
+  gap: NETIQ's count does not leave out removed links, so removed orphan links may still be counted.
+  gap_types:
+  - conflict_inside_netiq
+  ai_does_for_now: Give NETIQ's count, which matches the dashboard, and give the definition (Q21 asks for it).
+  who_can_close: netiq_team
+  questions:
+  - Q21
+  examples:
+  - What is a orphan txn link and what is its count for PAN India ?
+- id: ai_inferred_site
+  word: AI-inferred site
+  match_words:
+  - ai inferred
+  - predicted site
+  area: AI results
+  priority: high
+  meaning: A site whose Site ID NETIQ's AI predicted from node and cell names, because the raw data did not give it cleanly
+    (remark 'Predicted Site ID and Cell nomenclature variations observed').
+  counting_rule: Count sites in the AI site prediction results with that remark, for the circle and vendor asked.
+  netiq_report: 'AI Site Inference: POST /api/ai/AI_INFERRED (all sites: /api/ai/TOTAL_SITES); columns Site ID [Predicted]
+    [siteIdPred], Remark [remark], Circle [circle], Vendor [vendor]. Dashboard tile ''AI Inferred Sites'': GET /api/dashboard/RAN.'
+  fetch_status: api_not_allowed
+  based_on: NETIQ code (AI Inference dashboard)
+  gap: Two NETIQ labels (Predicted Site and AI Inferred) use the same remark, so they are counted together. NETIQ has
+    an API for this list, but it is not on our allowed list.
+  gap_types:
+  - agent_cannot_fetch_yet
+  - two_meanings
+  ai_does_for_now: Until then, say the assistant cannot get this number yet and point to the NETIQ screen that shows
+    it. Once allowed, count both labels (Predicted Site and AI Inferred) together, as NETIQ does.
+  who_can_close: our_team
+  questions:
+  - Q10
+  examples:
+  - What is the total number of AI-inferred sites?
+- id: new_site
+  word: New site
+  match_words:
+  - new site
+  - site added
+  - sites were added
+  - sites have been added
+  - added in the latest data import
+  area: Changes over time
+  priority: high
+  meaning: A site that appeared for the first time in the latest data import of its circle.
+  counting_rule: Count sites marked NEW in the latest import of each circle asked. With no time window (Q31), use the
+    latest import.
+  netiq_report: 'Dashboard figure: GET /api/dashboard/RAN (site summary). List: POST /api/kpis/{kpi} with filters dashboard
+    = SITE_INVENTORY, kpi = NEW SITES; count = ''total'' in the reply.'
+  fetch_status: api_not_allowed
+  based_on: NETIQ code (RAN dashboard 'New Sites')
+  gap: NETIQ keeps 'new' for the latest import only; a longer window (for example 'since last month') has no ready number.
+    The APIs that give the number (RAN dashboard, KPI list) are not on our allowed list.
+  gap_types:
+  - agent_cannot_fetch_yet
+  - missing_in_netiq
+  ai_does_for_now: Until then, say the assistant cannot get this number yet and point to the NETIQ screen that shows
+    it. For a window longer than the latest import, say NETIQ keeps 'new' for the latest import only.
+  who_can_close: our_team
+  questions:
+  - Q17
+  - Q31
+  examples:
+  - How many sites were added in the latest data import?
+  - How many new sites have been added in GJ circle ?
+- id: removed_site
+  word: Removed site
+  match_words:
+  - removed site
+  - site removed
+  - sites were removed
+  - sites have been removed
+  - deleted site
+  area: Changes over time
+  priority: high
+  meaning: A site that was in NETIQ before but is missing from, or marked inactive in, the latest data import.
+  counting_rule: Count sites marked removed (DELETE) or inactive in the latest import of the circle.
+  netiq_report: 'Removed sites list: POST /api/deleted-reports with dashboard = SITE_INVENTORY, kpi = REMOVED SITES;
+    columns Site ID [siteId], Circle [circle], Update Date [lastUpdatedDate], No of Days to be Delete [noOfDaysToBeDelete].
+    Latest-import figure: GET /api/dashboard/RAN.'
+  fetch_status: api_not_allowed
+  based_on: NETIQ code (RAN dashboard 'Removed Sites')
+  gap: The dashboard gives removed sites for the latest import only. The removed-sites list has an Update Date per site,
+    which may answer 'past 3 weeks' (Q33); to be checked with live data.
+  gap_types:
+  - agent_cannot_fetch_yet
+  - missing_in_netiq
+  ai_does_for_now: Until then, say the assistant cannot get this number yet and point to the NETIQ screen that shows
+    it. Once allowed, for a time window count removed sites whose Update Date is inside the window, after checking this
+    with live data.
+  who_can_close: our_team
+  questions:
+  - Q33
+  examples:
+  - How many sites have been removed since past 3 weeks in UW circle
+- id: name_change
+  word: Name change
+  match_words:
+  - name change
+  - name changed
+  - renamed
+  area: Changes over time
+  priority: high
+  meaning: A node or cell that kept its ID but got a new name between two imports.
+  counting_rule: In NETIQ's change details, count distinct nodes of the type asked (for example ENODEB) whose old name
+    differs from the new name. 'Past 24 hours' = changes found by imports in the last 24 hours.
+  netiq_report: 'Change Details: POST /api/nodes/reports/change-details; columns Entity [entity], Old / New Node/Cell
+    Name [oldName / newName], Change Type [changeType], Detected [detectedAt], Circle [circle]. ''Past 24 hours'' = filter
+    on Detected.'
+  fetch_status: available
+  based_on: NETIQ code (RAN change tracking 'Name Change', Network Change Details report)
+  gap: NETIQ records a change per import, not per clock time, so 'past 24 hours' depends on when imports ran.
+  gap_types:
+  - missing_in_netiq
+  ai_does_for_now: Count changes whose Detected date is inside the window, and say it depends on when the last import
+    ran.
+  who_can_close: no_fix_needed
+  questions:
+  - Q29
+  examples:
+  - How many ENODEB are there in DL circle where name change has occurred in past 24 hours ?
+- id: latest_data_import
+  word: Latest data import / last updated
+  match_words:
+  - latest data import
+  - latest import
+  - data import
+  - last updated
+  - dump date
+  area: Data import
+  priority: high
+  meaning: The newest finished data load for a circle and technology (RAN or MW). Its date is the 'data as of' date.
+  counting_rule: Take the newest completed import per circle and technology. 'Sites added in the latest import' = new
+    sites in it.
+  netiq_report: No API gives the import runs. Report rows carry Created Date [createdDate] and Last Updated [lastUpdatedDate];
+    GET /api/dashboard/RAN lists only the import run numbers.
+  fetch_status: no_netiq_api
+  based_on: NETIQ code (import runs; dashboards use the latest completed import per circle)
+  gap: The 'last updated' text on the NETIQ side bar is fixed text, not the real import date, and no API gives the import
+    date.
+  gap_types:
+  - missing_in_netiq
+  ai_does_for_now: Never quote the side bar's 'last updated' text. If asked, give the newest Last Updated date in the
+    report rows and say that is what it is.
+  who_can_close: netiq_team
+  questions:
+  - Q17
+  examples:
+  - How many sites were added in the latest data import?
+- id: time_window
+  word: Time window
+  match_words:
+  - past 24 hours
+  - last 24 hours
+  - past 3 weeks
+  - last 7 days
+  - last 30 days
+  - last week
+  - this week
+  - last month
+  - since last month
+  - today
+  - yesterday
+  area: Place and time
+  priority: high
+  meaning: 'A period in the question: past 24 hours, past 3 weeks, last 30 days, since last month, last week.'
+  counting_rule: Count back from today and take the imports that finished inside the window.
+  netiq_report: 'Filter on a date column where the report has one: Detected [detectedAt] (Change Details), Date [changeDate]
+    (Daily Network Change Summary), Update Date [lastUpdatedDate] (Deleted Reports), Created Date / Last Updated (inventory
+    reports).'
+  fetch_status: partly
+  based_on: Proposed by us
+  gap: NETIQ numbers are per import, not per day, and many reports have no date column to filter on.
+  gap_types:
+  - missing_in_netiq
+  ai_does_for_now: Use the report's date column where there is one. If the report has none, say so and give the latest
+    figures.
+  who_can_close: netiq_team
+  questions:
+  - Q29
+  - Q33
+  examples:
+  - How many ENODEB are there in DL circle where name change has occurred in past 24 hours ?
+  - How many sites have been removed since past 3 weeks in UW circle
+- id: mw_link
+  word: MW link
+  match_words:
+  - link
+  - mw link
+  - microwave link
+  - txn link
+  - transmission link
+  area: Microwave links
+  priority: high
+  meaning: A microwave or UBR radio hop between two nodes (Node 1 and Node 2), known by its Link ID. 'Txn link' means
+    the same thing.
+  counting_rule: One link = one Link ID, leaving out removed rows, from the transmission link report. MW or UBR by the
+    link's node category.
+  netiq_report: 'MW Link Inventory: POST /api/nodes/reports/mw-tr-link (UBR: ubr-tr-link; both: mw-trlink-combined);
+    columns LINK ID [linkId], LINK CONFIGURATION [linkConfiguration], FREQ BAND [freqBand], SITE 1 [site1], SITE 2 [site2].'
+  fetch_status: available
+  based_on: NETIQ code (MW dashboard total links)
+  questions:
+  - Q20
+  - Q21
+  - Q24
+  - Q25
+  examples:
+  - How many capacity matched links there in DL ?
+  - What is a orphan txn link and what is its count for PAN India ?
+  - How many C-Band 1+0 links are present in KO circle ?
+  - What percentage of links are not deployed as per plan in UE circle ?
+- id: capacity_hop_category
+  word: Capacity-wise hop category
+  match_words:
+  - capacity wise hop category
+  - hop category
+  - capacity category
+  - mw capacity
+  area: Microwave links
+  priority: high
+  meaning: 'Groups of MW links by maximum capacity in Mbps: 0-250, 251-500, 501-1000, 1001-2000, 2001-4000.'
+  counting_rule: For each current link, look up its capacity range from link configuration + channel spacing + modulation
+    (NETIQ's hop capacity table), then count links per range for the circles asked.
+  netiq_report: 'POST /api/nodes/reports/mw-hop-config-report; column CAPACITY RANGE [hopCapacity], also CALCULATIVE
+    MAX CAPACITY [maxCapacity] and HOP TYPE [linkConfiguration]. Dashboard figures: GET /api/dashboard/Txn.'
+  fetch_status: available
+  based_on: NETIQ code (MW dashboard 'Capacity-wise Hop category', hop capacity table)
+  gap: Links whose settings are not in the capacity table fall in no group.
+  gap_types:
+  - data_quality
+  ai_does_for_now: Show the groups as NETIQ does. If the groups add up to less than all links, say the rest have no group.
+  who_can_close: netiq_team
+  questions:
+  - Q19
+  examples:
+  - Give me the capacity-wise hop category for PAN India and AP circle
+- id: capacity_matched_link
+  word: Capacity matched link
+  match_words:
+  - capacity matched
+  area: Planned vs deployed
+  priority: high
+  meaning: 'A planned MW link that is deployed and whose live (NMS) capacity meets the planned capacity: at or above
+    the plan, or within 100 Mbps of it.'
+  counting_rule: Among planned MW links found in the NMS, count those marked 'Capacity Matched'. Capacity compliance
+    % = matched / planned links found in the NMS x 100.
+  netiq_report: 'Capacity Validation: POST /api/plannedVsConfigured/capacity with filters type = CAPACITY_VALIDATION;
+    columns Capacity Status [capacityStatus], Planned Capacity [calculatedPlannedCapacityMbps], Configured Capacity [nmsTotalCapacity],
+    Circle [circle]. Per-circle figures: GET /api/dashboard/planned-vs-configured/mw.'
+  fetch_status: api_not_allowed
+  based_on: NETIQ code (Planned vs Configured capacity compliance)
+  gap: The NETIQ team's answer says 'current capacity as per deployed capacity'; NETIQ compares live capacity with planned
+    capacity. Planned capacity is NETIQ's own estimate from modulation, channel spacing and hop type. The Capacity Validation
+    API is not on our allowed list.
+  gap_types:
+  - conflict_with_netiq_team
+  - agent_cannot_fetch_yet
+  ai_does_for_now: Until then, say the assistant cannot get this number yet and point to the NETIQ screen that shows
+    it. Once allowed, give NETIQ's number and say it compares live capacity with planned capacity.
+  who_can_close: our_team
+  questions:
+  - Q20
+  examples:
+  - How many capacity matched links there in DL ?
+- id: c_band
+  word: C-Band
+  match_words:
+  - c band
+  area: Microwave links
+  priority: high
+  meaning: MW links working in the C-Band frequency range (4 to 8 GHz).
+  counting_rule: Count current links whose frequency is between 4 and 8 GHz.
+  netiq_report: 'MW Link Inventory: POST /api/nodes/reports/mw-tr-link; column FREQ BAND [freqBand] (or FREQ CHANNEL
+    TX [frequencyTx]).'
+  fetch_status: available
+  based_on: Proposed by us (standard C-Band range)
+  gap: NETIQ has no C-Band rule; it only splits links into E-Band (about 80 GHz) and the rest. The Solution Document
+    names 'C-Band / E-Band / SDB' as a filter but does not define it. How FREQ BAND values are written (MHz or GHz) must
+    be checked before using the range.
+  gap_types:
+  - missing_in_netiq
+  - data_quality
+  ai_does_for_now: Use 4 to 8 GHz and say this range is our rule, not NETIQ's. Check how FREQ BAND is written (MHz or
+    GHz) first.
+  who_can_close: our_team
+  questions:
+  - Q24
+  examples:
+  - How many C-Band 1+0 links are present in KO circle ?
+- id: hop_type_1_plus_0
+  word: Hop type 1+0 / 1+0 DC
+  match_words:
+  - 1+0
+  - 1+0 dc
+  - hop type
+  area: Microwave links
+  priority: high
+  meaning: 'How a MW link is set up. 1+0 = one radio path, no protection. 1+0 DC = a planned ''Soft DC'' link with one
+    polarisation (V or H), which NETIQ treats as 1+0. Other types: 2+0 XPIC, 4+0 XPIC, 1+0(EBAND), MIMO.'
+  counting_rule: Count current links whose link configuration is '1+0'. This includes 1+0 DC and leaves out 1+0(EBAND).
+  netiq_report: 'MW Link Inventory (POST /api/nodes/reports/mw-tr-link): column LINK CONFIGURATION [linkConfiguration].
+    Capacity-wise Hop Category report: HOP TYPE [linkConfiguration].'
+  fetch_status: available
+  based_on: NETIQ code (hop type mapping, hop capacity table); Solution Document (hop type mapping)
+  questions:
+  - Q24
+  examples:
+  - How many C-Band 1+0 links are present in KO circle ?
+- id: not_deployed_as_per_plan
+  word: Not deployed as per plan (%)
+  match_words:
+  - not deployed as per plan
+  - not deployed
+  - planned but not deployed
+  area: Planned vs deployed
+  priority: high
+  meaning: A link in the planning system (MIDS) that is not found in the live network (NMS). NETIQ calls it 'Not Deployed'
+    or 'Missing Txn Links'.
+  counting_rule: Planned links not deployed / all planned links x 100, for the circle asked.
+  netiq_report: 'Not deployed (top of the %): Txn audit ''Missing Txn Links'', POST /api/v1/audit/reports/TXN/txn-missing-txn-links;
+    count = ''total''. All planned links (bottom of the %): POST /api/plannedVsConfigured/{type} ''Total Planned'', or
+    GET /api/dashboard/planned-vs-configured/mw (totalLinks).'
+  fetch_status: partly
+  based_on: NETIQ code (Planned vs Configured deployment status)
+  gap: The NETIQ team's answer (Q25) divides by the number of deployed links; NETIQ divides by the number of planned
+    links. The two give different results. The count of links not deployed is on our allowed list, but the total of planned
+    links is not.
+  gap_types:
+  - conflict_with_netiq_team
+  - agent_cannot_fetch_yet
+  ai_does_for_now: Give the count of links not deployed. For the %, follow NETIQ (divide by planned links) and say that
+    dividing by deployed links, as in Q25, gives a different number.
+  who_can_close: our_team_and_netiq_team
+  questions:
+  - Q25
+  examples:
+  - What percentage of links are not deployed as per plan in UE circle ?
+- id: traffic_carrying_ran_site
+  word: Traffic carrying RAN site
+  match_words:
+  - traffic carrying
+  - carry traffic
+  - carrying traffic
+  - traffic present
+  area: Sites, nodes and cells
+  priority: high
+  meaning: A RAN site that carries live traffic.
+  counting_rule: 'NETIQ has no traffic value for RAN sites. As the NETIQ team asked: give the number of RAN sites in
+    the circle and add ''Traffic parameter is currently not available''.'
+  netiq_report: 'None for RAN sites. MW links with no traffic: POST /api/v1/network-health/reports/txn-link-no-traffic.'
+  fetch_status: no_data_in_netiq
+  based_on: NETIQ team's answer (Q26)
+  gap: No traffic data for RAN sites. NETIQ's 'links with no traffic' (no VLAN on either end of a MW link) is a different
+    thing.
+  gap_types:
+  - missing_in_netiq
+  ai_does_for_now: 'As the NETIQ team asked: give the number of RAN sites in the circle and add ''Traffic parameter is
+    currently not available''.'
+  who_can_close: cannot_be_closed
+  questions:
+  - Q26
+  examples:
+  - What is the number of traffic carrying RAN sites in MP ?
+- id: ghost_node
+  word: GHOST (in RAN)
+  match_words:
+  - ghost
+  - ghost node
+  area: Sites, nodes and cells
+  priority: high
+  meaning: A RAN node NETIQ found without a complete expected profile; its technology shows as 'Unknown'. NETIQ stores
+    it with node type GHOST.
+  counting_rule: Count current RAN nodes with node type GHOST, for the circle asked (Ghost Node report). The RAN dashboard's
+    'Orphan Nodes' figure counts the same GHOST nodes.
+  netiq_report: 'Node Report: POST /api/nodes/reports/node-report with "nodeType": "GHOST"; columns Node ID [nodeId],
+    Node Name [nodeName], Site ID [siteId], Circle [circle]; count = ''total''.'
+  fetch_status: available
+  based_on: Solution Document (Ghost node); NETIQ code (orphan nodes = GHOST nodes)
+  gap: The RAN dashboard calls them 'Orphan Nodes', while MW 'Orphan Node' means a node with no physical inventory or
+    links.
+  gap_types:
+  - two_meanings
+  ai_does_for_now: Give the Solution Document's GHOST definition (Q27), and say the RAN dashboard shows them as 'Orphan
+    Nodes'.
+  who_can_close: no_fix_needed
+  questions:
+  - Q27
+  examples:
+  - What is a GHOST in RAN ?
+- id: unstitched_site
+  word: Unstitched site
+  match_words:
+  - not stitched
+  - unstitched
+  - orphan element
+  area: Stitching and paths
+  priority: medium
+  meaning: 'A site whose end-to-end service path could not be worked out: stitching status ''Unresolved'' (confidence
+    below 30).'
+  counting_rule: Count sites with stitching status Unresolved in the stitching report, for the circle asked.
+  netiq_report: 'Stitching report: POST /api/v1/stitching/report; columns Status [stitchingStatus], RAN Site ID [ranSiteId].
+    Summary: GET /api/v1/stitching/summary.'
+  fetch_status: partly
+  based_on: Solution Document (stitching status by confidence score)
+  gap: NETIQ has the stitching report API (on our allowed list), but our report setup for it is unfinished.
+  gap_types:
+  - agent_cannot_fetch_yet
+  ai_does_for_now: Until our stitching report setup is finished, say stitching answers are not available yet.
+  who_can_close: our_team
+  questions: []
+  examples:
+  - Please list the sites that are not stitched to any transport path in Bihar.
+- id: duplicate_cell
+  word: Duplicate cell ID / conflicting record
+  match_words:
+  - duplicate cell
+  - conflicting record
+  area: Data quality
+  priority: medium
+  meaning: The same Cell ID used by two or more cells.
+  counting_rule: Count rows in NETIQ's 2G, 4G or 5G Duplicate Cell Audit for the circle asked.
+  netiq_report: POST /api/v1/audit/reports/duplicate-2g-cell, duplicate-4g-cell, duplicate-5g-cell; columns Cell ID [cellId],
+    Attribute [duplicateReason], Duplicate Value [duplicateValue].
+  fetch_status: available
+  based_on: NETIQ code (Duplicate Cell Audits)
+  gap: NETIQ checks duplicates inside its own data, not between OSS systems as the earlier sheet asks.
+  gap_types:
+  - missing_in_netiq
+  ai_does_for_now: Give NETIQ's duplicate cell audit and say it checks inside NETIQ only, not between OSS systems.
+  who_can_close: netiq_team
+  questions: []
+  examples:
+  - Are there any duplicate cell IDs across OSS instances?
+- id: missing_mandatory_data
+  word: Missing mandatory data
+  match_words:
+  - missing latitude
+  - missing longitude
+  - missing gps
+  - without gps
+  - missing mandatory
+  - incomplete data
+  area: Data quality
+  priority: medium
+  meaning: A record without a field NETIQ needs, for example a site without latitude and longitude.
+  counting_rule: 'Sites without GPS: latitude or longitude empty, ''N/A'' or ''0.0'', leaving out removed rows. Other
+    fields: count rows in the Missing Field Detector report for that field.'
+  netiq_report: 'Missing Field Detector: POST /api/v1/audit/reports/missing-attributes; columns Missing Attribute [missingAttribute],
+    Report Name [entityType], Site ID [siteId]. Sites without GPS: RAN Site Report columns Latitude [latitude], Longitude
+    [longitude], or GPS Accuracy Audit: POST /api/v1/audit/reports/gps-validation.'
+  fetch_status: available
+  based_on: NETIQ code (sites without GPS, Missing Field Detector audit)
+  questions: []
+  examples:
+  - Which sites are missing latitude and longitude information?
+- id: configuration_change
+  word: Configuration change
+  match_words:
+  - configuration change
+  - config change
+  - what changed
+  - changes were made
+  area: Changes over time
+  priority: medium
+  meaning: A change in a node's or cell's ID, name, technology or another setting between two imports.
+  counting_rule: 'ID, name or technology: count distinct changed elements per change type in NETIQ''s Change Details.
+    Other settings: count rows for that setting in the Daily Network Change Summary, with previous and current value.'
+  netiq_report: 'Change Details: POST /api/nodes/reports/change-details, column Change Type [changeType]. Other settings:
+    Daily Network Change Summary, POST /api/v1/ai/daily-change/report; columns Changed Attribute [changedAttribute],
+    Previous Value [previousValue], Current Value [currentValue], Date [changeDate].'
+  fetch_status: available
+  based_on: NETIQ code (Change Details, Daily Network Change Summary)
+  gap: Change Details covers only ID, name and technology; other settings come from the AI daily change summary.
+  gap_types:
+  - missing_in_netiq
+  ai_does_for_now: ID, name and technology changes from Change Details; other setting changes from the Daily Network
+    Change Summary. Say which one the answer uses.
+  who_can_close: no_fix_needed
+  questions: []
+  examples:
+  - What configuration changes were made on site MP7788 in the last 30 days?
+- id: ubr_ftth_wireline
+  word: UBR link / FTTH / wireline element
+  match_words:
+  - ubr
+  - ftth
+  - wireline
+  area: Other domains
+  priority: medium
+  meaning: 'UBR: a radio link made by Radwin or Cambium. FTTH: fibre nodes, ports and links. Wireline: fixed-line nodes,
+    ports and links.'
+  counting_rule: 'UBR links: current links with node category UBR. FTTH or wireline: count current rows in the FTTH or
+    wireline inventory report.'
+  netiq_report: 'UBR links: POST /api/nodes/reports/ubr-tr-link. FTTH: ftth-node, ftth-port, ftth-link, ftth-hardware.
+    Wireline: wireline-node, wireline-port, wireline-link, wireline-logical, wireline-vlan, wireline-hardware (all POST
+    /api/nodes/reports/{code}); column Site ID [siteId].'
+  fetch_status: available
+  based_on: NETIQ code (UBR = Radwin / Cambium; FTTH and wireline tables)
+  gap: Wireline rows carry no real circle; the circle comes from the end of the Site ID.
+  gap_types:
+  - data_quality
+  ai_does_for_now: For wireline rows, take the circle from the end of the Site ID.
+  who_can_close: netiq_team
+  questions: []
+  examples:
+  - How many UBR links are currently deployed in West Bengal?
+- id: core_node
+  word: Core node
+  match_words:
+  - core node
+  - packet core
+  area: Other domains
+  priority: medium
+  meaning: A node in the core network, for example MME or SGW.
+  counting_rule: 'Not countable: NETIQ holds only the core IP details of RAN nodes (core IP report), not a core node
+    list.'
+  netiq_report: 'Only core IP details: POST /api/nodes/reports/core-ip-data; columns Destination Node Name [destinationNodeName],
+    Destination Node IP [ipAddress], IP Type [ipType].'
+  fetch_status: partly
+  based_on: No data in NETIQ; Solution Document (core is a later phase)
+  gap: No core node inventory in NETIQ.
+  gap_types:
+  - missing_in_netiq
+  ai_does_for_now: Say NETIQ has no core node list; offer the core IP details of RAN nodes instead.
+  who_can_close: cannot_be_closed
+  questions: []
+  examples:
+  - Which packet core nodes are integrated in NETIQ for Ericsson?
+- id: end_to_end_path
+  word: End-to-end path
+  match_words:
+  - end to end
+  - connectivity path
+  - stitched path
+  - path up to the core
+  area: Stitching and paths
+  priority: medium
+  meaning: The chain from a RAN site through MW / UBR hops, access and aggregation nodes up to the core, as worked out
+    by NETIQ's stitching.
+  counting_rule: Not a count. Show the hops in order from the stitching report for the site.
+  netiq_report: 'Stitching report: POST /api/v1/stitching/report filtered by RAN Site ID [ranSiteId]; columns Seq [seqNo],
+    A-End Site [aendSiteId], Z-End Site [zendSiteId], TXN Link ID [txnLinkId], Link Type [linkType], Access POP [accessPopSiteId],
+    Aggr Router [aggrRouterSiteId].'
+  fetch_status: partly
+  based_on: Solution Document (stitching)
+  gap: NETIQ has the stitching report API (on our allowed list), but our report setup for it is unfinished.
+  gap_types:
+  - agent_cannot_fetch_yet
+  ai_does_for_now: Until our stitching report setup is finished, say stitching answers are not available yet.
+  who_can_close: our_team
+  questions: []
+  examples:
+  - Can you show the end-to-end connectivity path for site BR0456 up to the core?
+- id: hub_site
+  word: Hub site / dependent sites
+  match_words:
+  - hub site
+  - dependent on hub
+  - dependent site
+  - sites behind
+  area: Stitching and paths
+  priority: medium
+  meaning: A site that carries traffic for other sites behind it. Dependent sites are those whose path passes through
+    it.
+  counting_rule: Count distinct sites whose stitched path goes through the hub site.
+  netiq_report: 'Stitching report: POST /api/v1/stitching/report; columns RAN Site ID [ranSiteId], A-End Site [aendSiteId],
+    Z-End Site [zendSiteId], Aggr Router [aggrRouterSiteId].'
+  fetch_status: partly
+  based_on: Proposed by us (from the stitching report)
+  gap: NETIQ has no hub or dependent-site count. The stitching report API is on our allowed list, but our report setup
+    for it is unfinished.
+  gap_types:
+  - agent_cannot_fetch_yet
+  - missing_in_netiq
+  ai_does_for_now: Until our stitching report setup is finished, say stitching answers are not available yet.
+  who_can_close: our_team
+  questions: []
+  examples:
+  - Which sites are dependent on hub site OR0100?
+- id: impacted_sites
+  word: Impacted sites
+  match_words:
+  - impacted
+  - affected if
+  area: Stitching and paths
+  priority: medium
+  meaning: Sites that would lose their path if a given link or node failed.
+  counting_rule: Count distinct sites whose stitched path uses that link or node.
+  netiq_report: 'Stitching report: POST /api/v1/stitching/report; columns TXN Link ID [txnLinkId], A Node ID [aendNodeId],
+    Z Node ID [zendNodeId], RAN Site ID [ranSiteId].'
+  fetch_status: partly
+  based_on: Proposed by us (from the stitching report)
+  gap: NETIQ has no rule for this. The stitching report API is on our allowed list, but our report setup for it is unfinished.
+  gap_types:
+  - agent_cannot_fetch_yet
+  - missing_in_netiq
+  ai_does_for_now: Until our stitching report setup is finished, say stitching answers are not available yet.
+  who_can_close: our_team
+  questions: []
+  examples:
+  - If the microwave link between WB0011 and WB0020 fails, which sites will be impacted?
+- id: stitching_coverage
+  word: Stitching coverage %
+  match_words:
+  - stitching
+  - stitch
+  area: Stitching and paths
+  priority: medium
+  meaning: The share of sites whose end-to-end path is fully worked out.
+  counting_rule: Sites 'Fully Stitched' (confidence 80 or more) / all sites in the stitching report x 100. Partial =
+    70-79, Suggested = 30-69, Unresolved = below 30.
+  netiq_report: 'Stitching report: POST /api/v1/stitching/report, column Status [stitchingStatus]; summary: GET /api/v1/stitching/summary.'
+  fetch_status: partly
+  based_on: Solution Document (Stitch %, confidence score)
+  gap: The stitching report gives a Status per service but no confidence score. Our report setup for it is unfinished.
+  gap_types:
+  - agent_cannot_fetch_yet
+  - missing_in_netiq
+  ai_does_for_now: Until our stitching report setup is finished, say stitching answers are not available yet. Once ready,
+    use the Status column; NETIQ gives no confidence score here.
+  who_can_close: our_team
+  questions: []
+  examples:
+  - What is the current status of service stitching for the Haryana circle?
+- id: audit_result
+  word: 'Audit result: pass / fail / warning'
+  match_words:
+  - audit result
+  - audit summary
+  - failing rule
+  - pass percentage
+  area: Audit and compliance
+  priority: medium
+  meaning: 'The result of NETIQ''s audit checks: each check passes or fails, and failures are listed by rule.'
+  counting_rule: 'Per audit area: passed = total checks - failed; pass % = passed / total checks x 100.'
+  netiq_report: 'No single pass / fail API. Each audit report lists the failures: POST /api/v1/audit/reports/{type}.
+    Some have a status column: IP Address Validator Status [status], Site ID Integrity Check Status [status], Mapping
+    Rule Checker COMPLIANCE STATUS [complianceStatus].'
+  fetch_status: partly
+  based_on: 'Solution Document (audit summary: total checks, passed, failed, pass %)'
+  gap: NETIQ has no 'warning' result.
+  gap_types:
+  - missing_in_netiq
+  ai_does_for_now: Give passed and failed only, and say NETIQ has no 'warning' result.
+  who_can_close: netiq_team
+  questions: []
+  examples:
+  - Could you give me a summary of the latest audit results for the RAN domain in Gujarat?
+- id: baseline_mismatch
+  word: Parameter mismatch against baseline
+  match_words:
+  - baseline
+  - parameter mismatch
+  - parameter deviation
+  area: Audit and compliance
+  priority: medium
+  meaning: A cell setting whose value differs from the expected (baseline) value, as found by NETIQ's AI Baseline Audit.
+  counting_rule: Count cells in the AI Baseline Audit's deviated list for the circle asked; show the deviating settings
+    and expected vs actual value.
+  netiq_report: 'AI Baseline Audit: POST /api/nodes/reports/ai-baseline-deviated (all: ai-baseline-all; by severity:
+    ai-baseline-high, -medium, -low); columns Validation Status [validationStatus], Deviating Attributes [deviatingAttributes],
+    Expected vs Actual [expectedVsActual], Severity [severity], Cell ID [cellId].'
+  fetch_status: available
+  based_on: NETIQ code (AI Baseline Audit)
+  gap: AI results come from uploaded files, so they are only as new as the last upload.
+  gap_types:
+  - data_quality
+  ai_does_for_now: Say the results come from the last uploaded file.
+  who_can_close: no_fix_needed
+  questions: []
+  examples:
+  - Which cells have a parameter mismatch against the baseline in Punjab?
+- id: reconciliation
+  word: 'Reconciliation: matched / only in one source'
+  match_words:
+  - reconciliation
+  - planning database
+  - compare with
+  - compared with
+  area: Planned vs deployed
+  priority: medium
+  meaning: 'Comparing the live network (NMS) with the planning system (MIDS): matched, planned but not deployed, deployed
+    but not planned, deployed with a mismatch.'
+  counting_rule: 'Count planned links per status: Match, Not Deployed, Mismatch; plus Deployed Not Planned. Each % =
+    count / all planned links x 100.'
+  netiq_report: 'POST /api/plannedVsConfigured/{type}: Total Planned, Deployed & Matched, Deployed & Unmatched, PLANNED_NOT_DEPLOYED,
+    UNMATCHED (deployed not planned); column Deployed HOP NMS STATUS [plannedHopNmsStatus]. Totals: GET /api/dashboard/planned-vs-configured/mw.
+    Allowed way: POST /api/v1/audit/reports/TXN/planned-vs-configured-audit.'
+  fetch_status: partly
+  based_on: NETIQ code (Planned vs Configured deployment status); Solution Document (validation rules)
+  gap: NETIQ does this for MW links only, not for site counts as the earlier sheet asks.
+  gap_types:
+  - missing_in_netiq
+  ai_does_for_now: Answer for MW links only. For site counts, say NETIQ does not compare sources.
+  who_can_close: netiq_team
+  questions: []
+  examples:
+  - How does the NETIQ site count compare with the planning database for Rajasthan?
+- id: configuration_compliance
+  word: Configuration compliance %
+  match_words:
+  - configuration compliance
+  - compliance percentage
+  - golden config
+  - deployment compliance
+  area: Audit and compliance
+  priority: medium
+  meaning: The share of planned links that are deployed with live settings matching the plan (frequency, channel spacing,
+    modulation, hop type).
+  counting_rule: Deployment Compliance = planned links deployed and matched / all planned links x 100. Mismatches per
+    setting come from Configuration Validation.
+  netiq_report: 'Mismatches per setting (allowed): POST /api/v1/audit/reports/TXN/txn-non-matched-freq, txn-non-matched-channel-spacing,
+    txn-non-matched-hop-type. Configuration Validation: POST /api/plannedVsConfigured/{parameter} (filters type = CONFIGURATION_VALIDATION,
+    status = UNMATCHED). Deployment Compliance figure: GET /api/dashboard/planned-vs-configured/mw.'
+  fetch_status: partly
+  based_on: Solution Document (Deployment Compliance); NETIQ code (Configuration Validation)
+  gap: NETIQ has this for MW links only; there is no 'golden config' check for RAN.
+  gap_types:
+  - missing_in_netiq
+  ai_does_for_now: Answer for MW links only, and say NETIQ has no golden-config check for RAN.
+  who_can_close: netiq_team
+  questions: []
+  examples:
+  - What is the configuration compliance percentage for Ericsson sites in Tamil Nadu?
+- id: availability_threshold
+  word: Availability threshold
+  match_words:
+  - availability
+  - kpi threshold
+  - performance compliance
+  area: Audit and compliance
+  priority: medium
+  meaning: A KPI limit, for example cell availability %, that a cell should meet.
+  counting_rule: 'Not countable: NETIQ holds no KPI or performance data.'
+  netiq_report: None.
+  fetch_status: no_data_in_netiq
+  based_on: No data in NETIQ
+  gap: No performance data in NETIQ.
+  gap_types:
+  - missing_in_netiq
+  ai_does_for_now: Say NETIQ holds no performance (KPI) data.
+  who_can_close: cannot_be_closed
+  questions: []
+  examples:
+  - Which cells did not meet the availability threshold last week in Kerala?
+- id: scft_handover
+  word: SCFT / operation handover status
+  match_words:
+  - scft
+  - handover
+  area: Audit and compliance
+  priority: medium
+  meaning: The field test and handover checklist status of a site.
+  counting_rule: 'Not countable: NETIQ has no such data.'
+  netiq_report: None.
+  fetch_status: no_data_in_netiq
+  based_on: No data in NETIQ
+  gap: No SCFT or handover data in NETIQ.
+  gap_types:
+  - missing_in_netiq
+  ai_does_for_now: Say NETIQ holds no SCFT or handover data.
+  who_can_close: cannot_be_closed
+  questions: []
+  examples:
+  - Has site AP2233 completed SCFT and operation handover?
+- id: trai_emf
+  word: TRAI / EMF compliance
+  match_words:
+  - emf
+  - trai
+  area: Audit and compliance
+  priority: medium
+  meaning: Compliance with the regulator's quality rules and radiation limits.
+  counting_rule: 'Not countable: NETIQ has no such data.'
+  netiq_report: None.
+  fetch_status: no_data_in_netiq
+  based_on: No data in NETIQ
+  gap: No TRAI or EMF data in NETIQ.
+  gap_types:
+  - missing_in_netiq
+  ai_does_for_now: Say NETIQ holds no TRAI or EMF data.
+  who_can_close: cannot_be_closed
+  questions: []
+  examples:
+  - Are there any sites in Delhi that are non-compliant with EMF norms?
+- id: anomaly
+  word: Anomaly (with severity)
+  match_words:
+  - anomaly
+  - anomalies
+  - config drift
+  - kpi outlier
+  area: AI results
+  priority: medium
+  meaning: Something unusual found by NETIQ's audits, with a severity (High or Medium), for example an unexpected model
+    type, a change in model count, a duplicate Node ID or a missing serial number.
+  counting_rule: Count findings per anomaly type and severity for the circle asked.
+  netiq_report: 'Audit reports under POST /api/v1/audit/reports/{type} (duplicates, missing fields, IP issues); TXN Node
+    Validator: POST /api/v1/audit/reports/mw-node-audit; AI Baseline Audit by severity (ai-baseline-high, -medium, -low
+    under POST /api/nodes/reports/{code}).'
+  fetch_status: partly
+  based_on: Solution Document (inventory audit anomaly types); NETIQ code (inventory anomalies)
+  gap: '''KPI outliers'' from the earlier sheet are not possible: NETIQ has no KPI data.'
+  gap_types:
+  - missing_in_netiq
+  ai_does_for_now: Give the audit findings by type and severity. Say KPI outliers are not possible because NETIQ has
+    no KPI data.
+  who_can_close: cannot_be_closed
+  questions: []
+  examples:
+  - Has the system detected any anomalies in the RAN configuration for Assam this week?
+- id: confidence_score
+  word: Confidence score
+  match_words:
+  - confidence
+  - recommend
+  area: AI results
+  priority: medium
+  meaning: 'How sure NETIQ''s AI is about a result. Stitching: a 0-100 score that sets the stitching status. AI duplicate
+    check: a confidence per record.'
+  counting_rule: Not counted; shown next to each AI result. The earlier sheet's '0.90 = apply automatically' is not a
+    NETIQ rule, and the assistant never changes the network.
+  netiq_report: 'RAN Duplicate AI report: column Confidence [confidence], POST /api/v1/ai/ran-duplicate/report. The stitching
+    report has no confidence column.'
+  fetch_status: api_not_allowed
+  based_on: Solution Document (Confidence Score); NETIQ code (AI duplicate confidence)
+  gap: Different AI modules use different scales. The RAN Duplicate AI API, which has the score, is not on our allowed
+    list.
+  gap_types:
+  - agent_cannot_fetch_yet
+  - data_quality
+  ai_does_for_now: Until then, say the assistant cannot get this number yet and point to the NETIQ screen that shows
+    it. Once allowed, show each module's score on its own scale. The assistant never applies a change, whatever the score.
+  who_can_close: our_team
+  questions: []
+  examples:
+  - What actions do you recommend to fix the parameter mismatches in Chennai?
+- id: import_failure
+  word: Import failure
+  match_words:
+  - import fail
+  - dump import
+  - parsing fail
+  - import failure
+  area: Data import
+  priority: medium
+  meaning: A data load (dump import) for a circle and technology that did not finish.
+  counting_rule: Take the latest import run per circle and technology and show its status.
+  netiq_report: No NETIQ API gives import status or errors.
+  fetch_status: no_netiq_api
+  based_on: NETIQ code (import runs)
+  gap: NETIQ has no API for import runs, their status or errors.
+  gap_types:
+  - missing_in_netiq
+  ai_does_for_now: Say the assistant cannot see import status or errors.
+  who_can_close: netiq_team
+  questions: []
+  examples:
+  - Did the ZTE dump import fail for any circle today?
+- id: integration_status
+  word: Integration / coverage status
+  match_words:
+  - integrated
+  - integration
+  - pending vendor
+  area: Data import
+  priority: medium
+  meaning: Which vendors and domains NETIQ loads data from, per circle.
+  counting_rule: List the distinct vendors per circle and domain that have a completed import.
+  netiq_report: No NETIQ API. The vendors present can only be read from report rows (Manufacturer / Vendor columns).
+  fetch_status: no_netiq_api
+  based_on: Proposed by us (from the import runs)
+  gap: NETIQ has no report for this.
+  gap_types:
+  - missing_in_netiq
+  ai_does_for_now: List the vendors seen in the report rows per circle and say this comes from report rows, not an integration
+    list.
+  who_can_close: netiq_team
+  questions: []
+  examples:
+  - Is Nokia microwave integrated for all circles in NETIQ?

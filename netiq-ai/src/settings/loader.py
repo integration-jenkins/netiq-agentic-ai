@@ -20,7 +20,9 @@ from functools import lru_cache
 from pathlib import Path
 from typing import Any
 import yaml
+from pydantic import ValidationError
 
+from src.schemas.business_rules import BusinessRules
 from src.settings.env import settings
 
 
@@ -116,6 +118,16 @@ def load_knowledge_config() -> dict[str, Any]:
     return data["knowledge"]
 
 
+@lru_cache(maxsize=1)
+def load_business_rules() -> BusinessRules:
+    """Load and check NETIQ business rules from `configs/business_rules.yaml`; refuse the file if any check fails."""
+    path = settings.config_dir / "business_rules.yaml"
+    try:
+        return BusinessRules.model_validate(load_yaml_file(path))
+    except ValidationError as e:
+        raise ConfigurationError(f"Invalid business rules in {path}: {e}") from e
+
+
 def load_report_definition(report_id: str) -> dict[str, Any]:
     """Load an individual report definition by report ID or report code.
     
@@ -149,3 +161,4 @@ def clear_config_cache() -> None:
     load_catalog_config.cache_clear()
     load_models_config.cache_clear()
     load_knowledge_config.cache_clear()
+    load_business_rules.cache_clear()

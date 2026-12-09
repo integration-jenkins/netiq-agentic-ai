@@ -1,14 +1,23 @@
 """Integration tests for /v1/chat, /v1/results, /v1/export, /v1/metadata, and /v1/agents/test."""
 
 import io
+import pytest
 from fastapi.testclient import TestClient
 from openpyxl import load_workbook
 
+import src.api.routes.chat as chat_route
+from scripts.eval_orchestrator import chat_service_without_model
 from src.api.app import create_app
 from src.session.result_store import default_result_store
 from src.tools.export.excel import sanitize_excel_cell
 
 client = TestClient(create_app())
+
+
+@pytest.fixture(autouse=True)
+def _chat_without_ai_model(monkeypatch):
+    """/v1/chat never calls Ollama here: the intent step's AI model is a stand-in, so results don't change run to run."""
+    monkeypatch.setattr(chat_route, "default_chat_service", chat_service_without_model())
 
 
 def test_metadata_endpoints_return_catalog_data():

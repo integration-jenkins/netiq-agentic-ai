@@ -568,3 +568,49 @@ Tests: `python -m pytest -q` (one test fails because `configs/models.yaml` has `
 - The chat screen does not read `.env`; its settings are set in its own window before starting it (listed at the end of `.env.example`).
 
 Files changed: `.env.example`, `src/settings/loader.py`, `deploy/SERVER_PREREQUISITES.md`, `tests/unit/test_sample_configs.py` (one new test).
+
+## Orchestrator Test Set: New Questions from the NETIQ Team (7 Dec)
+
+- The 33 questions the NETIQ team sent on 7 Dec are saved as received in `tests/datasets/netiq_questions_2026-12-07.csv`.
+- The 32 unique ones (one was listed twice) are added to `tests/datasets/orchestrator_testset.jsonl` as cases ORC-0699 to ORC-0730, so the set now has 730 cases. Each case gives the agent and report we expect, the circle and other filters, and the team's expected answer. A note on each case says what the chatbot does today.
+- Today 5 of the 32 are fully right, and 7 more reach the right report or agent but give an incomplete answer. Most of the rest are data questions that need things the chatbot cannot do yet: count or group rows, filter by site ID, vendor or date, and recognise all NETIQ circles (only 8 are recognised).
+
+## Orchestrator Test Set: Expected Results, Test Runner, Excel Test Bank and Must-Pass Tests
+
+- **Expected results filled in.** 716 of the 730 cases in `tests/datasets/orchestrator_testset.jsonl` now say what should happen. That covers the agent and report, the circle and vendor filters, and the status. The 14 cases left are small talk and pasted SQL, where any polite reply is fine. Questions no NETIQ report can answer, such as trends, KPIs, EMF or impact analysis, must get a clear "not supported" reply or one clarifying question, never a random report. Stitching questions must say "not available yet", because our setup for NETIQ's stitching report is not finished.
+- **Test runner.** `python -m scripts.eval_orchestrator` sends every case through the chatbot with sample (MOCK) data and prints pass/fail per case type and per agent. It replays earlier turns for follow-ups, uses the case's user circles, and can simulate failures: NETIQ down, timeout or bad reply, no data, AI model down, document index missing. Without `--llm` the AI model is replaced, so document answers are checked only for reaching the right agent. Add `--llm` when Ollama is running.
+- **Excel test bank.** `python -m scripts.eval_orchestrator --excel docs/NETIQ_Orchestrator_TestBank.xlsx` writes every case with its expected and actual result, a summary and a short guide. The summary uses formulas, so Excel works out the numbers when the file is opened. Excel files are hidden from GitHub Desktop on this machine (`.git/info/exclude`); add the file with `git add -f` to share it.
+- **Must-pass tests.** 32 important cases are marked `"must_pass": true` and run in the normal test suite (`tests/workflow/test_orchestrator_testset.py`). They cover the main reports with a circle, Hinglish and typo questions, document questions, refusals, attack questions, follow-ups, circle access, services being down and over-long questions.
+- **Result today, without the AI model:** 391 of 730 cases pass (54%), and 72% reach the right agent. The biggest gaps:
+  - 156 data questions go to the document search instead of a report.
+  - Counts, groups and percentages are not supported.
+  - Site ID, vendor and date are not used as filters.
+  - Only 8 circles are recognised.
+  - Reports without an API, and NETIQ being down, give a server error instead of a plain message.
+  - Requests to change data, such as "clear the stitching cache", go to the document search instead of getting the "NETIQ is read-only" reply.
+- **After Prince's intent step (commit 7842bdb):** the same run gives 246 of 730. Without the AI model, the intent step stops most data questions (251 cases) before they reach a report. The test runner and the chat tests now use a stand-in AI model (`chat_service_without_model()`), so results don't change from run to run. 4 must-pass cases are marked as known failures until the intent step handles them (listed in `tests/workflow/test_orchestrator_testset.py`).
+
+## Business Rules: What NETIQ Words Mean and How NETIQ Counts Them
+
+- **What it is.** `configs/business_rules.yaml` holds 55 rules, one for each business word in the NETIQ team's real questions, such as orphan RAN site, capacity matched link, C-Band or new site. Each rule says:
+  - what the word means;
+  - how NETIQ counts it;
+  - which NETIQ report and columns hold it;
+  - whether the AI can fetch it today;
+  - what the AI should say where something is missing, unclear or in conflict.
+- **Where the rules come from.** NETIQ's own code comes first, so the AI's numbers match the NETIQ screens. Then come the Solution Document and the NETIQ team's expected answers. Where NETIQ has no rule (for example C-Band), the file says the rule is ours. The working sheet is `docs/NETIQ_Business_Words.xlsx` (kept on this machine only); change both together.
+- **Finding the rules for a question.** `load_business_rules().find(question)` returns the rules whose words appear in the question. It also returns rules the expected answer needs though the question does not name them; for example "all the details of a site" also brings in boards and MW nodes.
+- **Checks.** The file is refused when it loads if a rule:
+  - has a gap but no "what the AI does";
+  - uses an unknown code or field;
+  - repeats an ID;
+  - links to a rule that does not exist.
+- **Tests.** `tests/unit/test_business_rules.py` checks that:
+  - each of the 82 real example questions finds its rule;
+  - general questions such as "What is NetIQ?" find none;
+  - bad files are refused.
+- **Not done yet.**
+  - The agents do not use these rules yet. The next step is to add the matching rules to the agent's instructions.
+  - Five important words (new site, removed site, duplicate site, AI-inferred site, capacity matched link) need NETIQ APIs that are not on our allowed list.
+
+Files: `configs/business_rules.yaml`, `src/schemas/business_rules.py` (new), `src/settings/loader.py` (new `load_business_rules`), `tests/unit/test_business_rules.py` (new).
