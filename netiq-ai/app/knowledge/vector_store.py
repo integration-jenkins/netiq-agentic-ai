@@ -8,6 +8,7 @@ from __future__ import annotations
 
 import hashlib
 import logging
+import os
 import threading
 from collections import Counter
 from pathlib import Path
@@ -109,6 +110,9 @@ def _markdown_records(path: Path, chunk_size: int, overlap: int) -> list[tuple[s
     return records
 
 
+os.environ.setdefault("ANONYMIZED_TELEMETRY", "False")  # before chromadb is imported anywhere
+
+
 class OfflineKnowledgeStore:
     """Persistent local vector store backed by the configured Ollama embedding model."""
 
@@ -121,6 +125,9 @@ class OfflineKnowledgeStore:
             raise ValueError("Embedding model tag missing from models.registry.embedding.tag")
         self.timeout = float(load_models_config().get("timeout_seconds", 60))
         self.keep_alive = load_models_config().get("keep_alive")  # keeps the embedding model loaded
+        # One client for the life of the process: every question used to open a new TCP connection to Ollama.
+        # httpx.Client is thread-safe, and the search runs in worker threads.
+        self._http = httpx.Client(timeout=self.timeout, limits=httpx.Limits(max_keepalive_connections=4))
         try:
             import chromadb
             from chromadb.config import Settings
@@ -151,27 +158,27 @@ class OfflineKnowledgeStore:
     def _embed(self, texts: list[str]) -> list[list[float]]:
         """Call Ollama's local embedding API; never downloads or calls a cloud service."""
         vectors: list[list[float]] = []
-        with httpx.Client(timeout=self.timeout) as client:
-            # /api/embed supports batching in current Ollama versions.
-            for offset in range(0, len(texts), int(self.cfg.get("embedding_batch_size", 32))):
-                batch = texts[offset: offset + int(self.cfg.get("embedding_batch_size", 32))]
-                body = {"model": self.model, "input": batch}
-                if self.keep_alive:
-                    body["keep_alive"] = self.keep_alive
-                response = client.post(f"{self.base_url}/api/embed", json=body)
-                if response.status_code == 404:
-                    # Compatibility with older Ollama releases.
-                    for item in batch:
-                        old = client.post(f"{self.base_url}/api/embeddings", json={"model": self.model, "prompt": item})
-                        old.raise_for_status()
-                        vectors.append(old.json()["embedding"])
-                    continue
-                response.raise_for_status()
-                payload = response.json()
-                batch_vectors = payload.get("embeddings")
-                if not batch_vectors or len(batch_vectors) != len(batch):
-                    raise RuntimeError("Ollama returned missing or mismatched embedding vectors")
-                vectors.extend(batch_vectors)
+        client = self._http
+        # /api/embed supports batching in current Ollama versions.
+        for offset in range(0, len(texts), int(self.cfg.get("embedding_batch_size", 32))):
+            batch = texts[offset: offset + int(self.cfg.get("embedding_batch_size", 32))]
+            body = {"model": self.model, "input": batch}
+            if self.keep_alive:
+                body["keep_alive"] = self.keep_alive
+            response = client.post(f"{self.base_url}/api/embed", json=body)
+            if response.status_code == 404:
+                # Compatibility with older Ollama releases.
+                for item in batch:
+                    old = client.post(f"{self.base_url}/api/embeddings", json={"model": self.model, "prompt": item})
+                    old.raise_for_status()
+                    vectors.append(old.json()["embedding"])
+                continue
+            response.raise_for_status()
+            payload = response.json()
+            batch_vectors = payload.get("embeddings")
+            if not batch_vectors or len(batch_vectors) != len(batch):
+                raise RuntimeError("Ollama returned missing or mismatched embedding vectors")
+            vectors.extend(batch_vectors)
         dimensions = {len(v) for v in vectors}
         if len(dimensions) != 1 or not vectors or not next(iter(dimensions)):
             raise RuntimeError("Embedding vectors have inconsistent or empty dimensions")

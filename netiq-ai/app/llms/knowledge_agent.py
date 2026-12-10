@@ -12,7 +12,9 @@ Guarantees:
 5. Insufficient Evidence Detection: Returns standardized notice when evidence is missing.
 """
 
+import hashlib
 import re
+from collections import OrderedDict
 from typing import Any, Literal
 from pydantic import BaseModel, ConfigDict, Field
 
@@ -53,8 +55,12 @@ class KnowledgeAgent:
         re.IGNORECASE
     )
 
+    _CACHE_SIZE = 128
+
     def __init__(self) -> None:
-        pass
+        # Generation runs at temperature 0, so the same question over the same evidence gives the same answer:
+        # a repeat is served from here instead of waiting for the model (thinking makes each call slower).
+        self._answers: OrderedDict[str, KnowledgeAnswer] = OrderedDict()
 
     def evaluate_threshold_rule(self, query: str, document_text: str) -> tuple[str | None, str | None]:
         """Deterministically evaluate numerical telecom threshold rules from query and SOP text.
@@ -91,6 +97,40 @@ class KnowledgeAgent:
         model: str | None = None,
         history: str | None = None,
     ) -> KnowledgeAnswer:
+        """Answer from the approved documents; an identical question over identical evidence is answered from memory."""
+        docs = documents or []
+        if not docs:
+            return await self._answer_uncached(query, documents, model, history)
+        digest = hashlib.sha256()
+        for part in (query, model or "", history or "", *(d.doc_id + "\x00" + d.content for d in docs)):
+            digest.update(part.encode("utf-8"))
+            digest.update(b"\x01")
+        key = digest.hexdigest()
+        hit = self._answers.get(key)
+        if hit is not None:
+            self._answers.move_to_end(key)
+            return hit
+        answer = await self._answer_uncached(query, documents, model, history)  # an error raises: nothing cached
+        self._answers[key] = answer
+        while len(self._answers) > self._CACHE_SIZE:
+            self._answers.popitem(last=False)
+        return answer
+
+    @staticmethod
+    def _thinking_enabled() -> bool:
+        try:
+            from src.settings.loader import load_models_config
+            return bool(load_models_config().get("roles", {}).get("knowledge_agent", {}).get("think"))
+        except Exception:
+            return False
+
+    async def _answer_uncached(
+        self,
+        query: str,
+        documents: list[KnowledgeDocument] | None = None,
+        model: str | None = None,
+        history: str | None = None,
+    ) -> KnowledgeAnswer:
         """Answer a telecom question strictly grounded in approved documents.
 
         `history` (earlier turns, only for a follow-up) tells the model what "it" or "that" refers to;
@@ -105,7 +145,7 @@ class KnowledgeAgent:
             )
 
         # 1. Deterministic Threshold Evaluation
-        combined_doc_text = "\n".join(d.content for d in docs)
+        combined_doc_text = "\n\n".join(d.content for d in docs)
         applied_rules = []
         det_severity, det_rule = self.evaluate_threshold_rule(query, combined_doc_text)
         if det_rule:
@@ -118,13 +158,15 @@ class KnowledgeAgent:
             pass
 
         # 3. Build a concise retrieval-grounded prompt; citations are returned separately.
-        context_str = "\n\n".join(d.content for d in docs)
+        context_str = combined_doc_text
         system_prompt = (
             "Answer directly using only the supplied evidence; do not infer. Apply stated numeric rules exactly. "
             "If the evidence cannot fully answer, reply exactly INSUFFICIENT_EVIDENCE. "
             "Keep under 55 words; cover every requested part and preserve distinct key facts. "
             "Never name source references."
         )
+        if self._thinking_enabled():
+            system_prompt += " Reason briefly: a few short steps, then the answer."
 
         user_prompt = f"Evidence:\n{context_str}\n\nQuestion: {query}\nAnswer:"
         if history:

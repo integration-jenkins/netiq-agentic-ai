@@ -16,7 +16,7 @@ import logging
 import os
 import threading
 
-from src.adapters.llm.provider import LLMProviderError, OllamaProvider
+from src.adapters.llm.provider import LLMProviderError, OllamaProvider, default_llm_provider
 from src.session import chat_store
 
 log = logging.getLogger(__name__)
@@ -56,6 +56,8 @@ async def summarise_left_chats(user_id: str, skip: str | None = None, quiet_sinc
         async with OllamaProvider(timeout_seconds=120) as llm:
             for chat in chats:
                 try:
+                    # Never start while a user is waiting for an answer: Ollama would run this first.
+                    await default_llm_provider.wait_until_idle()
                     messages = chat_store.get_messages(user_id, chat["conversation_id"])
                     result = await llm.generate(_PROMPT.format(questions=_questions(messages)),
                                                 model=os.getenv("CHAT_SUMMARY_MODEL") or None,

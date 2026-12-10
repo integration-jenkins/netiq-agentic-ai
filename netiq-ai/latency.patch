@@ -1,0 +1,404 @@
+--- a/app/knowledge/retrieval/retrieval_pipeline.py
++++ b/app/knowledge/retrieval/retrieval_pipeline.py
+@@ -24,6 +24,9 @@
+ 
+ log = logging.getLogger(__name__)
+ 
++_RERANKER_RETRY_SECONDS = 300.0
++_reranker_down_until = 0.0  # monotonic time before which a failed reranker is not tried again
++
+ 
+ def retrieve(query: str, *, filters: dict[str, Any] | None = None, top_k: int | None = None,
+              store: Any = None, config: dict[str, Any] | None = None,
+@@ -148,8 +151,11 @@
+ def _rerank(query: str, passages: list, rcfg: dict[str, Any], scorer: reranker.Scorer | None,
+             result: RetrievalResult) -> list:
+     """Re-score with the cross-encoder when it is switched on; any failure keeps the RRF order."""
++    global _reranker_down_until
+     if not rcfg.get("enabled") or not passages:
+         return passages
++    if scorer is None and time.monotonic() < _reranker_down_until:
++        return passages  # it failed a moment ago (e.g. model files missing): do not retry and log on every question
+     t = time.perf_counter()
+     try:
+         if scorer is None:
+@@ -157,6 +163,8 @@
+                                    str(_project_path(rcfg["tokenizer_file"])), int(rcfg.get("max_length", 512)))
+         return reranker.rerank(query, passages, scorer, int(rcfg.get("top_n", 20)))
+     except Exception as exc:
++        if scorer is None:
++            _reranker_down_until = time.monotonic() + _RERANKER_RETRY_SECONDS
+         log.warning("reranker_failed", extra={"error_type": type(exc).__name__})
+         return passages
+     finally:
+--- a/app/knowledge/retrieval/vector_search.py
++++ b/app/knowledge/retrieval/vector_search.py
+@@ -2,6 +2,8 @@
+ from __future__ import annotations
+ 
+ import math
++import threading
++from collections import OrderedDict
+ from typing import Any, Sequence
+ 
+ from .metadata_filter import to_chroma_where
+@@ -13,9 +15,36 @@
+     return f"Instruct: {instruction}\nQuery: {query}" if instruction else query
+ 
+ 
++_EMBED_CACHE_SIZE = 256
++_embed_lock = threading.Lock()
++
++
+ def embed_query(store: Any, query: str, instruction: str = "") -> list[float]:
+-    """Embed the question with the store's own embedding call."""
+-    return list(store._embed([query_text(query, instruction)])[0])
++    """Embed the question with the store's own embedding call.
++
++    The same question (a retry, a repeated dashboard question) is embedded once: the vector depends only on
++    the text and the embedding model, so re-ingesting documents does not make it stale. The cache lives on
++    the store object, so two stores never share vectors.
++    """
++    text = query_text(query, instruction)
++    cache = getattr(store, "_query_vectors", None)
++    if cache is None:
++        cache = OrderedDict()
++        try:
++            store._query_vectors = cache
++        except AttributeError:  # a store that cannot take attributes: just no cache
++            return list(store._embed([text])[0])
++    with _embed_lock:
++        hit = cache.get(text)
++        if hit is not None:
++            cache.move_to_end(text)
++            return list(hit)
++    vector = list(store._embed([text])[0])  # outside the lock: the call takes tens of ms
++    with _embed_lock:
++        cache[text] = vector
++        while len(cache) > _EMBED_CACHE_SIZE:
++            cache.popitem(last=False)
++    return list(vector)
+ 
+ 
+ def query_by_vector(collection: Any, vector: Sequence[float], top_n: int,
+--- a/app/knowledge/vector_store.py
++++ b/app/knowledge/vector_store.py
+@@ -8,6 +8,7 @@
+ 
+ import hashlib
+ import logging
++import os
+ import threading
+ from collections import Counter
+ from pathlib import Path
+@@ -109,6 +110,9 @@
+     return records
+ 
+ 
++os.environ.setdefault("ANONYMIZED_TELEMETRY", "False")  # before chromadb is imported anywhere
++
++
+ class OfflineKnowledgeStore:
+     """Persistent local vector store backed by the configured Ollama embedding model."""
+ 
+@@ -121,6 +125,9 @@
+             raise ValueError("Embedding model tag missing from models.registry.embedding.tag")
+         self.timeout = float(load_models_config().get("timeout_seconds", 60))
+         self.keep_alive = load_models_config().get("keep_alive")  # keeps the embedding model loaded
++        # One client for the life of the process: every question used to open a new TCP connection to Ollama.
++        # httpx.Client is thread-safe, and the search runs in worker threads.
++        self._http = httpx.Client(timeout=self.timeout, limits=httpx.Limits(max_keepalive_connections=4))
+         try:
+             import chromadb
+             from chromadb.config import Settings
+@@ -151,27 +158,27 @@
+     def _embed(self, texts: list[str]) -> list[list[float]]:
+         """Call Ollama's local embedding API; never downloads or calls a cloud service."""
+         vectors: list[list[float]] = []
+-        with httpx.Client(timeout=self.timeout) as client:
+-            # /api/embed supports batching in current Ollama versions.
+-            for offset in range(0, len(texts), int(self.cfg.get("embedding_batch_size", 32))):
+-                batch = texts[offset: offset + int(self.cfg.get("embedding_batch_size", 32))]
+-                body = {"model": self.model, "input": batch}
+-                if self.keep_alive:
+-                    body["keep_alive"] = self.keep_alive
+-                response = client.post(f"{self.base_url}/api/embed", json=body)
+-                if response.status_code == 404:
+-                    # Compatibility with older Ollama releases.
+-                    for item in batch:
+-                        old = client.post(f"{self.base_url}/api/embeddings", json={"model": self.model, "prompt": item})
+-                        old.raise_for_status()
+-                        vectors.append(old.json()["embedding"])
+-                    continue
+-                response.raise_for_status()
+-                payload = response.json()
+-                batch_vectors = payload.get("embeddings")
+-                if not batch_vectors or len(batch_vectors) != len(batch):
+-                    raise RuntimeError("Ollama returned missing or mismatched embedding vectors")
+-                vectors.extend(batch_vectors)
++        client = self._http
++        # /api/embed supports batching in current Ollama versions.
++        for offset in range(0, len(texts), int(self.cfg.get("embedding_batch_size", 32))):
++            batch = texts[offset: offset + int(self.cfg.get("embedding_batch_size", 32))]
++            body = {"model": self.model, "input": batch}
++            if self.keep_alive:
++                body["keep_alive"] = self.keep_alive
++            response = client.post(f"{self.base_url}/api/embed", json=body)
++            if response.status_code == 404:
++                # Compatibility with older Ollama releases.
++                for item in batch:
++                    old = client.post(f"{self.base_url}/api/embeddings", json={"model": self.model, "prompt": item})
++                    old.raise_for_status()
++                    vectors.append(old.json()["embedding"])
++                continue
++            response.raise_for_status()
++            payload = response.json()
++            batch_vectors = payload.get("embeddings")
++            if not batch_vectors or len(batch_vectors) != len(batch):
++                raise RuntimeError("Ollama returned missing or mismatched embedding vectors")
++            vectors.extend(batch_vectors)
+         dimensions = {len(v) for v in vectors}
+         if len(dimensions) != 1 or not vectors or not next(iter(dimensions)):
+             raise RuntimeError("Embedding vectors have inconsistent or empty dimensions")
+--- a/app/llms/knowledge_agent.py
++++ b/app/llms/knowledge_agent.py
+@@ -12,7 +12,9 @@
+ 5. Insufficient Evidence Detection: Returns standardized notice when evidence is missing.
+ """
+ 
++import hashlib
+ import re
++from collections import OrderedDict
+ from typing import Any, Literal
+ from pydantic import BaseModel, ConfigDict, Field
+ 
+@@ -53,8 +55,12 @@
+         re.IGNORECASE
+     )
+ 
++    _CACHE_SIZE = 128
++
+     def __init__(self) -> None:
+-        pass
++        # Generation runs at temperature 0, so the same question over the same evidence gives the same answer:
++        # a repeat is served from here instead of waiting for the model (thinking makes each call slower).
++        self._answers: OrderedDict[str, KnowledgeAnswer] = OrderedDict()
+ 
+     def evaluate_threshold_rule(self, query: str, document_text: str) -> tuple[str | None, str | None]:
+         """Deterministically evaluate numerical telecom threshold rules from query and SOP text.
+@@ -91,6 +97,40 @@
+         model: str | None = None,
+         history: str | None = None,
+     ) -> KnowledgeAnswer:
++        """Answer from the approved documents; an identical question over identical evidence is answered from memory."""
++        docs = documents or []
++        if not docs:
++            return await self._answer_uncached(query, documents, model, history)
++        digest = hashlib.sha256()
++        for part in (query, model or "", history or "", *(d.doc_id + "\x00" + d.content for d in docs)):
++            digest.update(part.encode("utf-8"))
++            digest.update(b"\x01")
++        key = digest.hexdigest()
++        hit = self._answers.get(key)
++        if hit is not None:
++            self._answers.move_to_end(key)
++            return hit
++        answer = await self._answer_uncached(query, documents, model, history)  # an error raises: nothing cached
++        self._answers[key] = answer
++        while len(self._answers) > self._CACHE_SIZE:
++            self._answers.popitem(last=False)
++        return answer
++
++    @staticmethod
++    def _thinking_enabled() -> bool:
++        try:
++            from src.settings.loader import load_models_config
++            return bool(load_models_config().get("roles", {}).get("knowledge_agent", {}).get("think"))
++        except Exception:
++            return False
++
++    async def _answer_uncached(
++        self,
++        query: str,
++        documents: list[KnowledgeDocument] | None = None,
++        model: str | None = None,
++        history: str | None = None,
++    ) -> KnowledgeAnswer:
+         """Answer a telecom question strictly grounded in approved documents.
+ 
+         `history` (earlier turns, only for a follow-up) tells the model what "it" or "that" refers to;
+@@ -125,6 +165,8 @@
+             "Keep under 55 words; cover every requested part and preserve distinct key facts. "
+             "Never name source references."
+         )
++        if self._thinking_enabled():
++            system_prompt += " Reason briefly: a few short steps, then the answer."
+ 
+         user_prompt = f"Evidence:\n{context_str}\n\nQuestion: {query}\nAnswer:"
+         if history:
+--- a/configs/models.yaml
++++ b/configs/models.yaml
+@@ -80,8 +80,9 @@
+       display_name: "Qwen3 4B Instruct 2507"
+       registry_key: "primary"
+       temperature: 0.0
+-      max_tokens: 80
+-      think: false
++      max_tokens: 80            # answer limit when thinking is off (also the fallback limit)
++      think: True               # thinking stays on for this agent
++      thinking_max_tokens: 320  # thinking tokens count against the limit; 80 would leave an empty answer
+       purpose: "Explain retrieved telecom documentation"
+     knowledge_retriever:
+       model: "qwen3-embedding:0.6b"
+--- a/src/adapters/llm/provider.py
++++ b/src/adapters/llm/provider.py
+@@ -100,6 +100,8 @@
+         self.timeout = float(timeout_seconds or cfg_timeout or settings.llm_timeout_seconds)
+         self.concurrency_limit = max_concurrency or settings.llm_max_concurrency
+         self._semaphore = asyncio.Semaphore(self.concurrency_limit)
++        self._no_think_models: set[str] = set()   # models Ollama said cannot think: never sent `think` again
++        self._foreground = 0                      # user-facing calls running now (see wait_until_idle)
+ 
+         self._client = httpx.AsyncClient(
+             base_url=self.base_url,
+@@ -156,6 +158,17 @@
+         except httpx.RequestError as e:
+             raise OllamaConnectionError(f"Failed to inspect model '{model_name}' at {self.base_url}: {e}") from e
+ 
++    async def wait_until_idle(self, poll_seconds: float = 0.5, max_wait_seconds: float = 120.0) -> None:
++        """Background work (chat summaries) calls this so it never competes with a question the user is waiting on.
++
++        Ollama runs one prompt at a time per model, so a background call that starts first makes the user's
++        answer wait for it (summaries took 3-69 s in llm.log).
++        """
++        waited = 0.0
++        while self._foreground > 0 and waited < max_wait_seconds:
++            await asyncio.sleep(poll_seconds)
++            waited += poll_seconds
++
+     async def generate(
+         self,
+         prompt: str,
+@@ -170,6 +183,7 @@
+         selected_model = model or self.default_model
+         selected_temp = temperature if temperature is not None else 0.0
+         selected_num_predict = max_tokens
++        base_num_predict = max_tokens  # the limit without the thinking allowance
+         selected_think: bool | None = None
+ 
+         # Check role configurations from models.yaml
+@@ -183,8 +197,13 @@
+                     selected_temp = float(role_cfg["temperature"])
+                 if max_tokens is None and "max_tokens" in role_cfg:
+                     selected_num_predict = int(role_cfg["max_tokens"])
++                base_num_predict = selected_num_predict
+                 if "think" in role_cfg:
+                     selected_think = bool(role_cfg["think"])
++                    # Thinking tokens count against num_predict. A tight answer limit (80) would be spent on the
++                    # reasoning and leave an empty answer, so a thinking role gets its own, larger limit.
++                    if selected_think and selected_num_predict and role_cfg.get("thinking_max_tokens"):
++                        selected_num_predict = max(selected_num_predict, int(role_cfg["thinking_max_tokens"]))
+             except Exception:
+                 pass
+ 
+@@ -208,7 +227,7 @@
+ 
+         if system_prompt:
+             payload["system"] = system_prompt
+-        if selected_think is not None:
++        if selected_think is not None and not (selected_think and selected_model in self._no_think_models):
+             payload["think"] = selected_think
+         if selected_num_predict:
+             payload["options"]["num_predict"] = selected_num_predict
+@@ -221,19 +240,51 @@
+         if keep_alive:
+             payload["keep_alive"] = keep_alive
+ 
++        async def post(body: dict[str, Any]) -> httpx.Response:
++            try:
++                return await self._client.post("/api/generate", json=body)
++            except httpx.TimeoutException as te:
++                raise OllamaTimeoutError(f"Inference request timed out after {self.timeout}s: {te}") from te
++            except httpx.RequestError as re:
++                raise OllamaConnectionError(
++                    f"Cannot connect to local Ollama instance at {self.base_url}. Ensure 'ollama serve' is running."
++                ) from re
++
++        is_background = role == "chat_summarizer"
++        if not is_background:
++            self._foreground += 1
++        try:
++            return await self._generate_locked(payload, post, selected_model, role, prompt, base_num_predict)
++        finally:
++            if not is_background:
++                self._foreground -= 1
++
++    async def _generate_locked(self, payload: dict[str, Any], post: Any, selected_model: str,
++                               role: str | None, prompt: str, base_num_predict: int | None) -> LLMResult:
+         # Apply concurrency guard
+         async with self._semaphore:
+             wall_start = time.perf_counter()
+             log_fields = {"model": selected_model, "role": role or "default", "prompt_chars": len(prompt)}
+             try:
+-                try:
+-                    resp = await self._client.post("/api/generate", json=payload)
+-                except httpx.TimeoutException as te:
+-                    raise OllamaTimeoutError(f"Inference request timed out after {self.timeout}s: {te}") from te
+-                except httpx.RequestError as re:
+-                    raise OllamaConnectionError(
+-                        f"Cannot connect to local Ollama instance at {self.base_url}. Ensure 'ollama serve' is running."
+-                    ) from re
++                resp = await post(payload)
++                # A model that cannot think answers HTTP 400 to `think`. Remember it and ask again without it,
++                # so a later question does not pay for a failed call first.
++                if resp.status_code == 400 and payload.get("think") and "think" in resp.text.lower():
++                    self._no_think_models.add(selected_model)
++                    payload = {k: v for k, v in payload.items() if k != "think"}
++                    resp = await post(payload)
++
++                # Thinking used the whole token limit and left no answer: ask once more without thinking
++                # (bounded by the role's normal, small limit) rather than return an empty answer.
++                if resp.status_code == 200 and payload.get("think"):
++                    first = resp.json()
++                    if not str(first.get("response", "")).strip() and first.get("done_reason") == "length":
++                        retry = {**payload, "think": False}
++                        retry["options"] = {**payload["options"]}
++                        if base_num_predict:
++                            retry["options"]["num_predict"] = base_num_predict
++                        log.warning("llm_thinking_exhausted_limit", extra=log_fields)
++                        resp = await post(retry)
+ 
+                 wall_duration = time.perf_counter() - wall_start
+ 
+--- a/src/session/chat_summary.py
++++ b/src/session/chat_summary.py
+@@ -16,7 +16,7 @@
+ import os
+ import threading
+ 
+-from src.adapters.llm.provider import LLMProviderError, OllamaProvider
++from src.adapters.llm.provider import LLMProviderError, OllamaProvider, default_llm_provider
+ from src.session import chat_store
+ 
+ log = logging.getLogger(__name__)
+@@ -56,6 +56,8 @@
+         async with OllamaProvider(timeout_seconds=120) as llm:
+             for chat in chats:
+                 try:
++                    # Never start while a user is waiting for an answer: Ollama would run this first.
++                    await default_llm_provider.wait_until_idle()
+                     messages = chat_store.get_messages(user_id, chat["conversation_id"])
+                     result = await llm.generate(_PROMPT.format(questions=_questions(messages)),
+                                                 model=os.getenv("CHAT_SUMMARY_MODEL") or None,
+--- a/tests/unit/test_knowledge_grounding.py
++++ b/tests/unit/test_knowledge_grounding.py
+@@ -175,6 +175,7 @@
+     answer = await KnowledgeAgent().answer_question("What is NETIQ?", documents=[doc])
+ 
+     assert answer.status == "GROUNDED"
+-    assert payloads[0]["options"]["num_predict"] == 80
+-    assert payloads[0]["think"] is False
++    # Thinking stays on for this agent; thinking tokens count against the limit, so it gets more than 80.
++    assert payloads[0]["options"]["num_predict"] >= 80
++    assert payloads[0]["think"] is True
+     assert "under 55 words" in payloads[0]["system"]

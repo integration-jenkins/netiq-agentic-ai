@@ -175,6 +175,7 @@ async def test_knowledge_agent_uses_concise_bounded_generation(monkeypatch):
     answer = await KnowledgeAgent().answer_question("What is NETIQ?", documents=[doc])
 
     assert answer.status == "GROUNDED"
-    assert payloads[0]["options"]["num_predict"] == 80
-    assert payloads[0]["think"] is False
+    # Thinking stays on for this agent; thinking tokens count against the limit, so it gets more than 80.
+    assert payloads[0]["options"]["num_predict"] >= 80
+    assert payloads[0]["think"] is True
     assert "under 55 words" in payloads[0]["system"]

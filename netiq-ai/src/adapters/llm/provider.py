@@ -100,6 +100,8 @@ class OllamaProvider:
         self.timeout = float(timeout_seconds or cfg_timeout or settings.llm_timeout_seconds)
         self.concurrency_limit = max_concurrency or settings.llm_max_concurrency
         self._semaphore = asyncio.Semaphore(self.concurrency_limit)
+        self._no_think_models: set[str] = set()   # models Ollama said cannot think: never sent `think` again
+        self._foreground = 0                      # user-facing calls running now (see wait_until_idle)
 
         self._client = httpx.AsyncClient(
             base_url=self.base_url,
@@ -156,6 +158,17 @@ class OllamaProvider:
         except httpx.RequestError as e:
             raise OllamaConnectionError(f"Failed to inspect model '{model_name}' at {self.base_url}: {e}") from e
 
+    async def wait_until_idle(self, poll_seconds: float = 0.5, max_wait_seconds: float = 120.0) -> None:
+        """Background work (chat summaries) calls this so it never competes with a question the user is waiting on.
+
+        Ollama runs one prompt at a time per model, so a background call that starts first makes the user's
+        answer wait for it (summaries took 3-69 s in llm.log).
+        """
+        waited = 0.0
+        while self._foreground > 0 and waited < max_wait_seconds:
+            await asyncio.sleep(poll_seconds)
+            waited += poll_seconds
+
     async def generate(
         self,
         prompt: str,
@@ -170,6 +183,7 @@ class OllamaProvider:
         selected_model = model or self.default_model
         selected_temp = temperature if temperature is not None else 0.0
         selected_num_predict = max_tokens
+        base_num_predict = max_tokens  # the limit without the thinking allowance
         selected_think: bool | None = None
 
         # Check role configurations from models.yaml
@@ -183,8 +197,13 @@ class OllamaProvider:
                     selected_temp = float(role_cfg["temperature"])
                 if max_tokens is None and "max_tokens" in role_cfg:
                     selected_num_predict = int(role_cfg["max_tokens"])
+                base_num_predict = selected_num_predict
                 if "think" in role_cfg:
                     selected_think = bool(role_cfg["think"])
+                    # Thinking tokens count against num_predict. A tight answer limit (80) would be spent on the
+                    # reasoning and leave an empty answer, so a thinking role gets its own, larger limit.
+                    if selected_think and selected_num_predict and role_cfg.get("thinking_max_tokens"):
+                        selected_num_predict = max(selected_num_predict, int(role_cfg["thinking_max_tokens"]))
             except Exception:
                 pass
 
@@ -208,7 +227,7 @@ class OllamaProvider:
 
         if system_prompt:
             payload["system"] = system_prompt
-        if selected_think is not None:
+        if selected_think is not None and not (selected_think and selected_model in self._no_think_models):
             payload["think"] = selected_think
         if selected_num_predict:
             payload["options"]["num_predict"] = selected_num_predict
@@ -221,19 +240,51 @@ class OllamaProvider:
         if keep_alive:
             payload["keep_alive"] = keep_alive
 
+        async def post(body: dict[str, Any]) -> httpx.Response:
+            try:
+                return await self._client.post("/api/generate", json=body)
+            except httpx.TimeoutException as te:
+                raise OllamaTimeoutError(f"Inference request timed out after {self.timeout}s: {te}") from te
+            except httpx.RequestError as re:
+                raise OllamaConnectionError(
+                    f"Cannot connect to local Ollama instance at {self.base_url}. Ensure 'ollama serve' is running."
+                ) from re
+
+        is_background = role == "chat_summarizer"
+        if not is_background:
+            self._foreground += 1
+        try:
+            return await self._generate_locked(payload, post, selected_model, role, prompt, base_num_predict)
+        finally:
+            if not is_background:
+                self._foreground -= 1
+
+    async def _generate_locked(self, payload: dict[str, Any], post: Any, selected_model: str,
+                               role: str | None, prompt: str, base_num_predict: int | None) -> LLMResult:
         # Apply concurrency guard
         async with self._semaphore:
             wall_start = time.perf_counter()
             log_fields = {"model": selected_model, "role": role or "default", "prompt_chars": len(prompt)}
             try:
-                try:
-                    resp = await self._client.post("/api/generate", json=payload)
-                except httpx.TimeoutException as te:
-                    raise OllamaTimeoutError(f"Inference request timed out after {self.timeout}s: {te}") from te
-                except httpx.RequestError as re:
-                    raise OllamaConnectionError(
-                        f"Cannot connect to local Ollama instance at {self.base_url}. Ensure 'ollama serve' is running."
-                    ) from re
+                resp = await post(payload)
+                # A model that cannot think answers HTTP 400 to `think`. Remember it and ask again without it,
+                # so a later question does not pay for a failed call first.
+                if resp.status_code == 400 and payload.get("think") and "think" in resp.text.lower():
+                    self._no_think_models.add(selected_model)
+                    payload = {k: v for k, v in payload.items() if k != "think"}
+                    resp = await post(payload)
+
+                # Thinking used the whole token limit and left no answer: ask once more without thinking
+                # (bounded by the role's normal, small limit) rather than return an empty answer.
+                if resp.status_code == 200 and payload.get("think"):
+                    first = resp.json()
+                    if not str(first.get("response", "")).strip() and first.get("done_reason") == "length":
+                        retry = {**payload, "think": False}
+                        retry["options"] = {**payload["options"]}
+                        if base_num_predict:
+                            retry["options"]["num_predict"] = base_num_predict
+                        log.warning("llm_thinking_exhausted_limit", extra=log_fields)
+                        resp = await post(retry)
 
                 wall_duration = time.perf_counter() - wall_start
 

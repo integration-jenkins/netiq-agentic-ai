@@ -80,8 +80,9 @@ models:
       display_name: "Qwen3 4B Instruct 2507"
       registry_key: "primary"
       temperature: 0.0
-      max_tokens: 80
-      think: True
+      max_tokens: 80            # answer limit when thinking is off (also the fallback limit)
+      think: True               # thinking stays on for this agent
+      thinking_max_tokens: 320  # thinking tokens count against the limit; 80 would leave an empty answer
       purpose: "Explain retrieved telecom documentation"
     knowledge_retriever:
       model: "qwen3-embedding:0.6b"

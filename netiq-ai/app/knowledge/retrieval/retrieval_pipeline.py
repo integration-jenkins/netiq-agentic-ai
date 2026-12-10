@@ -24,6 +24,9 @@ from .vector_search import distances_for
 
 log = logging.getLogger(__name__)
 
+_RERANKER_RETRY_SECONDS = 300.0
+_reranker_down_until = 0.0  # monotonic time before which a failed reranker is not tried again
+
 
 def retrieve(query: str, *, filters: dict[str, Any] | None = None, top_k: int | None = None,
              store: Any = None, config: dict[str, Any] | None = None,
@@ -148,8 +151,11 @@ def _position(m: dict[str, Any]) -> tuple:
 def _rerank(query: str, passages: list, rcfg: dict[str, Any], scorer: reranker.Scorer | None,
             result: RetrievalResult) -> list:
     """Re-score with the cross-encoder when it is switched on; any failure keeps the RRF order."""
+    global _reranker_down_until
     if not rcfg.get("enabled") or not passages:
         return passages
+    if scorer is None and time.monotonic() < _reranker_down_until:
+        return passages  # it failed a moment ago (e.g. model files missing): do not retry and log on every question
     t = time.perf_counter()
     try:
         if scorer is None:
@@ -157,6 +163,8 @@ def _rerank(query: str, passages: list, rcfg: dict[str, Any], scorer: reranker.S
                                    str(_project_path(rcfg["tokenizer_file"])), int(rcfg.get("max_length", 512)))
         return reranker.rerank(query, passages, scorer, int(rcfg.get("top_n", 20)))
     except Exception as exc:
+        if scorer is None:
+            _reranker_down_until = time.monotonic() + _RERANKER_RETRY_SECONDS
         log.warning("reranker_failed", extra={"error_type": type(exc).__name__})
         return passages
     finally:

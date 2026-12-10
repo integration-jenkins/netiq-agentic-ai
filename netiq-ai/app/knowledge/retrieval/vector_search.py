@@ -2,6 +2,8 @@
 from __future__ import annotations
 
 import math
+import threading
+from collections import OrderedDict
 from typing import Any, Sequence
 
 from .metadata_filter import to_chroma_where
@@ -13,9 +15,36 @@ def query_text(query: str, instruction: str = "") -> str:
     return f"Instruct: {instruction}\nQuery: {query}" if instruction else query
 
 
+_EMBED_CACHE_SIZE = 256
+_embed_lock = threading.Lock()
+
+
 def embed_query(store: Any, query: str, instruction: str = "") -> list[float]:
-    """Embed the question with the store's own embedding call."""
-    return list(store._embed([query_text(query, instruction)])[0])
+    """Embed the question with the store's own embedding call.
+
+    The same question (a retry, a repeated dashboard question) is embedded once: the vector depends only on
+    the text and the embedding model, so re-ingesting documents does not make it stale. The cache lives on
+    the store object, so two stores never share vectors.
+    """
+    text = query_text(query, instruction)
+    cache = getattr(store, "_query_vectors", None)
+    if cache is None:
+        cache = OrderedDict()
+        try:
+            store._query_vectors = cache
+        except AttributeError:  # a store that cannot take attributes: just no cache
+            return list(store._embed([text])[0])
+    with _embed_lock:
+        hit = cache.get(text)
+        if hit is not None:
+            cache.move_to_end(text)
+            return list(hit)
+    vector = list(store._embed([text])[0])  # outside the lock: the call takes tens of ms
+    with _embed_lock:
+        cache[text] = vector
+        while len(cache) > _EMBED_CACHE_SIZE:
+            cache.popitem(last=False)
+    return list(vector)
 
 
 def query_by_vector(collection: Any, vector: Sequence[float], top_n: int,

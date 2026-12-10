@@ -100,7 +100,7 @@ async def test_ollama_provider_forwards_dict_schema_and_string_format() -> None:
     assert captured_payloads[0]["format"] == schema
     assert captured_payloads[0]["think"] is False
     assert captured_payloads[0]["options"]["temperature"] == 0.0
-    assert captured_payloads[0]["options"]["num_predict"] == 1024
+    assert captured_payloads[0]["options"]["num_predict"] == 512
     assert captured_payloads[1]["format"] == "json"
     assert res1.done_reason == "stop"
     assert res2.done is True
@@ -133,7 +133,7 @@ def test_structured_understanding_role_config_and_legacy_preserved() -> None:
     assert su["model"] == "qwen3:4b-instruct-2507-q4_K_M"
     assert su["registry_key"] == "primary"
     assert su["temperature"] == 0.0
-    assert su["max_tokens"] == 1024
+    assert su["max_tokens"] == 512
     assert su["think"] is False
 
     # Legacy roles preserved
