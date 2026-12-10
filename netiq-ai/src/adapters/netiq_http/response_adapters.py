@@ -41,6 +41,10 @@ class MalformedResponseError(Exception):
     pass
 
 
+class NetiqReportError(Exception):
+    """NETIQ answered `success: false` with a message other than "No Data Found!!" (it caught its own failure)."""
+
+
 def extract_dotted_path(data: Any, path: str | None, default: Any = None) -> Any:
     """Safely traverse a nested dictionary or list using dotted syntax.
 
@@ -192,10 +196,13 @@ class PaginatedInventoryResponseAdapter(BaseResponseAdapter):
         # Check for standard "No Data Found!!" pattern
         empty_marker = self.report_dict.get("empty_result_message", "No Data Found!!")
         is_empty_message = isinstance(message_val, str) and empty_marker.lower() in message_val.lower()
+        if status_val is False and not is_empty_message:  # e.g. "Error fetching data for entity: X" with HTTP 200
+            raise NetiqReportError(f"NETIQ reported an error: {message_val}")
 
         # Extract record rows from configured path
         rows_path = self.mapping.get("rows_path", "data")
-        raw_rows = extract_dotted_path(raw_json, rows_path)
+        # "." = the whole reply is one row (a summary object such as the daily network change summary)
+        raw_rows = [raw_json] if rows_path == "." else extract_dotted_path(raw_json, rows_path)
 
         if raw_rows is None:
             if is_empty_message or status_val is False:
@@ -208,6 +215,10 @@ class PaginatedInventoryResponseAdapter(BaseResponseAdapter):
 
         # Normalize field aliases on all returned rows
         normalized_rows = [self.normalize_row_aliases(r) if isinstance(r, dict) else r for r in raw_rows]
+        if self.mapping.get("only_listed_columns"):
+            aliases = self.mapping.get("field_aliases") or {}
+            keep = [aliases.get(c["dto_accessor"], c["dto_accessor"]) for c in self.report_dict.get("columns", [])]
+            normalized_rows = [{k: r[k] for k in keep if k in r} if isinstance(r, dict) else r for r in normalized_rows]
 
         # Extract pagination fields using safe dotted-paths
         total_path = self.mapping.get("total_path", "pagination.totalRecords")

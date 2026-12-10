@@ -62,3 +62,34 @@ def test_selected_report_id_exists_in_catalog():
         res = selector.select_report(q)
         if res.status == "MATCH":
             assert res.report_id in catalog
+
+
+@pytest.mark.parametrize("question, report", [
+    ("site inference report", "AI_SITE_INFERENCE"),  # "port" inside "report" no longer counts
+    ("Show FTTH ports for Delhi", "FTTH_PORT_INVENTORY"),
+    ("ftth links", "FTTH_LINK_INVENTORY"),
+    ("enodeb list", "RAN_ENODEB"),
+    ("Show the gNodeB list for Mumbai", "RAN_GNODEB"),
+    ("Show 5G sites in BR with missing gateway IP", "RAN_IP_INVENTORY"),
+    ("Show BR 5G stitching issues", "STITCHING_END_TO_END_SERVICE_REPORT"),
+    ("site DL1234 detail give", "RAN_SITE_INVENTORY"),  # a site is a RAN site unless MW / UBR is said
+    ("Are there any sites mapped to multiple nodes?", "RAN_NODE_INVENTORY"),  # nodes at a site: the node list
+    ("Show orphan RAN sites in Delhi", "MW_ORPHAN_RAN_SITE_AUDIT"),
+    ("Show microwave links in Delhi", "MW_TRANSMISSION_LINK_INVENTORY"),  # on a tie the plain inventory beats the audit
+    ("Show MW link audit for MH", "MW_LINK_AUDIT"),
+    ("List UBR transmission links for Delhi", "UBR_TRANSMISSION_LINK_INVENTORY"),
+])
+def test_question_picks_the_right_report(question, report):
+    res = ReportSelector().select_report(question)
+    assert (res.status, res.report_id) == ("MATCH", report)
+
+
+def test_two_reports_fitting_equally_is_ambiguous():
+    res = ReportSelector().select_report("List all 4G and 5G cells in Delhi")
+    assert res.status == "AMBIGUOUS" and res.report_id is None
+    assert set(res.candidate_ids) == {"RAN_CELL_4G", "RAN_CELL_5G"}
+
+
+def test_one_common_word_is_not_enough():
+    res = ReportSelector().select_report("mw")
+    assert res.status == "NO_MATCH" and res.report_id is None

@@ -7,8 +7,8 @@ allowed_apis:
   description: Primary generic inventory and AI parameter report endpoint
   request_dto: ReportRequest
   read_only: true
-  contract_status: UNVERIFIED
-  production_eligible: false
+  contract_status: VERIFIED
+  production_eligible: true
   controller: ReportController.java
 - id: netiq_audit_reports
   method: POST
@@ -16,8 +16,8 @@ allowed_apis:
   description: Primary audit report retrieval endpoint
   request_dto: AuditReportRequest
   read_only: true
-  contract_status: UNVERIFIED
-  production_eligible: false
+  contract_status: VERIFIED
+  production_eligible: true
   controller: AuditReportController.java
 - id: netiq_audit_reports_txn
   method: POST
@@ -52,8 +52,8 @@ allowed_apis:
   description: Daily network change summary metric endpoint
   request_dto: null
   read_only: true
-  contract_status: UNVERIFIED
-  production_eligible: false
+  contract_status: VERIFIED
+  production_eligible: true
   controller: DailyNetworkChangeController.java
 - id: netiq_daily_change_report
   method: POST

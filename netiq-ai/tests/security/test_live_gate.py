@@ -10,7 +10,7 @@ from src.settings.env import ApiMode
 def test_allowlist_policy_blocks_live_unverified_contracts():
     policy = AllowlistPolicy()
     with pytest.raises(UnverifiedContractError, match="LIVE execution blocked"):
-        policy.evaluate(method="POST", path="/api/nodes/reports/4g", mode="LIVE")
+        policy.evaluate(method="GET", path="/api/cells/4g", mode="LIVE")  # a path still UNVERIFIED
 
 
 @pytest.mark.anyio

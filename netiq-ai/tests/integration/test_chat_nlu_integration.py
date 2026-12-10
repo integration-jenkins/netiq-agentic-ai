@@ -111,7 +111,7 @@ async def test_acceptance_corrections_routing_filters_comparison_export_and_expi
         user=user,
     )
     assert r_num.intent == "REPORT"
-    assert r_num.agent == "NLU_PIPELINE"
+    assert r_num.agent == "REPORT_SELECTOR" and "by vendor" in r_num.answer  # NETIQ's 4G vendor filter not confirmed
     assert r_num.table is None  # not silently executed unfiltered
 
     # 2. "Show Nokia 4G cells in Maharashtra." must NOT silently execute unfiltered MH report
@@ -120,7 +120,7 @@ async def test_acceptance_corrections_routing_filters_comparison_export_and_expi
         user=user,
     )
     assert r_nok.status == "NO_MATCH"
-    assert r_nok.agent == "NLU_PIPELINE"
+    assert r_nok.agent == "REPORT_SELECTOR" and "by vendor" in r_nok.answer  # NETIQ's 4G vendor filter not confirmed
     assert r_nok.table is None
 
     # 3. Heterogeneous comparison must NOT invoke _handle_comparison or default to RAN_CELL_4G

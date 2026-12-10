@@ -165,7 +165,8 @@ def _rerank(query: str, passages: list, rcfg: dict[str, Any], scorer: reranker.S
     except Exception as exc:
         if scorer is None:
             _reranker_down_until = time.monotonic() + _RERANKER_RETRY_SECONDS
-        log.warning("reranker_failed", extra={"error_type": type(exc).__name__})
+        # The reason says which file is missing on a machine without the reranker model folder.
+        log.warning("reranker_failed", extra={"error_type": type(exc).__name__, "reason": str(exc)[:300]})
         return passages
     finally:
         result.timings_ms["rerank_ms"] = round((time.perf_counter() - t) * 1000, 1)

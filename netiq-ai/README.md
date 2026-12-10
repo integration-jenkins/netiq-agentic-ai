@@ -614,3 +614,116 @@ Files changed: `.env.example`, `src/settings/loader.py`, `deploy/SERVER_PREREQUI
   - Five important words (new site, removed site, duplicate site, AI-inferred site, capacity matched link) need NETIQ APIs that are not on our allowed list.
 
 Files: `configs/business_rules.yaml`, `src/schemas/business_rules.py` (new), `src/settings/loader.py` (new `load_business_rules`), `tests/unit/test_business_rules.py` (new).
+
+## Report Questions: Honest Report Choice and Checked NETIQ Calls
+
+- **Plain answers when a report call fails.** NETIQ might be down or slow, send a bad reply, or a call might be blocked. In each case the user gets a short, plain message with a reference number, not a server error. NETIQ's own error text is never shown to the user.
+- **Honest report choice.** The chatbot picks a report by matching the words of the question against each report's name and a few column words. Rare words count more.
+  - When two reports fit equally well, it asks which one the user means.
+  - When no report fits, it says so. There is no "default" report any more.
+  - Some reports can't be fetched yet: the AI inference reports have no NETIQ API, and our stitching setup is not finished. For these, the reply is "I can't get this yet", with the reason.
+- **Every call is checked before it is made.** The chatbot writes a small plan and checks that:
+  - the report exists;
+  - its exact NETIQ API is on the allowed list;
+  - the user may see the circle.
+  - It also drops any filter the report does not support, tells the user which one was dropped, and keeps the page size within the limit.
+  - Questions that go straight to the database run only when the setting switches them on. Being an admin does not get around this.
+  - A comparison is one checked call per circle.
+- **Reports that share one NETIQ address.** The eNodeB, gNodeB, BTS, SRAN and Ghost Node reports all use the same NETIQ address. Each one now sends its node type, so NETIQ returns the right nodes.
+  - Three MW reports (Configuration Validation, All Validation and MIDS Validation) come from a NETIQ dashboard API that is not on our allowed list.
+  - They now say "I can't get this yet". Before, they showed the Planned vs Configured table under the wrong name.
+- **Business words NETIQ can't give us.** If a data question uses a word from the business rules that NETIQ can't give, the chatbot says so plainly and calls no report. That covers three kinds of word:
+  - words NETIQ holds no data for, such as EMF, SCFT or availability;
+  - words NETIQ has no API for, such as import failures;
+  - words whose NETIQ API we are not allowed to call yet: new, removed, duplicate or AI-inferred sites, and capacity matched links.
+- **Test set changes.** 17 cases expected data that the chatbot cannot honestly give. They now expect the "I can't get this yet" reply:
+  - the 3 MW reports above (7 cases);
+  - new sites, removed sites and capacity matched links (8 cases);
+  - stitching (2 cases).
+- **Result before Prince's intent step was merged, without the AI model:**
+  - 529 of 730 cases pass (72%), up from 391.
+  - Data questions that reach the right report: 321 of 486, up from 185.
+  - Wrong report picked: 42, down from 84.
+  - Server errors: 0, down from 20.
+  - All must-pass tests pass.
+- **Still open:**
+  - 16 cases got worse. The main ones:
+    - "4G and 5G cells" now asks which one, instead of showing only 4G.
+    - "X inventory with Y" sometimes picks the Y report.
+    - A few vague questions.
+    - "ka" in Hinglish is read as the Karnataka circle.
+  - 57 data questions still go to the document search instead of a report.
+  - The 3 MW reports above could be served if NETIQ's planned-vs-configured dashboard API were added to the allowed list. This needs a check with the Java team first.
+  - Filters a report does not support are dropped, not applied, until the report data tools are built.
+- **After merging Prince's intent step:**
+  - The intent step now runs before the report choice. It is switched on by default, and it calls the AI model when its own rules can't decide.
+  - Our tests and the test runner swap that AI model for a stand-in that always fails, the same way Prince's tests do. So they never call Ollama, and the results are the same on every run. Add `--llm` to the test runner to measure with the real model.
+  - **Follow-ups work again.** "Now the same for Punjab" names no report. The report step now uses the report the intent step carried over from the earlier question, so it shows the same report for Punjab. Before this fix, these follow-ups were sent to the documents. A short answer to a question we asked is now read together with that question. Examples: "UE" after "Uttar Pradesh: UE or UW?", and "4G" after "Show cells in Delhi" got "Which report do you mean?". So "4G" shows 4G cells for Delhi. When the report choice asks which report, it now tells the intent step it asked, the same way the intent step records its own questions. Only the short answers the intent step knows count: east/west/UE/UW, vendor names, RAN/MW/UBR/FTTH, 2G–5G and the like.
+  - **Fixes from testing the NETIQ team's real questions:**
+    - **Two new report setups**, both on NETIQ APIs that are already allowed:
+      - **RAN - Site Inventory** (`ran-site`, one row per RAN site). Questions about RAN site counts, like "total RAN sites" or "sites in MH", now get this report instead of the node list.
+      - **MW - Orphan RAN Site Audit** (`txn-orphan-ran-sites`).
+      - Their columns are taken from NETIQ's Java export settings. There are now 59 reports, up from 57.
+    - **"RAN" in a report's name only picks RAN reports.** In an MW or AI report's name it names the subject, not the domain. So a general "audit results for RAN" question asks which report instead of guessing the orphan audit.
+    - **"total number of…" counts as asking for data.** So "total number of AI-inferred sites" gets the plain "I can't get 'AI-inferred site' yet" answer instead of going to the documents.
+    - **A site asked for by its Site ID** (42326_DL, 452047_Gj, BH-BHI04) gets "I can't look up one site by its Site ID yet". Reports can't be filtered by site yet, so it no longer shows a list of other records.
+    - **Traffic carrying sites:** the answer adds a note that NETIQ has no data for this word, as the NETIQ team asked.
+    - 5 test-bank cases now expect the RAN Site report for site counts. No case got worse.
+  - With the AI model off, 305 of 730 cases pass:
+    - On 246 questions the intent step can't decide without the model. These are keyword questions, "which / are there" questions, and anything with "vs".
+    - On 56 questions with filters or counts, it answers "pending".
+  - 4 must-pass cases are marked as known failures until the intent step handles them.
+
+Files: `app/llms/report_selector.py`, `app/orchestrator/planner.py`, `app/orchestrator/chat_service.py`, `src/schemas/execution_plan.py`, `src/adapters/netiq_http/client.py`, `configs/reports/ran/` (5 node reports), new `configs/reports/ran/ran_site_inventory.yaml` and `configs/reports/mw/mw_orphan_ran_site_audit.yaml` (plus `configs/reports/catalog.yaml`), `tests/datasets/orchestrator_testset.jsonl`. New tests: `tests/workflow/test_report_call_errors.py`, `test_report_choice.py`, `test_plan_checks.py`, `test_business_word_refusals.py`, `tests/unit/test_shared_report_codes.py`; updated: `test_structured_planner.py`, `test_report_selector_catalog.py`, `test_netiq_benchmark_dataset.py`, `test_chat_and_export_api.py`, `tests/workflow/test_orchestrator_testset.py`, `scripts/eval_orchestrator.py`.
+
+## LIVE Mode: Real Answers from NETIQ
+
+The chatbot can now answer report questions with real data from NETIQ instead of stand-in data. MOCK (stand-in data) is still the default, and the tests always use MOCK.
+
+- **How to switch it on:** put `NETIQ_API_MODE=LIVE` in `.env` and restart the app. `NETIQ_API_BASE_URL` says where NETIQ runs.
+- **No login token needed.** NETIQ's report APIs need no login today, so `NETIQ_API_AUTH_TOKEN` can stay empty. If it is set, it is sent.
+- **The request NETIQ expects.** The report call is sent the way NETIQ's own screen sends it. The circle goes inside the filters, which is the only place this NETIQ build reads it. Vendor and technology go inside the filters too. Empty lists are sent instead of nothing, because NETIQ fails on a missing list.
+- **NETIQ's errors are shown honestly.** When NETIQ says "no data", the answer says no records were found. When NETIQ reports its own error, the user is told NETIQ could not produce the report right now. NETIQ's raw error text is never shown.
+- **Only checked reports use LIVE data.** A new script, `python -m scripts.verify_live_apis`, calls each allowed report once for 1 row, read-only, and checks that every column we show is in NETIQ's reply. With `--write` it marks the reports that pass as checked. A report that is not checked answers "not enabled for live data yet".
+  - On the local NETIQ: 52 reports checked. 18 pass, 27 had no local data to check, 7 failed.
+  - The 16 that pass: MW nodes, MW VLAN, MW sites, MW node validation, MW transmission links, MW capacity hop, MW hardware validation, RAN nodes, ghost nodes, eNodeB, gNodeB, BTS, SRAN, wireline ports, 2 AI reports, and (after the fixes below) the MW transmission link TXN variant and the daily network change summary.
+  - The 7 that fail: 5 give a server error in NETIQ, and 2 report codes are not in this NETIQ build.
+  - Run it again on the server: the server's data decides there.
+- **Circle safety fix.** NETIQ's report APIs need no login, and a call without a circle gets every circle. So a user who may see several circles, but not all, must name a circle. Without one, the chatbot asks "Which circle do you want?" and does not call NETIQ. A user with one circle gets that circle without asking. A user who may see all circles can still ask for PAN India.
+- **Circle names now use NETIQ's own codes.** "Mumbai" was read as MH (Maharashtra), so a Mumbai question showed Maharashtra's data. Mumbai is its own NETIQ circle, MU, and Karnataka is KK, not KA. The chat, the planner and the SQL safety check now all take the code from NETIQ's own list of circle names. A Maharashtra user's SQL can no longer reach Mumbai. The circle access check compares names the same way, so "Punjab" and PB count as the same circle. 34 test-set cases and 3 benchmark questions expected MH for Mumbai or KA for Karnataka; they now expect MU and KK. With the AI model off, 304 of 730 cases now pass, down from 305: "audit fail trend MU 3M" now sees Mumbai and needs the AI model to answer, and with the model it passes.
+- **Clearer reply for "PAN India and AP".** One answer for PAN India plus a circle is not built yet. The reply used to say "Conflicting or unsupported geographic circle scope". Now it says it can show one of them and what to ask instead, for example "for AP circle" or "for PAN India". Leaving a circle out ("except Delhi") gets its own plain reply.
+- **Tested on the local NETIQ:** the NETIQ team's 32 questions and 9 benchmark questions. Answers came from real data, for example 24,113 MW sites and 23,183 capacity hops in BR. Only read-only report calls reached NETIQ.
+- **For the Java team:**
+  - NETIQ's report APIs are open without login, and a caller without login sees all circles.
+  - The MW link scheduler trigger (a write action) is open without login. The chatbot never calls it.
+  - NETIQ applies the vendor filter on 11 reports and ignores it on 7 (for example MW nodes). The vendor name must match NETIQ's spelling exactly: "Nokia" finds 3,842 eNodeBs in BR, "NOKIA" finds none.
+  - 5 reports give a server error.
+- **Answering "Which circle?" with just the circle.** After the chatbot asks "Which circle do you want?", a reply of only "DL", "Delhi" or "in DL" now gets the report for that circle. The user does not have to ask the whole question again.
+- **Pune is read as Maharashtra (MH).** The NETIQ team's question "Retrieve MW capacity hop report for Pune" used to get every circle. Pune now means MH. Other cities are not added yet. With the AI model off, the test set is back to 305 of 730.
+- **Two reports fixed so they can be checked again.**
+  - MW transmission link (TXN variant): 2 signal-level columns were removed. NETIQ's reply for this report does not have them.
+  - Daily network change summary: NETIQ sends one summary, not a list of rows. The chatbot now reads it as one row.
+  - Only its 6 counts are shown: total changes, added, removed, changed, audits raised and audits cleared. NETIQ's code fixes the rest of this reply: the dates are always 29 and 28 July, the day-on-day changes are made-up numbers, and the date filter is ignored. The counts cover every change record NETIQ holds, not one day, and the answer now says so.
+  - A report setup can now say "show only my listed columns" (`only_listed_columns`) and carry a note for its answers (`answer_note` in the catalog).
+  - Both now pass the check on the local NETIQ and are switched on. Live answers: 23,183 TXN-variant links in BR, and the daily summary as one row.
+- **No more "AI model is not responding" when several people ask at once.** On the server, which has no graphics card, one answer takes about 35 seconds. Up to 4 questions went to the AI model at once, and the ones waiting inside it ran out of time. This is the likely cause of what the testers saw; the server logs will confirm it.
+  - Questions now take turns in the chatbot, where waiting is not timed (`LLM_MAX_CONCURRENCY` is now 1 by default).
+  - One answer may take up to 120 seconds (was 60). The chat screen waits up to 300 seconds (was 120).
+  - Someone asking alone sees no change: one question never sends two AI calls at the same time.
+- **Why testers on the server got vague or no answers (server logs, 10 Dec).** It is not their laptops: everyone uses the same server.
+  - The server runs code from before 8 Dec. It sends "cells in Bihar" to the documents ("no documents matched") and answers "Hi" with a NETIQ description. Today's code asks "4G, 5G or 2G?", says "Ihar" is not a circle, and greets back. The server needs the new code.
+  - The reranker model folder is missing on the server, so every question logs `reranker_failed` and the documents are searched less precisely. Copy `data/models/ms-marco-MiniLM-L-6-v2/` to the server. The log line now names the missing file.
+  - When the server was busy, answers ran out of time: 75 seconds and then "AI model is not responding" for a question that took 3 seconds when asked alone. Besides other testers, one cause was ours: after each message, the chatbot writes one-line summaries of the user's older chats with the AI model, outside the answer queue. Users with more older chats caused more of these. Now every AI call waits in one queue, and summaries step aside while a question is being answered.
+- **Node type and vendor questions now get answers.** The intent step used to stop "Show eNodeB in BR" and "Show Nokia eNodeB in BR" as "filtering not built yet". Now:
+  - A node type question goes to that node type's own report (eNodeB, gNodeB, BTS, SRAN, ghost nodes). On the local NETIQ: 3,842 eNodeBs and 178 gNodeBs in BR.
+  - A vendor is sent to NETIQ only for reports where NETIQ really applies it. The check script now tests this by asking each report for a vendor that does not exist: no records back means the filter works. It writes the answer into the report setup (`vendor_filter`).
+  - Where NETIQ ignores the vendor, the chatbot says so ("NETIQ can't filter 'MW / UBR - Node Inventory' by vendor yet") instead of showing every vendor as if filtered. Two vendors at once, or two node types at once, get a plain "ask for one" reply.
+  - The intent step's AI call still has 15 seconds, but waiting for its turn with the AI model no longer counts. On a busy server it no longer stops early and falls back to word rules.
+  - With the AI model off, the test set now passes 324 of 730 (was 305). One older test expected vendor questions to be stopped by the intent step; it now expects the plain vendor reply.
+- **Works together with Khushi's speed changes ("Optimized").** Her changes and ours touch the same AI calls. Both are kept: all AI calls share one queue, and chat summaries wait while someone is waiting for an answer. Her retry for empty "thinking" answers and her 5-minute pause after a reranker failure stay as she wrote them.
+- **Server guide** (`deploy/SERVER_PREREQUISITES.md`, kept on this laptop only): a new step to run the check script on the server before switching on LIVE, and again after every code update, plus the new settings.
+- **Still open:**
+  - Reports fetched with GET now send their filters (circle, vendor, technology) to NETIQ. Date, ID, "top N" and trend questions are still stopped by the intent step as "filtering not built yet"; they belong to later tasks.
+  - For the Java team: the daily change summary's dates, day-on-day changes and date filter are not built yet in NETIQ.
+
+Files: `src/adapters/netiq_http/client.py`, `src/adapters/netiq_http/response_adapters.py`, `src/security/authentication.py`, `app/orchestrator/chat_service.py`, new `scripts/verify_live_apis.py`, report setups in `configs/reports/`, `configs/allowed_apis.yaml`, `.env.example`, `deploy/SERVER_PREREQUISITES.md`, `tests/conftest.py`, `app/orchestrator/planner.py`, `src/security/sql_guard.py`, `src/security/circle_access.py`, `app/orchestrator/intent_understanding.py`, `app/agents/intent_classifier.py`, `app/agents/semantic_classifier.py`, `configs/models.yaml`, `src/settings/env.py`, `ui/streamlit/config.py`, `src/adapters/llm/provider.py`, `src/schemas/metadata.py`, `src/session/chat_summary.py`, `app/knowledge/retrieval/reranker.py`, `app/knowledge/retrieval/retrieval_pipeline.py`, `tests/datasets/orchestrator_testset.jsonl`, `data/benchmarks/netiq_questions_dataset.json`, new `data/fixtures/ai_daily_change_summary.json`. New tests: `tests/unit/test_netiq_live_request.py`, `test_netiq_live_reply.py`, `test_verify_live_apis.py`, `test_circle_codes.py`, `tests/workflow/test_node_type_and_vendor_questions.py`; updated: `tests/unit/test_semantic_classifier.py`, `tests/unit/test_session_memory.py`, `tests/integration/test_chat_nlu_integration.py`, `tests/workflow/test_report_call_errors.py`, `tests/security/test_live_gate.py`, `tests/benchmark/test_netiq_benchmark_dataset.py`.

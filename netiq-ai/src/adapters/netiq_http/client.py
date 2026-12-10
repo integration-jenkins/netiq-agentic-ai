@@ -53,6 +53,31 @@ from src.settings.loader import load_limits_config, load_report_definition
 log = logging.getLogger(__name__)  # -> logs/tools.log
 
 
+def report_request_body(query: ReportQuery, api_meta: dict[str, Any], circle: str | None) -> dict[str, Any]:
+    """The JSON body of a POST report call, as the Java report APIs read it (checked on the local NETIQ).
+
+    The running NETIQ filters by `filters.circle` only (a top-level circle alone is ignored); like the NETIQ screen we
+    send both, and only the checked `circle`. Vendor/technology/subCategory are read from `filters`. A null `columns`
+    or `filters` gives a bare HTTP 500, and a null overrides Java's own defaults, so unset values are left out.
+    Java `columns` are column filters ({key, operator, value}), not column names: none are sent.
+    """
+    filters = {k: v[0] if isinstance(v, list) and len(v) == 1 else v
+               for k, v in query.filters.items() if v is not None and k != "circle"}
+    if circle:
+        filters["circle"] = circle
+    body = {
+        "page": query.page,
+        "size": query.size,
+        "filters": filters,
+        "columns": [],
+        **{k: v for k, v in (("circle", circle), ("sortBy", query.sort_by),
+                             ("sortDirection", query.sort_direction)) if v is not None},
+    }
+    if api_meta.get("node_type"):  # node-report serves 6 reports; NETIQ picks the node type from this field
+        body["nodeType"] = api_meta["node_type"]
+    return body
+
+
 class NetIQClientError(Exception):
     """Base exception for all NetIQ HTTP client failures."""
     pass
@@ -66,6 +91,14 @@ class BackendUnavailableError(NetIQClientError):
 class BackendTimeoutError(NetIQClientError):
     """Raised when a request times out during connect or socket read."""
     pass
+
+
+class CircleRequiredError(NetIQClientError):
+    """The user may see several circles (not all) and no circle was chosen, so NETIQ is not called.
+
+    NETIQ's report APIs need no login and answer a call without a circle with EVERY circle, so the user must
+    name one. Users with one circle get it automatically; users with all circles ("*") may ask for PAN India.
+    """
 
 
 class NetIQHttpClient:
@@ -136,6 +169,7 @@ class NetIQHttpClient:
             "ftth_node": "ftth_node_inventory.json",
             "wireline_node": "wireline_node_inventory.json",
             "missing_remarks": "audit_missing_remarks.json",
+            "ai_daily_network_change_summary": "ai_daily_change_summary.json",
         }
 
         filename = candidate_map.get(clean_code) or candidate_map.get(clean_id)
@@ -177,6 +211,7 @@ class NetIQHttpClient:
             
         Raises:
             UnauthorizedCircleError: If circle authorization fails.
+            CircleRequiredError: If the user may see several circles and none was chosen.
             SecurityViolationError: If endpoint is unapproved or hazardous.
             UnverifiedContractError: If LIVE mode attempted on unverified contract.
             NetIQClientError: If network or backend failure occurs.
@@ -226,6 +261,8 @@ class NetIQHttpClient:
                 user_permitted_circles=user_permitted_circles,
                 requested_circle=query.circle,
             )
+            if effective_circle is None and "*" not in {c.strip() for c in user_permitted_circles}:
+                raise CircleRequiredError(f"No circle chosen for '{report_id}'; the user may see several circles.")
         else:
             effective_circle = query.circle
 
@@ -275,15 +312,7 @@ class NetIQHttpClient:
             **AuthManager.get_auth_headers(),
         }
 
-        body = {
-            "page": query.page,
-            "size": query.size,
-            "circle": effective_circle,
-            "filters": query.filters,
-            "columns": query.columns,
-            "sortBy": query.sort_by,
-            "sortDirection": query.sort_direction,
-        }
+        body = report_request_body(query, api_meta, effective_circle)
 
         # Bounded retry loop for idempotent requests
         last_error = None
@@ -292,9 +321,8 @@ class NetIQHttpClient:
                 if method == "POST":
                     resp = await self._client.post(path, json=body, headers=headers)
                 elif method == "GET":
-                    params = {"page": query.page, "size": query.size}
-                    if effective_circle:
-                        params["circle"] = effective_circle
+                    # GET reports read each filter as a query parameter; the circle is the checked one (see body)
+                    params = {**body["filters"], "page": query.page, "size": query.size}
                     resp = await self._client.get(path, params=params, headers=headers)
                 else:
                     raise SecurityViolationError(f"Unsupported HTTP method: {method}")

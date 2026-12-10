@@ -1,0 +1,19 @@
+{
+  "executionDate": "MOCK-DAY-2",
+  "comparisonDate": "MOCK-DAY-1",
+  "totalChanges": 120,
+  "totalChangesDelta": 4.5,
+  "addedCount": 50,
+  "addedDelta": 1.0,
+  "removedCount": 30,
+  "removedDelta": -2.0,
+  "modifiedCount": 40,
+  "modifiedDelta": 0.0,
+  "auditRaisedCount": 7,
+  "auditRaisedDelta": 0.0,
+  "auditClearedCount": 3,
+  "auditClearedDelta": 0.0,
+  "executiveSummary": "Stand-in summary for MOCK mode: 120 changes since the previous day.",
+  "operationsSummary": "Stand-in text for MOCK mode.",
+  "lastUpdated": "MOCK-DAY-2"
+}

@@ -18,6 +18,9 @@ Key Guarantees:
 import asyncio
 import logging
 import time
+from contextlib import asynccontextmanager
+from contextvars import ContextVar
+from functools import lru_cache
 from typing import Any
 import httpx
 from pydantic import BaseModel, ConfigDict, Field
@@ -75,6 +78,15 @@ class OllamaConcurrencyLimitError(LLMProviderError):
     pass
 
 
+_HAS_TURN: ContextVar[bool] = ContextVar("llm_has_turn", default=False)
+
+
+@lru_cache(maxsize=None)
+def _shared_queue(limit: int) -> asyncio.Semaphore:
+    """One queue for every AI call in the process: answers and background chat summaries take turns."""
+    return asyncio.Semaphore(limit)
+
+
 class OllamaProvider:
     """Async client communicating with local Ollama daemon with concurrency and latency tracking."""
 
@@ -99,7 +111,7 @@ class OllamaProvider:
         self.default_model = default_model or cfg_model or settings.default_llm_model
         self.timeout = float(timeout_seconds or cfg_timeout or settings.llm_timeout_seconds)
         self.concurrency_limit = max_concurrency or settings.llm_max_concurrency
-        self._semaphore = asyncio.Semaphore(self.concurrency_limit)
+        self._semaphore = _shared_queue(self.concurrency_limit)
         self._no_think_models: set[str] = set()   # models Ollama said cannot think: never sent `think` again
         self._foreground = 0                      # user-facing calls running now (see wait_until_idle)
 
@@ -109,6 +121,19 @@ class OllamaProvider:
             transport=transport,
             limits=httpx.Limits(max_keepalive_connections=10, max_connections=20),
         )
+
+    @asynccontextmanager
+    async def turn(self):
+        """Wait for a turn with the AI model and keep it for several calls, so their time limit starts after the wait."""
+        if _HAS_TURN.get():
+            yield
+            return
+        async with self._semaphore:
+            token = _HAS_TURN.set(True)
+            try:
+                yield
+            finally:
+                _HAS_TURN.reset(token)
 
     async def close(self) -> None:
         """Close HTTP client session."""
@@ -261,8 +286,8 @@ class OllamaProvider:
 
     async def _generate_locked(self, payload: dict[str, Any], post: Any, selected_model: str,
                                role: str | None, prompt: str, base_num_predict: int | None) -> LLMResult:
-        # Apply concurrency guard
-        async with self._semaphore:
+        # Apply concurrency guard (one shared queue; a caller that already has a turn keeps it)
+        async with self.turn():
             wall_start = time.perf_counter()
             log_fields = {"model": selected_model, "role": role or "default", "prompt_chars": len(prompt)}
             try:

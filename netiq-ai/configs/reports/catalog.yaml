@@ -1,5 +1,5 @@
 metadata_version: 1.0.0
-total_reports: 57
+total_reports: 59
 source_derived_date: '2026-11-20'
 reports:
 - id: AI_MISSING_PARAMETER_PREDICTIONS
@@ -192,6 +192,16 @@ reports:
   api_endpoint: POST /api/v1/audit/reports/TXN/mw-tr-link-audit
   production_eligible: false
   verification_status: SOURCE_DERIVED
+- id: MW_ORPHAN_RAN_SITE_AUDIT
+  name: MW - Orphan RAN Site Audit
+  domain: MW
+  report_code: txn-orphan-ran-sites
+  folder: mw
+  file_path: configs/reports/mw/mw_orphan_ran_site_audit.yaml
+  columns_count: 13
+  api_endpoint: POST /api/v1/audit/reports/TXN/txn-orphan-ran-sites
+  production_eligible: false
+  verification_status: SOURCE_DERIVED
 - id: RAN_NODE_INVENTORY
   name: RAN - Node Inventory
   domain: RAN
@@ -200,6 +210,16 @@ reports:
   file_path: configs/reports/ran/ran_node_inventory.yaml
   columns_count: 21
   api_endpoint: POST /api/nodes/reports/node-report
+  production_eligible: false
+  verification_status: SOURCE_DERIVED
+- id: RAN_SITE_INVENTORY
+  name: RAN - Site Inventory
+  domain: RAN
+  report_code: ran-site
+  folder: ran
+  file_path: configs/reports/ran/ran_site_inventory.yaml
+  columns_count: 11
+  api_endpoint: POST /api/nodes/reports/ran-site
   production_eligible: false
   verification_status: SOURCE_DERIVED
 - id: RAN_GHOST_NODE
@@ -568,7 +588,9 @@ reports:
   report_code: Not established
   folder: ai
   file_path: configs/reports/ai/ai_daily_network_change_summary.yaml
-  columns_count: 15
+  columns_count: 6
+  answer_note: These counts cover every change record NETIQ holds, not one day only. NETIQ's own dates and
+    day-on-day changes for this summary are fixed in its code, so they are not shown.
   api_endpoint: GET /api/v1/ai/daily-change/summary
   production_eligible: false
   verification_status: SOURCE_DERIVED

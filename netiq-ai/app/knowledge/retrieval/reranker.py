@@ -45,6 +45,9 @@ class OnnxCrossEncoder:
 @lru_cache(maxsize=2)
 def load(model_file: str, tokenizer_file: str, max_length: int = 512) -> OnnxCrossEncoder:
     """Loaded once per process; raises if the model files are missing."""
+    missing = [f for f in (model_file, tokenizer_file) if not Path(f).is_file()]
+    if missing:
+        raise FileNotFoundError(f"reranker model file missing: {missing[0]}")
     return OnnxCrossEncoder(model_file, tokenizer_file, max_length)
 
 

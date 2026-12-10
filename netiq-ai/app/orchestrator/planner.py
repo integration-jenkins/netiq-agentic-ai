@@ -5,11 +5,13 @@ import uuid
 from typing import Any
 from app.llms.llm_client import default_llm_client
 from app.llms.report_selector import default_report_selector
+from src.adapters.netiq_http.allowed_api import default_allowlist_policy
 from src.schemas.execution_plan import ExecutionPlan, ExecutionStep, PlanIntent
 from src.schemas.user import UserContext
 from src.security.circle_access import CircleAccessPolicy, UnauthorizedCircleError
+from src.session.identity import normalize_circle
 from src.settings.env import settings
-from src.settings.loader import load_report_catalog
+from src.settings.loader import load_limits_config, load_report_catalog, load_report_definition
 
 # Approved agent execution tools
 APPROVED_TOOLS = {
@@ -19,9 +21,29 @@ APPROVED_TOOLS = {
 }
 
 
+# Reports NETIQ has, but the assistant cannot call yet (reports with no API at all are found from their YAML).
+# The 3 MW views share a report code with MW_PLANNED_VS_CONFIGURED in the catalog, but NETIQ's Java code serves them
+# from POST /api/plannedVsConfigured/{parameter} (filters.type CONFIGURATION_VALIDATION / PLANNED_NOT_DEPLOYED):
+# calling the shared code would show the planned-vs-configured link table under their names.
+_OTHER_API = "NETIQ serves it from a dashboard API that is not on the assistant's allowed list yet"
+_NOT_SET_UP = {
+    "STITCHING_END_TO_END_SERVICE_REPORT": "NETIQ has this report, but the assistant's setup for it is not finished",
+    "MW_CONFIGURATION_VALIDATION": _OTHER_API,
+    "MW_PLANNED_VS_CONFIGURED_ALL_VALIDATION": _OTHER_API,
+    "MW_MIDS_VALIDATION": _OTHER_API,
+}
+
+
 class PlanValidationError(Exception):
     """Raised when an execution plan fails pre-flight validation."""
     pass
+
+
+def unavailable_reason(report_id: str) -> str | None:
+    """Why the assistant can't call this report yet, or None when it can."""
+    if not (load_report_definition(report_id).get("api") or {}).get("path"):
+        return "NETIQ has no API for this report"
+    return _NOT_SET_UP.get(report_id)
 
 
 class OrchestrationPlanner:
@@ -45,22 +67,28 @@ class OrchestrationPlanner:
         3. Acyclic Dependencies: Step dependencies must reference earlier steps with no cycles.
         4. Circle Permissions: User must have access to plan's requested circle.
         5. Step Count: Maximum 5 steps permitted.
-        6. SQL Safety Gate: sql_retrieval tool rejected if live SQL is disabled.
+        6. SQL Safety Gate: sql_retrieval tool rejected if live SQL is disabled (the setting alone decides).
+        7. Report calls: the report can be called, its exact API is on the allowed list (and verified for LIVE),
+           filters it does not support are dropped with a warning, and page / size are clamped to the limits.
         """
         # Step limit
         if len(plan.steps) > 5:
             raise PlanValidationError(f"Plan exceeds maximum limit of 5 steps (found {len(plan.steps)}).")
 
-        # Circle permission
-        if user and plan.circle:
-            CircleAccessPolicy.validate_circle_access(
-                user_permitted_circles=user.permitted_circles,
-                requested_circle=plan.circle,
-                user_roles=user.roles,
-            )
+        # Circle permission: the plan's circle and every step's circle
+        if user:
+            for circle in dict.fromkeys([plan.circle, *(s.parameters.get("circle") for s in plan.steps)]):
+                if circle:
+                    CircleAccessPolicy.validate_circle_access(
+                        user_permitted_circles=user.permitted_circles,
+                        requested_circle=circle,
+                        user_roles=user.roles,
+                    )
 
         catalog_ids = self._get_catalog_report_ids()
         seen_step_ids: set[str] = set()
+        steps: list[ExecutionStep] = []
+        warnings = list(plan.warnings)
 
         for step in plan.steps:
             # 1. Tool check
@@ -75,10 +103,11 @@ class OrchestrationPlanner:
                     raise PlanValidationError(
                         f"Step '{step.step_id}' references unverified report_id '{step.report_id}'. Not in catalog."
                     )
+                step = self._check_report_call(step, warnings)
 
             # 3. SQL execution check
             if step.tool == "sql_retrieval":
-                if not settings.live_sql_execution_enabled and not (user and user.is_admin):
+                if not settings.live_sql_execution_enabled:  # no admin bypass
                     raise PlanValidationError(
                         f"Step '{step.step_id}' requests SQL retrieval, but live SQL execution is disabled."
                     )
@@ -93,16 +122,41 @@ class OrchestrationPlanner:
                     )
 
             seen_step_ids.add(step.step_id)
+            steps.append(step)
 
         # Return updated plan marked as validated
         return ExecutionPlan(
             plan_id=plan.plan_id,
             intent=plan.intent,
             circle=plan.circle,
-            steps=plan.steps,
+            steps=steps,
             validated=True,
             explanation=plan.explanation,
+            warnings=warnings,
         )
+
+    def _check_report_call(self, step: ExecutionStep, warnings: list[str]) -> ExecutionStep:
+        """The report can be called on an allowed API; drop unsupported filters (with a warning); clamp page and size."""
+        reason = unavailable_reason(step.report_id)
+        if reason:
+            raise PlanValidationError(f"Step '{step.step_id}': report '{step.report_id}' can't be called: {reason}.")
+        report = load_report_definition(step.report_id)
+        api = report["api"]
+        default_allowlist_policy.evaluate(api.get("method", "POST"), api["path"], settings.netiq_api_mode.value)
+
+        params = dict(step.parameters)
+        if "filters" in params:
+            supported = {f["name"] for f in report.get("filters") or []}
+            for name in params["filters"]:
+                if name not in supported:
+                    warnings.append(f"Filter '{name}' was not used: '{report.get('name', step.report_id)}' does not support it.")
+            params["filters"] = {k: v for k, v in params["filters"].items() if k in supported}
+        limits = load_limits_config().get("pagination", {})
+        if "page" in params:
+            params["page"] = max(int(params["page"]), 0)
+        if "size" in params:
+            params["size"] = min(max(int(params["size"]), 1), int(limits.get("max_page_size", 500)))
+        return step.model_copy(update={"parameters": params})
 
     async def create_plan(self, query: str, user: UserContext | None = None) -> ExecutionPlan:
         """Create a structured, validated execution plan for user query.
@@ -111,9 +165,9 @@ class OrchestrationPlanner:
         """
         # Extract circle if present
         circle = None
-        for c in ["DL", "MH", "BR", "PUNJAB", "BIHAR", "MUMBAI", "DELHI"]:
+        for c in ["DL", "MH", "MU", "BR", "PUNJAB", "BIHAR", "MUMBAI", "DELHI"]:
             if c.lower() in query.lower().split() or f"'{c.lower()}'" in query.lower():
-                circle = "BR" if c in ("BR", "BIHAR") else ("DL" if c in ("DL", "DELHI") else ("MH" if c in ("MH", "MUMBAI") else c))
+                circle = normalize_circle(c)  # NETIQ's own codes: Mumbai is MU, not MH
                 break
 
         # Check report matching
@@ -157,15 +211,11 @@ class OrchestrationPlanner:
                 depends_on=[],
             ))
         else:
-            # Default single-step plan
-            target_report = report_res.report_id or "MW_UBR_NODE_INVENTORY"
-            steps.append(ExecutionStep(
-                step_id="step_1",
-                tool="report_retrieval",
-                report_id=target_report,
-                parameters={"circle": circle} if circle else {},
-                depends_on=[],
-            ))
+            # No default report: a plan is only made when one report fits.
+            raise PlanValidationError(
+                f"No single NETIQ report fits this question ({report_res.status}"
+                + (f": {', '.join(report_res.candidate_ids)}" if report_res.candidate_ids else "") + ")."
+            )
 
         plan = ExecutionPlan(
             plan_id=str(uuid.uuid4()),

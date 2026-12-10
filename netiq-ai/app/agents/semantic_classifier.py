@@ -8,6 +8,7 @@ inference call returning a validated ``IntentExtractionDraft``.
 from __future__ import annotations
 
 import asyncio
+import contextlib
 import contextvars
 from enum import Enum
 import logging
@@ -252,8 +253,12 @@ class SemanticClassifier:
             context_hint=context_hint,
         )
         if self.overall_timeout_seconds is not None and self.overall_timeout_seconds > 0:
+            # Wait for a turn with the AI model first and keep it for both calls: on a busy server the deadline
+            # used to run out while the question was still waiting behind other AI calls.
+            turn = getattr(getattr(self.llm_client, "provider", None), "turn", None)
             try:
-                return await asyncio.wait_for(coro, timeout=self.overall_timeout_seconds)
+                async with turn() if turn else contextlib.nullcontext():
+                    return await asyncio.wait_for(coro, timeout=self.overall_timeout_seconds)
             except asyncio.TimeoutError as exc:
                 self._record_and_log(
                     model="timeout",

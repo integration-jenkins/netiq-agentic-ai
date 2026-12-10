@@ -26,9 +26,10 @@ api:
   paged: true
   page_size: 50
   read_only: true
-  production_eligible: false
-  verification_status: UNVERIFIED
+  production_eligible: true
+  verification_status: VERIFIED
   controller: ReportController.java
+  vendor_filter: true
 columns:
 - ui_column_id: reportName
   ui_header: Report Name

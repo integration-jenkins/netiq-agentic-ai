@@ -8,6 +8,7 @@ from pydantic import BaseModel, ConfigDict, Field
 class PlanIntent(str, Enum):
     """Supported high-level execution plan intents."""
     REPORT_QUERY = "REPORT_QUERY"
+    COMPARISON = "COMPARISON"
     NETWORK_IMPACT_ANALYSIS = "NETWORK_IMPACT_ANALYSIS"
     CORRELATION_ANALYSIS = "CORRELATION_ANALYSIS"
     KNOWLEDGE_LOOKUP = "KNOWLEDGE_LOOKUP"
@@ -35,3 +36,4 @@ class ExecutionPlan(BaseModel):
     steps: list[ExecutionStep] = Field(..., min_length=1, max_length=5, description="Ordered execution steps")
     validated: bool = Field(default=False, description="Whether plan passed pre-execution policy checks")
     explanation: str = Field(default="", description="Human-readable rationale for the selected plan")
+    warnings: list[str] = Field(default_factory=list, description="What validation changed, e.g. filters a report does not support")

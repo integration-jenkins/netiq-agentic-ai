@@ -23,12 +23,14 @@ api:
   path: /api/nodes/reports/node-report
   path_template: /api/nodes/reports/{reportType}
   request_dto: ReportRequest
+  node_type: GNODEB  # sent as top-level nodeType (Java NodeType enum); node-report is shared by 6 reports
   paged: true
   page_size: 50
   read_only: true
-  production_eligible: false
-  verification_status: UNVERIFIED
+  production_eligible: true
+  verification_status: VERIFIED
   controller: ReportController.java
+  vendor_filter: true
 columns:
 - ui_column_id: Circle
   ui_header: Circle

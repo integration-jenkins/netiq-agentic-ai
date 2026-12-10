@@ -127,6 +127,8 @@ class ResponseMapping(BaseModel):
     data_version_path: str | None = Field(default=None, description="Dotted path to snapshot version identifier")
     data_as_of_path: str | None = Field(default=None, description="Dotted path to data freshness timestamp")
     field_aliases: dict[str, str] = Field(default_factory=dict, description="Mapping from DTO accessor to UI column ID")
+    only_listed_columns: bool = Field(default=False, description="Show only the listed columns: the reply also has "
+                                      "fields NETIQ fixes in its code (the daily change summary's dates)")
 
 
 class ApiEndpointMetadata(BaseModel):

@@ -24,100 +24,47 @@ api:
   path: /api/v1/ai/daily-change/summary
   path_template: /api/v1/ai/daily-change/summary
   request_dto: Query parameters (inspect contract)
-  paged: true
+  paged: false
   page_size: 50
   read_only: true
-  production_eligible: false
-  verification_status: UNVERIFIED
+  production_eligible: true
+  verification_status: VERIFIED
   controller: DailyNetworkChangeController.java
+  vendor_filter: false
 columns:
-- ui_column_id: changeDate
-  ui_header: Date
-  dto_accessor: changeDate
+- ui_column_id: totalChanges
+  ui_header: Total Changes
+  dto_accessor: totalChanges
   db_column_name: null
   data_type: null
   verification_status: SOURCE_DERIVED
-- ui_column_id: entityType
-  ui_header: Entity Type
-  dto_accessor: entityType
+- ui_column_id: addedCount
+  ui_header: Added
+  dto_accessor: addedCount
   db_column_name: null
   data_type: null
   verification_status: SOURCE_DERIVED
-- ui_column_id: entityId
-  ui_header: Entity ID
-  dto_accessor: entityId
+- ui_column_id: removedCount
+  ui_header: Removed
+  dto_accessor: removedCount
   db_column_name: null
   data_type: null
   verification_status: SOURCE_DERIVED
-- ui_column_id: entityName
-  ui_header: Entity Name
-  dto_accessor: entityName
+- ui_column_id: modifiedCount
+  ui_header: Modified
+  dto_accessor: modifiedCount
   db_column_name: null
   data_type: null
   verification_status: SOURCE_DERIVED
-- ui_column_id: domain
-  ui_header: Domain
-  dto_accessor: domain
+- ui_column_id: auditRaisedCount
+  ui_header: Audits Raised
+  dto_accessor: auditRaisedCount
   db_column_name: null
   data_type: null
   verification_status: SOURCE_DERIVED
-- ui_column_id: circle
-  ui_header: Circle
-  dto_accessor: circle
-  db_column_name: null
-  data_type: null
-  verification_status: SOURCE_DERIVED
-- ui_column_id: vendor
-  ui_header: Vendor
-  dto_accessor: vendor
-  db_column_name: null
-  data_type: null
-  verification_status: SOURCE_DERIVED
-- ui_column_id: technology
-  ui_header: Technology
-  dto_accessor: technology
-  db_column_name: null
-  data_type: null
-  verification_status: SOURCE_DERIVED
-- ui_column_id: changeType
-  ui_header: Change Type
-  dto_accessor: changeType
-  db_column_name: null
-  data_type: null
-  verification_status: SOURCE_DERIVED
-- ui_column_id: changedAttribute
-  ui_header: Changed Attribute
-  dto_accessor: changedAttribute
-  db_column_name: null
-  data_type: null
-  verification_status: SOURCE_DERIVED
-- ui_column_id: previousValue
-  ui_header: Previous Value
-  dto_accessor: previousValue
-  db_column_name: null
-  data_type: null
-  verification_status: SOURCE_DERIVED
-- ui_column_id: currentValue
-  ui_header: Current Value
-  dto_accessor: currentValue
-  db_column_name: null
-  data_type: null
-  verification_status: SOURCE_DERIVED
-- ui_column_id: auditStatus
-  ui_header: Audit Status
-  dto_accessor: auditStatus
-  db_column_name: null
-  data_type: null
-  verification_status: SOURCE_DERIVED
-- ui_column_id: changeReason
-  ui_header: Change Reason
-  dto_accessor: changeReason
-  db_column_name: null
-  data_type: null
-  verification_status: SOURCE_DERIVED
-- ui_column_id: lastUpdated
-  ui_header: Last Updated
-  dto_accessor: lastUpdated
+- ui_column_id: auditClearedCount
+  ui_header: Audits Cleared
+  dto_accessor: auditClearedCount
   db_column_name: null
   data_type: null
   verification_status: SOURCE_DERIVED
@@ -134,12 +81,8 @@ filters:
   type: string
   required: false
   guidance: Technology (e.g. 2G, 4G, 5G)
-- name: date
-  type: date
-  required: false
-  guidance: Date filter where applicable
 response_mapping:
-  rows_path: data
+  rows_path: .
   total_path: pagination.totalRecords
   page_path: pagination.page
   size_path: pagination.size
@@ -149,5 +92,7 @@ response_mapping:
   data_version_path: null
   data_as_of_path: null
   field_aliases: {}
+  # NETIQ's reply also has dates, day-on-day changes and two texts, all fixed in its code (DailyNetworkChangeService)
+  only_listed_columns: true
 circle_scope: server_side
 empty_result_message: No Data Found!!

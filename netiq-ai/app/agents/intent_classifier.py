@@ -19,6 +19,7 @@ from pydantic import BaseModel, ConfigDict, Field
 
 from app.llms.report_selector import ReportSelector
 from app.orchestrator.entities import (
+    CANONICAL_CIRCLE_ALIAS_MAP,
     DeterministicExtractionResult,
     extract_entities_deterministic,
 )
@@ -204,6 +205,14 @@ _CLARIFICATION_SHORT_ANSWER_RE = re.compile(
     r"ran|mw|ubr|ftth|wireline|2g|3g|4g|5g|both|count|list|excel|xlsx|explanation|summary)\s*[.?!]*$",
     re.IGNORECASE,
 )
+# A circle given as the answer to "Which circle?": "DL", "Delhi", "in DL", "for Mumbai circle"
+_CIRCLE_ANSWER_RE = re.compile(r"^(?:in\s+|for\s+)?(.+?)(?:\s+circle)?\s*[.?!]*$", re.IGNORECASE)
+
+
+def _is_circle_answer(text: str) -> bool:
+    m = _CIRCLE_ANSWER_RE.match(text)
+    return bool(m) and " ".join(m.group(1).split()).upper() in CANONICAL_CIRCLE_ALIAS_MAP
+
 
 _UNKNOWN_BUSINESS_PHRASE_RE = re.compile(
     r"\b(?:churn\s+risk|arpu|revenue\s+leakage|billing\s+cycle|roaming\s+tariff)\b",
@@ -522,7 +531,7 @@ class IntentClassifier:
             context_hint is not None
             and context_hint.context_fresh
             and (context_hint.pending_clarification_question or context_hint.pending_original_question)
-            and _CLARIFICATION_SHORT_ANSWER_RE.match(stripped)
+            and (_CLARIFICATION_SHORT_ANSWER_RE.match(stripped) or _is_circle_answer(stripped))
         ):
             target_intent = context_hint.previous_intent or IntentCategory.REPORT
             return IntentClassificationStageResult(

@@ -285,7 +285,7 @@ def test_chat_comparison_two_circles():
         "/v1/chat",
         json={
             "sessionId": "test-sess-cmp-1",
-            "question": "Compare RAN inventory between Delhi and Haryana",
+            "question": "Compare 4G cells between Delhi and Haryana",  # names a report: there is no default report
             "user_permitted_circles": ["DL", "HR"],
         },
     )

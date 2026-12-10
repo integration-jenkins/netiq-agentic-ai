@@ -115,9 +115,10 @@ class Settings(BaseSettings):
         description="Maximum permissible token output count for LLM completions"
     )
     llm_max_concurrency: int = Field(
-        default=4,
+        default=1,
         alias="LLM_MAX_CONCURRENCY",
-        description="Maximum concurrent LLM inference tasks allowed simultaneously"
+        description="Questions sent to Ollama at once. 1: the rest wait here, where waiting is not timed; "
+                    "on a CPU-only server, questions waiting inside Ollama ran out of time"
     )
     live_sql_execution_enabled: bool = Field(
         default=False,

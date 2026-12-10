@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import asyncio
 import json
 import httpx
 import pytest
@@ -36,6 +37,7 @@ from src.adapters.llm.provider import (
     OllamaModelNotFoundError,
     OllamaProvider,
     OllamaTimeoutError,
+    default_llm_provider,
 )
 from src.schemas.intent import (
     EntityOrigin,
@@ -411,3 +413,31 @@ def test_phase_5_defect_regressions() -> None:
     # ReportSelector unchanged
     sel = ReportSelector().select_report("Show 4G cells in Bihar")
     assert sel.status == "MATCH"
+
+
+@pytest.mark.anyio
+async def test_waiting_for_a_turn_with_the_model_is_not_part_of_the_deadline() -> None:
+    """On a busy server the 15 s limit ran out while the question waited behind other AI calls."""
+    class _QueuedProvider(_FakeProvider):
+        def turn(self):
+            return default_llm_provider.turn()
+
+        async def generate(self, **kwargs) -> LLMResult:
+            async with default_llm_provider.turn():  # the real provider takes a turn around every call
+                await asyncio.sleep(0.05)
+                return await super().generate(**kwargs)
+
+    payload = {"intent": "REPORT", "operations": ["LIST"], "entities": {}}
+    fake = _QueuedProvider([LLMResult(model="qwen3:4b-instruct-2507-q4_K_M", response_text=json.dumps(payload),
+                                      metrics=_make_metrics())])
+    sc = SemanticClassifier(llm_client=LLMClient(provider=fake), overall_timeout_seconds=0.2)  # type: ignore[arg-type]
+
+    async def an_answer_holds_the_model() -> None:
+        async with default_llm_provider.turn():
+            await asyncio.sleep(0.3)
+
+    busy = asyncio.create_task(an_answer_holds_the_model())
+    await asyncio.sleep(0)  # the answer gets its turn first
+    draft = await sc.classify_semantic("Show nodes", stage_result=classify_intent_deterministic("Show nodes"))
+    await busy
+    assert draft.intent.value == "REPORT"

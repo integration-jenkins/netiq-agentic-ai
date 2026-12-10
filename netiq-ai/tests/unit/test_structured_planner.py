@@ -165,3 +165,56 @@ def test_user_circle_authorization_enforced_in_plan():
     )
     with pytest.raises(UnauthorizedCircleError, match="not authorized to access circle 'BR'"):
         planner.validate_plan(plan, user=user)
+
+
+# --- Checks before a call (design doc: Routing, API Tools and Sync, section 5.3) ---
+
+def _one_step(report_id="RAN_CELL_4G", tool="report_retrieval", **parameters):
+    return ExecutionPlan(plan_id="p", intent="REPORT_QUERY",
+                         steps=[ExecutionStep(step_id="step_1", tool=tool, report_id=report_id, parameters=parameters)])
+
+
+def test_sql_step_rejected_even_for_admin_when_sql_is_off(monkeypatch):
+    from app.orchestrator import planner as planner_module
+    monkeypatch.setattr(planner_module.settings, "live_sql_execution_enabled", False)
+    admin = UserContext(username="admin", is_admin=True)
+    with pytest.raises(PlanValidationError, match="live SQL execution is disabled"):
+        OrchestrationPlanner().validate_plan(_one_step(report_id=None, tool="sql_retrieval"), user=admin)
+
+
+@pytest.mark.parametrize("report_id, reason", [
+    ("AI_SITE_INFERENCE", "no API"),
+    ("STITCHING_END_TO_END_SERVICE_REPORT", "not finished"),
+])
+def test_report_that_cannot_be_called_is_rejected(report_id, reason):
+    with pytest.raises(PlanValidationError, match=reason):
+        OrchestrationPlanner().validate_plan(_one_step(report_id))
+
+
+def test_api_not_on_the_allowed_list_is_a_security_error(monkeypatch):
+    from app.orchestrator import planner as planner_module
+    from src.adapters.netiq_http.allowed_api import AllowlistPolicy, SecurityViolationError
+    monkeypatch.setattr(planner_module, "default_allowlist_policy", AllowlistPolicy(config=[]))
+    with pytest.raises(SecurityViolationError):
+        OrchestrationPlanner().validate_plan(_one_step())
+
+
+def test_filters_the_report_does_not_support_are_dropped_with_a_warning():
+    plan = OrchestrationPlanner().validate_plan(_one_step(filters={"vendor": "Nokia", "status": "DOWN"}))
+    assert plan.steps[0].parameters["filters"] == {"vendor": "Nokia"}
+    assert len(plan.warnings) == 1 and "'status'" in plan.warnings[0]
+
+
+def test_page_and_size_are_clamped_to_the_limits():
+    plan = OrchestrationPlanner().validate_plan(_one_step(page=-3, size=5000))
+    assert (plan.steps[0].parameters["page"], plan.steps[0].parameters["size"]) == (0, 500)
+
+
+def test_every_step_circle_is_checked():
+    user = UserContext(username="delhi_analyst", permitted_circles=["DL"])
+    plan = ExecutionPlan(plan_id="p", intent="COMPARISON", steps=[
+        ExecutionStep(step_id="step_1", tool="report_retrieval", report_id="RAN_CELL_4G", parameters={"circle": "DL"}),
+        ExecutionStep(step_id="step_2", tool="report_retrieval", report_id="RAN_CELL_4G", parameters={"circle": "BR"}),
+    ])
+    with pytest.raises(UnauthorizedCircleError):
+        OrchestrationPlanner().validate_plan(plan, user=user)

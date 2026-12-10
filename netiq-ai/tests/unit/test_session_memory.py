@@ -7,7 +7,7 @@ from types import SimpleNamespace
 
 import pytest
 
-from src.adapters.llm.provider import LLMProviderError
+from src.adapters.llm.provider import LLMProviderError, OllamaProvider, default_llm_provider
 from src.session import chat_store, chat_summary
 from src.session.history_policy import NO_HISTORY, history_for_question, looks_like_followup
 from src.session.identity import ALL_CIRCLES, allowed_circles, circles_in_text, normalize_circle
@@ -107,6 +107,24 @@ def test_left_chats_get_one_summary_that_outlives_the_chat(chat_db, monkeypatch)
     chat_store.create_conversation("alice")
     with sqlite3.connect(chat_db) as conn:
         assert conn.execute("SELECT COUNT(*) FROM chat_summaries").fetchone()[0] == 0
+
+
+def test_summaries_take_turns_with_answers_and_let_answers_go_first(monkeypatch):
+    """On the server, summaries of old chats kept the AI model busy and answers ran out of time (9 Dec)."""
+    prompts = []
+    monkeypatch.setattr(chat_summary, "OllamaProvider", _fake_llm(prompts))
+    chat = chat_store.create_conversation("alice")
+    chat_store.add_message("alice", chat, "user", "how many sites in BR?")
+
+    async def while_a_question_is_answered():
+        async with default_llm_provider._semaphore:
+            await chat_summary.summarise_left_chats("alice")
+    asyncio.run(while_a_question_is_answered())
+    assert prompts == [] and chat_store.chats_needing_summary("alice")  # left for later
+
+    other = OllamaProvider(timeout_seconds=120)
+    assert other._semaphore is default_llm_provider._semaphore  # one queue for every AI call
+    asyncio.run(other.close())
 
 
 def test_llm_failure_only_means_no_summary_yet(monkeypatch):

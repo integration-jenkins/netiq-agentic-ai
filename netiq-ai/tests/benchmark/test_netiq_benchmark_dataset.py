@@ -8,7 +8,7 @@ import pytest
 from app.llms.embedding_validator import default_embedding_validator
 from app.llms.knowledge_agent import KnowledgeDocument, default_knowledge_agent
 from app.llms.report_selector import default_report_selector
-from app.orchestrator.planner import default_orchestration_planner
+from app.orchestrator.planner import PlanValidationError, default_orchestration_planner
 from src.schemas.user import UserContext
 from src.security.sql_guard import OracleSQLGuard, SQLSecurityError
 from src.settings.env import PROJECT_ROOT
@@ -97,10 +97,16 @@ async def test_execution_plan_validity_on_dataset():
         user = UserContext(
             username="planner_test",
             roles=["analyst"],
-            permitted_circles=["DL", "BR", "MH", "PUNJAB"],
+            permitted_circles=["DL", "BR", "MH", "MU", "PUNJAB"],
             is_admin=False,
         )
         t0 = time.perf_counter()
+        if item["expected_report"] in ("AMBIGUOUS", "NO_MATCH"):  # no default report: no plan when no single report fits
+            with pytest.raises(PlanValidationError):
+                await default_orchestration_planner.create_plan(item["query"], user=user)
+            latencies.append(time.perf_counter() - t0)
+            valid_plan_count += 1
+            continue
         plan = await default_orchestration_planner.create_plan(item["query"], user=user)
         dur = time.perf_counter() - t0
         latencies.append(dur)

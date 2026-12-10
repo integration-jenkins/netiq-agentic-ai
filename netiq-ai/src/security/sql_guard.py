@@ -19,6 +19,7 @@ import sqlglot.expressions as exp
 
 from src.schemas.user import UserContext
 from src.security.circle_access import CircleAccessPolicy, UnauthorizedCircleError
+from src.session.identity import normalize_circle
 from src.settings.env import settings
 
 
@@ -157,12 +158,13 @@ class OracleSQLGuard:
             circle_literals = []
             for lit in ast.find_all(exp.Literal):
                 val = lit.this.strip("'").upper()
-                if val in {"DL", "MH", "BR", "PUNJAB", "BIHAR", "MUMBAI", "DELHI"}:
+                if val in {"DL", "MH", "MU", "BR", "PB", "PUNJAB", "BIHAR", "MUMBAI", "DELHI"}:
                     circle_literals.append(val)
 
-            permitted = {c.strip().upper() for c in user.permitted_circles}
+            # Names and codes are read with NETIQ's own list: Mumbai is MU, not Maharashtra (MH).
+            permitted = {normalize_circle(c) for c in user.permitted_circles}
             for c in circle_literals:
-                normalized = "BR" if c == "BIHAR" else ("DL" if c == "DELHI" else ("MH" if c == "MUMBAI" else c))
+                normalized = normalize_circle(c)
                 if normalized not in permitted:
                     raise UnauthorizedCircleError(
                         f"Access denied: Query targets unauthorized circle '{c}'. Permitted: {sorted(permitted)}"

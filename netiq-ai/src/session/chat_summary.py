@@ -55,6 +55,8 @@ async def summarise_left_chats(user_id: str, skip: str | None = None, quiet_sinc
         # Runs after the reply is sent, so it can wait for a cold model load (~25 s+ on this kind of machine).
         async with OllamaProvider(timeout_seconds=120) as llm:
             for chat in chats:
+                if default_llm_provider._semaphore.locked():
+                    return  # a question is being answered or waits: it goes first; a later request does the rest
                 try:
                     # Never start while a user is waiting for an answer: Ollama would run this first.
                     await default_llm_provider.wait_until_idle()

@@ -7,10 +7,11 @@ the live NETIQ Java Spring Boot backend.
 
 Key Guarantees:
 ---------------
-1. Fail-Closed in LIVE Mode: In LIVE mode, missing or empty authentication tokens
-   raise an immediate `AuthenticationError`.
-2. Safe in MOCK Mode: In MOCK mode, missing tokens are gracefully bypassed because
-   no external network requests are made.
+1. Token only when set: NETIQ's report APIs (/api/**) need no login today, so LIVE calls go
+   out without a token when `NETIQ_API_AUTH_TOKEN` is empty. Circle access is checked on our
+   side before every call (src/security/circle_access.py).
+2. If the Java team turns on login for /api/**, NETIQ will expect its login session (cookie),
+   not a token; that change would be made here.
 3. Clean Separation: Isolates authentication token management from business schemas
    and response normalization.
 """
@@ -38,17 +39,10 @@ class AuthManager:
         Returns:
             dict[str, str]: Header dictionary containing Authorization Bearer token.
             
-        Raises:
-            AuthenticationError: If mode is LIVE and no token is available.
-        """     
+            Empty when no token is set: NETIQ's report APIs need no login today.
+        """
         effective_token = token or settings.netiq_api_auth_token
-        if not effective_token:
-            # LIVE mode strictly requires an authenticated token
-            if settings.netiq_api_mode.value == "LIVE":
-                raise AuthenticationError("LIVE mode requires an authenticated NETIQ_API_AUTH_TOKEN.")
-            return {}
-
-        return {"Authorization": f"Bearer {effective_token}"}
+        return {"Authorization": f"Bearer {effective_token}"} if effective_token else {}
 
     @staticmethod
     def authenticate_incoming_request(

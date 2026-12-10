@@ -346,8 +346,16 @@ def _build_clarification_question(
             return f"'{u.raw_value}' is ambiguous. Did you mean {' or '.join(u.candidate_values)}?"
         if u.entity_type == "circle":
             return f"Geographic circle '{u.raw_value}' is not a canonical NETIQ circle code; please specify a valid circle."
-        if u.entity_type in {"circle_exclusion", "circle_scope"}:
-            return "Conflicting or unsupported geographic circle scope/exclusion; please specify the exact circles."
+        # Both are not built yet (one answer for PAN India plus a circle, or "all except X"): say what can be asked.
+        if u.entity_type == "circle_exclusion":
+            return f"I can't leave a circle out yet ('{u.raw_value}'). Please name the circles you want, or ask for PAN India."
+        if u.entity_type == "circle_scope" and u.candidate_values:
+            named = ", ".join(u.candidate_values)
+            return (f"I can show PAN India (all circles) or {named}, but not both in one answer yet. "
+                    f"Please ask for one of them, for example 'for {u.candidate_values[0]} circle' or 'for PAN India'.")
+        if u.entity_type == "circle_scope":
+            return ("I can show PAN India (all circles) or named circles, but not both in one answer yet. "
+                    "Please ask for one of them.")
     if llm_clarification and llm_clarification.strip():
         return llm_clarification.strip()
     return "Please clarify the missing report domain, circle, or metric details."
