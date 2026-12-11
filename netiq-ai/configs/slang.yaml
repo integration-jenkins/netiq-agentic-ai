@@ -1,0 +1,94 @@
+# Words the chatbot rewrites before it reads a question. Add your own here, then restart the API.
+# Keys are matched on whole words, ignoring case. Quote every key and value (YAML reads no/yes/on as true/false).
+# Never add NETIQ circle codes (DL, HR, KA, UP, PB, WB, AS, OR, NE, KK ...) or telecom terms as keys.
+slang:
+  # short forms
+  "tym": "time"
+  "pls": "please"
+  "plz": "please"
+  "thx": "thanks"
+  "thnx": "thanks"
+  "ty": "thank you"
+  "u": "you"
+  "ur": "your"
+  "r": "are"
+  "y": "why"
+  "n": "and"
+  "nd": "and"
+  "w": "with"
+  "bt": "but"
+  "b4": "before"
+  "2day": "today"
+  "tdy": "today"
+  "tmrw": "tomorrow"
+  "tmr": "tomorrow"
+  "yest": "yesterday"
+  "wat": "what"
+  "wht": "what"
+  "wats": "what is"
+  "wen": "when"
+  "whr": "where"
+  "abt": "about"
+  "bcz": "because"
+  "coz": "because"
+  "cuz": "because"
+  "frm": "from"
+  "msg": "message"
+  "nxt": "next"
+  "prev": "previous"
+  "gm": "good morning"
+  "hlo": "hello"
+  "hii": "hi"
+  "gimme": "give me"
+  "lemme": "let me"
+  "wanna": "want to"
+  "idk": "i do not know"
+  "deets": "details"
+  "dtls": "details"
+  "rn": "right now"
+  # work words
+  "shw": "show"
+  "sho": "show"
+  "lst": "list"
+  "cnt": "count"
+  "nos": "numbers"
+  "diff": "difference"
+  "rpt": "report"
+  "rprt": "report"
+  "cmpr": "compare"
+  "dwnld": "download"
+  "xport": "export"
+  "vndr": "vendor"
+  "invntry": "inventory"
+  "dlt": "delete"
+  "chng": "change"
+  # phrases
+  "hw mny": "how many"
+  "hw many": "how many"
+  "no of": "number of"
+  # gen z filler: removed
+  "bro": ""
+  "bruh": ""
+  "fam": ""
+  "yaar": ""
+  "ngl": ""
+  "tbh": ""
+  "fr fr": ""
+  "fr": ""
+  "no cap": ""
+  "lowkey": ""
+  "highkey": ""
+
+# Misspelt or jumbled words are only ever corrected TO a word in this list.
+vocabulary: [show, list, give, count, total, number, many, compare, comparison, difference, export, download,
+  report, reports, summary, details, detail, status, trend, filter, group, grouped, duplicate, duplicates,
+  available, capacity, information, explain, between, site, sites, cell, cells, node, nodes, link, links,
+  vendor, vendors, circle, circles, inventory, audit, mismatch, missing, ghost, transmission, wireline,
+  microwave, stitching, parameter, parameters, network, equipment, router, switch, board, boards, port, ports,
+  time, today, yesterday, tomorrow, previous, please, excel, delhi, mumbai, kolkata, chennai, bihar, gujarat,
+  haryana, punjab, kerala, assam, odisha, karnataka, rajasthan, maharashtra, ericsson, nokia, huawei, samsung]
+
+# Real words (mostly Hinglish and telecom) that the English dictionary does not know. Never "corrected".
+never_change: [netiq, enodeb, gnodeb, nodeb, sran, ftth, cplane, uplane, earfcn, kitne, kitna, kitni, dikhao,
+  dikha, batao, bata, nahi, nahin, mujhe, chahiye, sabhi, karo, kardo, wale, wala, wali, phir, iska, iski,
+  iske, uska, uski, uske, inka, unka, wahi, wohi, yahi]

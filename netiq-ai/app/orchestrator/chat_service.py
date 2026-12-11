@@ -25,6 +25,7 @@ from app.llms.knowledge_agent import KnowledgeDocument, default_knowledge_agent
 from app.llms.report_selector import default_report_selector
 from app.orchestrator.intent_understanding import IntentUnderstandingService
 from app.orchestrator.planner import PlanValidationError, default_orchestration_planner, unavailable_reason
+from app.orchestrator.query_normalizer import normalize_query
 from app.orchestrator.verify import ResponseVerifier
 from src.adapters.netiq_http.allowed_api import SecurityViolationError, UnverifiedContractError
 from src.adapters.netiq_http.client import (
@@ -663,7 +664,9 @@ class ChatService:
         """Process a user chat request and return a standardized ChatResponse."""
         t0 = time.perf_counter()
         session_id = request.session_id or f"session-{uuid.uuid4().hex[:10]}"
-        query = request.query.strip()
+        # Slang, short forms and typos become plain words for every step below
+        request = request.model_copy(update={"query": normalize_query(request.query)})
+        query = request.query
         q_lower = query.lower()
 
         # Fail-closed trusted authorization context (never trust client-supplied roles/circles)

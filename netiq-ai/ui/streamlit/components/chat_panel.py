@@ -29,6 +29,10 @@ def _render_assistant_message(
     is_latest: bool,
 ) -> None:
     """Render an assistant message's text, history info, metrics, table, charts, sources, and export."""
+    understood_as = (msg.get("payload") or {}).get("understood_as")
+    if understood_as:
+        st.caption("Understood as:")
+        st.text(understood_as)
     st.markdown(msg.get("content", ""))
 
     # Short-term memory: was the earlier chat sent along with this question?

@@ -16,6 +16,7 @@ from fastapi import BackgroundTasks, Depends, HTTPException, Request
 from pydantic import BaseModel, Field
 
 from app.orchestrator.chat_service import default_chat_service
+from app.orchestrator.query_normalizer import normalize_query
 from src.schemas.chat import ChatRequest
 from src.security import netiq_login
 from src.security.circle_access import UnauthorizedCircleError
@@ -81,19 +82,20 @@ async def send_message(conversation_id: str, body: MessageIn, background: Backgr
         raise _not_found() from None
     background.add_task(summarise_left_chats, user.username, skip=conversation_id)  # chats the user moved away from
 
-    history = history_for_question(body.question, previous)
+    question = normalize_query(body.question)  # the chat keeps what the user typed
+    history = history_for_question(question, previous)
     used = history != NO_HISTORY
     chat_store.add_message(user.username, conversation_id, "user", body.question)
     # Long-term memory hint only; access is still decided by the user's circles.
     # A circle picked in the box and named in the question counts once.
-    circles = list(dict.fromkeys(([normalize_circle(body.circle)] if body.circle else []) + circles_in_text(body.question)))
+    circles = list(dict.fromkeys(([normalize_circle(body.circle)] if body.circle else []) + circles_in_text(question)))
     if circles:
         chat_store.record_keywords(user.username, {"circle": circles})
 
     # The orchestrator keeps its own state per chat (last report, circle, result) under this chat's id.
     # A follow-up also gets the short history, so the knowledge agent knows what "it" or "that" means.
     filters = {k: v for k, v in (("circle", body.circle), ("domain", body.domain), ("report_id", body.report_id)) if v}
-    request = ChatRequest(session_id=conversation_id, query=body.question, circle=body.circle, filters=filters,
+    request = ChatRequest(session_id=conversation_id, query=question, circle=body.circle, filters=filters,
                           pagination={"page": 0, "size": body.page_size}, user_id=user.username,
                           history=history if used else None)
     try:
@@ -112,6 +114,8 @@ async def send_message(conversation_id: str, body: MessageIn, background: Backgr
                                      "agent": reply.agent, "status": reply.status})
     # The whole answer is saved, table rows too, so a reopened chat shows it again.
     payload = reply.model_dump(mode="json", exclude={"structured_data"})  # same rows as table.rows
+    if question != body.question.strip():
+        payload["understood_as"] = question
     chat_store.add_message(user.username, conversation_id, "assistant", reply.answer,
                            meta={"history_used": used, "payload": payload})
     return {**payload, "conversation_id": conversation_id, "history_used": used,
