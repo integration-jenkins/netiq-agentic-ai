@@ -21,10 +21,65 @@ EXAMPLE_QUESTIONS = [
 ]
 
 
-def _execute_question(question: str, api_client: NetiqApiClient) -> None:
-    """Send a question to the user's saved chat (the backend saves it and gets the answer)."""
+def _render_assistant_message(
+    msg: dict[str, Any],
+    api_client: NetiqApiClient,
+    *,
+    idx: int,
+    is_latest: bool,
+) -> None:
+    """Render an assistant message's text, history info, metrics, table, charts, sources, and export."""
+    st.markdown(msg.get("content", ""))
+
+    # Short-term memory: was the earlier chat sent along with this question?
+    if msg.get("history_used") is not None:
+        st.caption("Follow-up, so chat history was sent" if msg["history_used"]
+                   else "New question, no history sent")
+    if msg.get("history"):
+        with st.expander("What the AI received as history with this question", expanded=False):
+            st.code(msg["history"], language=None)
+
+    if isinstance(msg.get("payload"), dict):
+        payload: dict[str, Any] = msg["payload"]
+        render_metric_cards(
+            metrics=payload.get("metrics", []),
+            execution_time_ms=payload.get("execution_time_ms"),
+        )
+
+        render_data_table(
+            table_payload=payload.get("table"),
+            result_id=payload.get("result_id"),
+            api_client=api_client,
+            is_latest_message=is_latest,
+            widget_key_prefix=f"msg_{idx}",
+        )
+
+        render_charts(payload.get("table"))
+
+        render_source_panel(
+            sources=payload.get("sources", []),
+            applied_filters=payload.get("applied_filters"),
+            warnings=payload.get("warnings"),
+            mode=payload.get("mode", "MOCK"),
+        )
+
+        render_export_panel(
+            export_info=payload.get("export"),
+            api_client=api_client,
+            widget_key_prefix=f"exp_{idx}",
+        )
+
+
+def _execute_question(question: str, api_client: NetiqApiClient) -> bool:
+    """Send a question to the user's saved chat and render the reply inline without a full-page rerun.
+
+    Returns True only when a rerun is needed (e.g. an error or 401 session expiry).
+    """
     append_user_message(question)
     st.session_state["last_failed_question"] = None
+    # Render the user's question immediately so it is visible while waiting for the backend reply.
+    with st.chat_message("user"):
+        st.markdown(question)
     with st.spinner("Querying NETIQ Agentic AI..."):
         try:
             if not st.session_state.get("conversation_id"):  # a new chat is saved with its first question
@@ -50,64 +105,45 @@ def _execute_question(question: str, api_client: NetiqApiClient) -> None:
                 "status_code": err.status_code,
                 "correlation_id": err.correlation_id,
             }
+            return True
+
+    latest_idx = len(st.session_state["messages"]) - 1
+    with st.chat_message("assistant"):
+        _render_assistant_message(
+            st.session_state["messages"][latest_idx],
+            api_client,
+            idx=latest_idx,
+            is_latest=True,
+        )
+    return False
 
 
 def render_chat_panel(api_client: NetiqApiClient) -> None:
     """Render conversation history, example prompts, and chat input."""
     messages = st.session_state.get("messages", [])
+    examples_slot = st.empty()
+    clicked_example: str | None = None
 
     if not messages:
-        st.info("Ask a telecom inventory, comparison, or SOP knowledge question below, or pick an example:")
-        cols = st.columns(len(EXAMPLE_QUESTIONS))
-        for idx, example in enumerate(EXAMPLE_QUESTIONS):
-            if cols[idx].button(example, key=f"ex_{idx}", use_container_width=True):
-                _execute_question(example, api_client)
-                st.rerun()
+        with examples_slot.container():
+            st.info("Ask a telecom inventory, comparison, or SOP knowledge question below, or pick an example:")
+            cols = st.columns(len(EXAMPLE_QUESTIONS))
+            for idx, example in enumerate(EXAMPLE_QUESTIONS):
+                if cols[idx].button(example, key=f"ex_{idx}", use_container_width=True):
+                    clicked_example = example
 
     for idx, msg in enumerate(messages):
         with st.chat_message(msg["role"]):
-            # Safe markdown rendering (no unsafe HTML)
-            st.markdown(msg.get("content", ""))
-
-            # Short-term memory: was the earlier chat sent along with this question?
-            if msg["role"] == "assistant" and msg.get("history_used") is not None:
-                st.caption("Follow-up, so chat history was sent" if msg["history_used"]
-                           else "New question, no history sent")
-            if msg.get("history"):
-                with st.expander("What the AI received as history with this question", expanded=False):
-                    st.code(msg["history"], language=None)
-
-            if msg["role"] == "assistant" and isinstance(msg.get("payload"), dict):
-                payload: dict[str, Any] = msg["payload"]
-                is_latest = idx == len(messages) - 1
-
-                render_metric_cards(
-                    metrics=payload.get("metrics", []),
-                    execution_time_ms=payload.get("execution_time_ms"),
+            if msg["role"] == "assistant":
+                _render_assistant_message(
+                    msg,
+                    api_client,
+                    idx=idx,
+                    is_latest=(idx == len(messages) - 1),
                 )
-
-                render_data_table(
-                    table_payload=payload.get("table"),
-                    result_id=payload.get("result_id"),
-                    api_client=api_client,
-                    is_latest_message=is_latest,
-                    widget_key_prefix=f"msg_{idx}",
-                )
-
-                render_charts(payload.get("table"))
-
-                render_source_panel(
-                    sources=payload.get("sources", []),
-                    applied_filters=payload.get("applied_filters"),
-                    warnings=payload.get("warnings"),
-                    mode=payload.get("mode", "MOCK"),
-                )
-
-                render_export_panel(
-                    export_info=payload.get("export"),
-                    api_client=api_client,
-                    widget_key_prefix=f"exp_{idx}",
-                )
+            else:
+                # Safe markdown rendering (no unsafe HTML)
+                st.markdown(msg.get("content", ""))
 
     failed = st.session_state.get("last_failed_question")
     if failed:
@@ -118,6 +154,9 @@ def render_chat_panel(api_client: NetiqApiClient) -> None:
             on_retry=lambda: (_execute_question(failed["question"], api_client), st.rerun()),
         )
 
-    if prompt := st.chat_input("Ask a question about RAN, MW/UBR, FTTH, Wireline, Audit, or SOPs..."):
-        _execute_question(prompt, api_client)
-        st.rerun()
+    prompt = st.chat_input("Ask a question about RAN, MW/UBR, FTTH, Wireline, Audit, or SOPs...")
+    pending = clicked_example or prompt
+    if pending:
+        examples_slot.empty()
+        if _execute_question(pending, api_client):
+            st.rerun()

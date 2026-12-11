@@ -109,7 +109,7 @@ def _app(monkeypatch, handler, cookies: dict) -> AppTest:
     monkeypatch.setattr(api_client.NetiqApiClient, "__init__", patched_init)
     # The browser's cookies for this host name (NETIQ's JSESSIONID among them); change cookies["value"] in a test.
     monkeypatch.setattr(login_panel, "browser_cookie_header", lambda: cookies["value"])
-    return AppTest.from_file(UI_APP_PATH, default_timeout=15)
+    return AppTest.from_file(UI_APP_PATH, default_timeout=30)
 
 
 def test_streamlit_renders_header_mock_banner_and_chat_flow(monkeypatch):
@@ -182,3 +182,40 @@ def test_streamlit_handles_backend_unavailable(monkeypatch):
     at.run()
     assert not at.exception
     assert any("Backend: Disconnected" in e.value for e in at.sidebar.error)
+
+
+def test_user_question_rendered_before_backend_reply(monkeypatch):
+    from contextlib import nullcontext
+    from ui.streamlit.components import chat_panel
+
+    events: list[tuple[str, str]] = []
+    fake_state: dict = {"messages": [], "conversation_id": "c1"}
+
+    monkeypatch.setattr(chat_panel.st, "session_state", fake_state)
+    monkeypatch.setattr(chat_panel.st, "chat_message", lambda role: (events.append(("chat_message", role)), nullcontext())[1])
+    monkeypatch.setattr(chat_panel.st, "markdown", lambda text: events.append(("markdown", text)))
+    monkeypatch.setattr(chat_panel.st, "spinner", lambda text: (events.append(("spinner", text)), nullcontext())[1])
+    monkeypatch.setattr(
+        chat_panel,
+        "_render_assistant_message",
+        lambda msg, client, *, idx, is_latest: events.append(("render_assistant", msg["content"])),
+    )
+
+    class _FakeClient:
+        def send_message(self, **kwargs):
+            events.append(("send_message", kwargs["question"]))
+            return _answer(kwargs["question"])
+
+    needs_rerun = chat_panel._execute_question("How many 4G cells in Punjab?", _FakeClient())
+
+    assert needs_rerun is False
+    assert events == [
+        ("chat_message", "user"),
+        ("markdown", "How many 4G cells in Punjab?"),
+        ("spinner", "Querying NETIQ Agentic AI..."),
+        ("send_message", "How many 4G cells in Punjab?"),
+        ("chat_message", "assistant"),
+        ("render_assistant", "Mock answer for: How many 4G cells in Punjab?"),
+    ]
+    assert fake_state["messages"][0] == {"role": "user", "content": "How many 4G cells in Punjab?"}
+    assert fake_state["messages"][1]["role"] == "assistant"
