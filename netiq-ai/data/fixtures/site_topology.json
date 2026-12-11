@@ -1,0 +1,59 @@
+{
+  "combinedTopology": {
+    "links": [
+      {
+        "from": "Sample From",
+        "to": "Sample To",
+        "type": "Sample Type",
+        "label": "Sample Label",
+        "serviceId": "Sample Service Id",
+        "txnLinkId": null,
+        "stitchingStatus": "Sample Stitching Status",
+        "technology": "Sample Technology",
+        "confidenceScore": 12,
+        "txSuggestionFlag": null,
+        "linkType": "Sample Link Type",
+        "remarks": null,
+        "planeType": null,
+        "plane": null,
+        "zendSiteId": null,
+        "aendSiteId": null,
+        "aendNodeName": null,
+        "aendPortType": null,
+        "aendInterface": null,
+        "aendVlan": null,
+        "zendPortType": null,
+        "zendInterface": null,
+        "zendNodeName": null,
+        "zendVlan": null
+      },
+      {
+        "from": "Sample From",
+        "to": "Sample To",
+        "type": "Sample Type",
+        "label": "Sample Label",
+        "serviceId": "Sample Service Id",
+        "txnLinkId": null,
+        "stitchingStatus": "Sample Stitching Status",
+        "technology": "Sample Technology",
+        "confidenceScore": 12,
+        "txSuggestionFlag": null,
+        "linkType": "Sample Link Type",
+        "remarks": null,
+        "planeType": null,
+        "plane": null,
+        "zendSiteId": null,
+        "aendSiteId": null,
+        "aendNodeName": null,
+        "aendPortType": null,
+        "aendInterface": null,
+        "aendVlan": null,
+        "zendPortType": null,
+        "zendInterface": null,
+        "zendNodeName": null,
+        "zendVlan": null
+      }
+    ]
+  },
+  "serviceTopology": {}
+}

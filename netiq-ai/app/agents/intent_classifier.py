@@ -166,7 +166,7 @@ _FOLLOWUP_EXPORT_RE = re.compile(
 _FOLLOWUP_CONTEXT_RE = re.compile(
     r"^(?:now\s+)?(?:the\s+)?same\s+for\b|"
     r"^(?:what|how)\s+about\b|"
-    r"^(?:show\s+)?only\s+(?:2g|3g|4g|5g|mw|ubr|ftth|nokia|ericsson|huawei|zte|samsung)\b|"
+    r"^(?:show\s+)?(?:only|just)\s+(?:2g|3g|4g|5g|mw|ubr|ftth|nokia|ericsson|huawei|zte|samsung)\b|"
     r"^(?:remove|clear)\s+(?:the\s+)?(?:vendor|circle|technology|tech|domain)\s+filter\b|"
     r"^compare\s+with\b|"
     r"^(?:show\s+more|next\s+page|load\s+more)\s*[?.!]*$|"
@@ -205,13 +205,42 @@ _CLARIFICATION_SHORT_ANSWER_RE = re.compile(
     r"ran|mw|ubr|ftth|wireline|2g|3g|4g|5g|both|count|list|excel|xlsx|explanation|summary)\s*[.?!]*$",
     re.IGNORECASE,
 )
-# A circle given as the answer to "Which circle?": "DL", "Delhi", "in DL", "for Mumbai circle"
-_CIRCLE_ANSWER_RE = re.compile(r"^(?:in\s+|for\s+)?(.+?)(?:\s+circle)?\s*[.?!]*$", re.IGNORECASE)
+# A circle given as the answer to "Which circle?": "DL", "Delhi", "in DL", "for Mumbai circle", or several: "BR and DL"
+_CIRCLE_ANSWER_RE = re.compile(r"^(?:in\s+|for\s+)?(.+?)(?:\s+circles?)?\s*[.?!]*$", re.IGNORECASE)
+_LIST_SPLIT_RE = re.compile(r"\s*(?:,|&|\band\b)\s*", re.IGNORECASE)
+# A new circle for the last report: "and for MH", "now UP East", "DL too", "MH"
+_CIRCLE_FOLLOWUP_RE = re.compile(r"^(?:(?:and|now|also|then)\s+)*(.+?)(?:\s+(?:too|also|as\s+well))?\s*[.?!]*$",
+                                 re.IGNORECASE)
+_ORDINALS = {"first": 0, "1st": 0, "1": 0, "second": 1, "2nd": 1, "2": 1, "third": 2, "3rd": 2, "3": 2, "last": -1}
+
+
+def _is_circle(text: str) -> bool:
+    return " ".join(text.split()).upper() in CANONICAL_CIRCLE_ALIAS_MAP
 
 
 def _is_circle_answer(text: str) -> bool:
     m = _CIRCLE_ANSWER_RE.match(text)
-    return bool(m) and " ".join(m.group(1).split()).upper() in CANONICAL_CIRCLE_ALIAS_MAP
+    if not m:
+        return False
+    parts = [p for p in _LIST_SPLIT_RE.split(m.group(1)) if p]
+    return _is_circle(m.group(1)) or (bool(parts) and all(_is_circle(p) for p in parts))
+
+
+def _is_circle_followup(text: str) -> bool:
+    m = _CIRCLE_FOLLOWUP_RE.match(text)
+    return bool(m) and _is_circle_answer(m.group(1))
+
+
+def offered_report_named(text: str, asked: str | None) -> str | None:
+    """The report, quoted in our "Which one do you mean?" question, that a reply names: 'Capacity hop', 'the 4G one', 'second'."""
+    names = re.findall(r"'([^']+)'", asked or "")
+    reply = re.sub(r"^(?:the|option|number|no\.?)\s+|\s+(?:one|report|option)$", "",
+                   " ".join(text.lower().strip(" .?!").split()))
+    if reply in _ORDINALS and len(names) > 1:
+        i = _ORDINALS[reply]
+        return names[i] if i < len(names) else None
+    hits = [n for n in names if len(reply) >= 2 and re.search(rf"(?<!\w){re.escape(reply)}(?!\w)", n.lower())]
+    return hits[0] if len(hits) == 1 else None
 
 
 _UNKNOWN_BUSINESS_PHRASE_RE = re.compile(
@@ -531,7 +560,8 @@ class IntentClassifier:
             context_hint is not None
             and context_hint.context_fresh
             and (context_hint.pending_clarification_question or context_hint.pending_original_question)
-            and (_CLARIFICATION_SHORT_ANSWER_RE.match(stripped) or _is_circle_answer(stripped))
+            and (_CLARIFICATION_SHORT_ANSWER_RE.match(stripped) or _is_circle_answer(stripped)
+                 or offered_report_named(stripped, context_hint.pending_clarification_question))
         ):
             target_intent = context_hint.previous_intent or IntentCategory.REPORT
             return IntentClassificationStageResult(
@@ -550,7 +580,10 @@ class IntentClassifier:
             )
 
         # 3. Follow-up Context Expressions ("Now the same for Punjab", "What about Ericsson?")
-        if _FOLLOWUP_CONTEXT_RE.search(stripped):
+        if _FOLLOWUP_CONTEXT_RE.search(stripped) or (
+            context_hint is not None and context_hint.context_fresh and context_hint.has_previous_result
+            and _is_circle_followup(stripped)
+        ):
             has_usable_ctx = bool(
                 context_hint
                 and context_hint.context_fresh

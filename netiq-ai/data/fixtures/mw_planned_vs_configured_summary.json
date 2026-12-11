@@ -1,0 +1,12 @@
+{
+  "totalLinks": 12,
+  "plannedAndDeployed": 12,
+  "plannedButNotDeployed": 12,
+  "deployedWithMismatch": 12,
+  "deployedWithPartialMatch": null,
+  "deployedButNotPlanned": 12,
+  "deploymentCompliance": 12,
+  "capacityMatched": 12,
+  "capacityNonMatched": 12,
+  "compliancePercentage": 12
+}

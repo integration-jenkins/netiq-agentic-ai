@@ -39,6 +39,7 @@ class VerifiedResult:
     data_version: str | None
     data_as_of: str | None
     mode: str
+    total_records: int | None = None  # NETIQ's total for the question; rows may be only the first page
     created_at: float = field(default_factory=time.time)
 
 
@@ -52,6 +53,7 @@ class SessionConversationState:
     last_circle: str | None = None
     last_domain: str | None = None
     last_result_id: str | None = None
+    last_answer_result_id: str | None = None  # the latest answer's result; cleared when a new question starts
     last_filters: dict[str, Any] = field(default_factory=dict)
     messages: list[dict[str, str]] = field(default_factory=list)
     updated_at: float = field(default_factory=time.time)
@@ -95,6 +97,7 @@ class ResultStore:
         data_as_of: str | None,
         mode: str,
         result_id: str | None = None,
+        total_records: int | None = None,
     ) -> VerifiedResult:
         rid = result_id or f"res-{uuid.uuid4().hex[:12]}"
         record = VerifiedResult(
@@ -111,6 +114,7 @@ class ResultStore:
             data_version=data_version,
             data_as_of=data_as_of,
             mode=mode,
+            total_records=total_records,
         )
         with self._lock:
             self._purge_expired()
@@ -181,7 +185,7 @@ class ResultStore:
             if domain is not None:
                 state.last_domain = domain
             if result_id is not None:
-                state.last_result_id = result_id
+                state.last_result_id = state.last_answer_result_id = result_id
             if filters is not None:
                 state.last_filters = dict(filters)
             state.updated_at = time.time()

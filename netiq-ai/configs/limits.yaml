@@ -10,6 +10,10 @@ limits:
     max_retries: 2
     max_response_bytes: 5242880 # 5 MB
     backoff_factor: 0.5
+  export: # NETIQ's own Excel file for the Excel button (POST /api/nodes/{reportType}/export), LIVE only
+    max_records: 5000 # local NETIQ: 3,842 records took 110 s; bigger answers get the chat's own file (first page + real total)
+    max_bytes: 52428800 # 50 MB
+    read_timeout_seconds: 240.0 # under the chat window's 300 s wait
   circle:
     enforce_circle_scope: true
     allow_cross_circle_without_override: false

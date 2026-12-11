@@ -1,0 +1,17 @@
+{
+  "siteId": "Sample Site Id",
+  "nodeId": "Sample Node Id",
+  "nodeName": "Sample Node Name",
+  "domain": "Sample Domain",
+  "technology": "Sample Technology",
+  "circleCode": "BR",
+  "lat": 12.5,
+  "lon": 12.5,
+  "stitchingStatus": "Sample Stitching Status",
+  "confidenceScore": 12,
+  "txSuggestionFlag": "Sample Tx Suggestion Flag",
+  "gatewayIp": null,
+  "vlan": null,
+  "serviceId": null,
+  "ipAddress": "Sample Ip Address"
+}

@@ -1,0 +1,149 @@
+id: SITE_MAP
+name: Stitching - Site Map
+description: "One site on the map: circle, location, node, IP, gateway and stitching confidence."
+domain: Stitching
+report_code: site-map
+file_path: configs/reports/lookup/site_map.yaml
+source_provenance:
+  worksheet: null
+  row_number: null
+  source_evidence: GET /api/v1/stitching/map/node/{siteId} (NETIQ Java 20 Nov build)
+  notes: Columns read from the local NETIQ reply (11 Dec).
+verification:
+  report_identity: SOURCE_DERIVED
+  api_method_path: SOURCE_DERIVED
+  request_parameters: SOURCE_DERIVED
+  field_mapping: SOURCE_DERIVED
+  response_schema: UNVERIFIED
+  pagination: UNVERIFIED
+  business_rules: UNVERIFIED
+  authorization: UNVERIFIED
+api:
+  method: GET
+  path: /api/v1/stitching/map/node/{siteId}
+  path_template: /api/v1/stitching/map/node/{siteId}
+  request_dto: Query parameters
+  id_param:
+    filter: site_ids
+    name: siteId
+    in: path
+  paged: false
+  page_size: 50
+  read_only: true
+  production_eligible: true
+  verification_status: VERIFIED
+  controller: see source_evidence
+columns:
+- ui_column_id: siteId
+  ui_header: Site Id
+  dto_accessor: siteId
+  db_column_name: null
+  data_type: null
+  verification_status: SOURCE_DERIVED
+- ui_column_id: nodeId
+  ui_header: Node Id
+  dto_accessor: nodeId
+  db_column_name: null
+  data_type: null
+  verification_status: SOURCE_DERIVED
+- ui_column_id: nodeName
+  ui_header: Node Name
+  dto_accessor: nodeName
+  db_column_name: null
+  data_type: null
+  verification_status: SOURCE_DERIVED
+- ui_column_id: domain
+  ui_header: Domain
+  dto_accessor: domain
+  db_column_name: null
+  data_type: null
+  verification_status: SOURCE_DERIVED
+- ui_column_id: technology
+  ui_header: Technology
+  dto_accessor: technology
+  db_column_name: null
+  data_type: null
+  verification_status: SOURCE_DERIVED
+- ui_column_id: circleCode
+  ui_header: Circle Code
+  dto_accessor: circleCode
+  db_column_name: null
+  data_type: null
+  verification_status: SOURCE_DERIVED
+- ui_column_id: lat
+  ui_header: Lat
+  dto_accessor: lat
+  db_column_name: null
+  data_type: null
+  verification_status: SOURCE_DERIVED
+- ui_column_id: lon
+  ui_header: Lon
+  dto_accessor: lon
+  db_column_name: null
+  data_type: null
+  verification_status: SOURCE_DERIVED
+- ui_column_id: stitchingStatus
+  ui_header: Stitching Status
+  dto_accessor: stitchingStatus
+  db_column_name: null
+  data_type: null
+  verification_status: SOURCE_DERIVED
+- ui_column_id: confidenceScore
+  ui_header: Confidence Score
+  dto_accessor: confidenceScore
+  db_column_name: null
+  data_type: null
+  verification_status: SOURCE_DERIVED
+- ui_column_id: txSuggestionFlag
+  ui_header: Tx Suggestion Flag
+  dto_accessor: txSuggestionFlag
+  db_column_name: null
+  data_type: null
+  verification_status: SOURCE_DERIVED
+- ui_column_id: gatewayIp
+  ui_header: Gateway Ip
+  dto_accessor: gatewayIp
+  db_column_name: null
+  data_type: null
+  verification_status: SOURCE_DERIVED
+- ui_column_id: vlan
+  ui_header: Vlan
+  dto_accessor: vlan
+  db_column_name: null
+  data_type: null
+  verification_status: SOURCE_DERIVED
+- ui_column_id: serviceId
+  ui_header: Service Id
+  dto_accessor: serviceId
+  db_column_name: null
+  data_type: null
+  verification_status: SOURCE_DERIVED
+- ui_column_id: ipAddress
+  ui_header: Ip Address
+  dto_accessor: ipAddress
+  db_column_name: null
+  data_type: null
+  verification_status: SOURCE_DERIVED
+filters:
+- name: site_ids
+  type: list
+  required: true
+  guidance: The one ID this report looks up
+- name: circle
+  type: string
+  required: false
+  guidance: Server-side circle scope
+response_mapping:
+  rows_path: .
+  total_path: pagination.totalRecords
+  page_path: pagination.page
+  size_path: pagination.size
+  has_next_path: hasNext
+  status_path: success
+  error_path: message
+  data_version_path: null
+  data_as_of_path: null
+  field_aliases: {}
+  only_listed_columns: true
+circle_scope: server_side
+empty_result_message: No Data Found!!

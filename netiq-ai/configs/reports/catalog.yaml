@@ -1,5 +1,5 @@
 metadata_version: 1.0.0
-total_reports: 59
+total_reports: 144
 source_derived_date: '2026-11-20'
 reports:
 - id: AI_MISSING_PARAMETER_PREDICTIONS
@@ -592,6 +592,940 @@ reports:
   answer_note: These counts cover every change record NETIQ holds, not one day only. NETIQ's own dates and
     day-on-day changes for this summary are fixed in its code, so they are not shown.
   api_endpoint: GET /api/v1/ai/daily-change/summary
+  production_eligible: false
+  verification_status: SOURCE_DERIVED
+- id: RAN_DASHBOARD
+  name: RAN - Dashboard
+  domain: RAN
+  report_code: dashboard-ran
+  folder: ran
+  file_path: configs/reports/ran/ran_dashboard.yaml
+  columns_count: 5
+  answer_note: These are NETIQ's dashboard figures. NETIQ refreshes them after each data load and keeps them up
+    to 36 hours, so they can differ a little from a report's live total. The dashboard counts rows, not distinct
+    Site IDs.
+  api_endpoint: GET /api/dashboard/RAN
+  production_eligible: false
+  verification_status: SOURCE_DERIVED
+- id: MW_TXN_DASHBOARD
+  name: MW - Txn Dashboard
+  domain: MW
+  report_code: dashboard-txn
+  folder: mw
+  file_path: configs/reports/mw/mw_txn_dashboard.yaml
+  columns_count: 5
+  answer_note: These are NETIQ's dashboard figures. NETIQ refreshes them after each data load and keeps them up
+    to 36 hours, so they can differ a little from a report's live total. The dashboard counts rows, not distinct
+    Site IDs.
+  api_endpoint: GET /api/dashboard/Txn
+  production_eligible: false
+  verification_status: SOURCE_DERIVED
+- id: AUDIT_GPS_ACCURACY
+  name: RAN - GPS Audit
+  domain: RAN
+  report_code: audit-gps-accuracy
+  folder: audit
+  file_path: configs/reports/audit/audit_gps_accuracy.yaml
+  columns_count: 13
+  api_endpoint: GET /api/audit/gps-validation
+  production_eligible: false
+  verification_status: SOURCE_DERIVED
+- id: AUDIT_HARDWARE_HEALTH
+  name: RAN - Hardware Audit
+  domain: RAN
+  report_code: audit-hardware
+  folder: audit
+  file_path: configs/reports/audit/audit_hardware_health.yaml
+  columns_count: 19
+  api_endpoint: GET /api/audit/hardware-validation
+  production_eligible: false
+  verification_status: SOURCE_DERIVED
+- id: NMS_SERVER_LIST
+  name: NMS - NMS Servers
+  domain: NMS
+  report_code: nms-server-list
+  folder: nms
+  file_path: configs/reports/nms/nms_server_list.yaml
+  columns_count: 8
+  api_endpoint: POST /api/nms-config/by-circles
+  production_eligible: false
+  verification_status: SOURCE_DERIVED
+- id: AI_DAILY_CHANGE_TREND
+  name: AI - Daily Network Change Trend
+  domain: AI
+  report_code: ai-daily-change-trend
+  folder: ai
+  file_path: configs/reports/ai/ai_daily_change_trend.yaml
+  columns_count: 8
+  api_endpoint: GET /api/v1/ai/daily-change/trend
+  production_eligible: false
+  verification_status: SOURCE_DERIVED
+- id: STITCHING_SUMMARY
+  name: Stitching - Summary
+  domain: Stitching
+  report_code: stitching-summary
+  folder: ai
+  file_path: configs/reports/ai/stitching_summary.yaml
+  columns_count: 21
+  summary_only: true
+  api_endpoint: GET /api/v1/stitching/summary
+  production_eligible: false
+  verification_status: SOURCE_DERIVED
+- id: STITCHING_BOQ
+  name: Stitching - Bill of Quantity
+  domain: Stitching
+  report_code: stitching-boq
+  folder: ai
+  file_path: configs/reports/ai/stitching_boq.yaml
+  columns_count: 25
+  api_endpoint: POST /api/v1/stitching/boq
+  production_eligible: false
+  verification_status: SOURCE_DERIVED
+- id: MW_PLANNED_VS_CONFIGURED_SUMMARY
+  name: MW - Planned vs Configured Summary
+  domain: MW
+  report_code: mw-planned-vs-configured-summary
+  folder: mw
+  file_path: configs/reports/mw/mw_planned_vs_configured_summary.yaml
+  columns_count: 10
+  summary_only: true
+  api_endpoint: GET /api/dashboard/planned-vs-configured/mw
+  production_eligible: false
+  verification_status: SOURCE_DERIVED
+- id: AI_CELL_TO_RU_SUMMARY
+  name: AI - Cell-to-RU Summary
+  domain: AI
+  report_code: ai-cell-to-ru-summary
+  folder: ai
+  file_path: configs/reports/ai/ai_cell_to_ru_summary.yaml
+  columns_count: 10
+  summary_only: true
+  api_endpoint: GET /api/v1/ai/cell-to-ru/summary
+  production_eligible: false
+  verification_status: SOURCE_DERIVED
+- id: AI_DISMANTLED_HARDWARE_SUMMARY
+  name: AI - Dismantled Hardware Summary
+  domain: AI
+  report_code: ai-dismantled-hardware-summary
+  folder: ai
+  file_path: configs/reports/ai/ai_dismantled_hardware_summary.yaml
+  columns_count: 11
+  summary_only: true
+  api_endpoint: GET /api/v1/ai/dismantled-hardware/summary
+  production_eligible: false
+  verification_status: SOURCE_DERIVED
+- id: AI_MW_DEGRADATION_SUMMARY
+  name: AI - MW Degradation Summary
+  domain: AI
+  report_code: ai-mw-degradation-summary
+  folder: ai
+  file_path: configs/reports/ai/ai_mw_degradation_summary.yaml
+  columns_count: 17
+  summary_only: true
+  api_endpoint: GET /api/v1/ai/mw-degradation/summary
+  production_eligible: false
+  verification_status: SOURCE_DERIVED
+- id: AI_MW_FREQUENCY_DEVIATION_SUMMARY
+  name: AI - MW Frequency Deviation Summary
+  domain: AI
+  report_code: ai-mw-frequency-deviation-summary
+  folder: ai
+  file_path: configs/reports/ai/ai_mw_frequency_deviation_summary.yaml
+  columns_count: 10
+  summary_only: true
+  api_endpoint: GET /api/v1/ai/mw-frequency-deviation/dashboard/summary
+  production_eligible: false
+  verification_status: SOURCE_DERIVED
+- id: AI_BASELINE_AUDIT_SUMMARY
+  name: AI - Baseline Audit Summary
+  domain: AI
+  report_code: ai-baseline-audit-summary
+  folder: ai
+  file_path: configs/reports/ai/ai_baseline_audit_summary.yaml
+  columns_count: 10
+  summary_only: true
+  api_endpoint: GET /api/v1/ai/ran-baseline-audit/dashboard/summary
+  production_eligible: false
+  verification_status: SOURCE_DERIVED
+- id: AI_RAN_DUPLICATE_SUMMARY
+  name: AI - RAN Duplicate Summary
+  domain: AI
+  report_code: ai-ran-duplicate-summary
+  folder: ai
+  file_path: configs/reports/ai/ai_ran_duplicate_summary.yaml
+  columns_count: 7
+  summary_only: true
+  api_endpoint: GET /api/v1/ai/ran-duplicate/summary
+  production_eligible: false
+  verification_status: SOURCE_DERIVED
+- id: AI_RAN_GPS_IMPUTATION_SUMMARY
+  name: AI - RAN GPS Imputation Summary
+  domain: AI
+  report_code: ai-ran-gps-imputation-summary
+  folder: ai
+  file_path: configs/reports/ai/ai_ran_gps_imputation_summary.yaml
+  columns_count: 5
+  summary_only: true
+  api_endpoint: GET /api/v1/ai/ran-gps-imputation/summary
+  production_eligible: false
+  verification_status: SOURCE_DERIVED
+- id: AI_MISSING_PARAMETER_PREDICTIONS_SUMMARY
+  name: AI - Missing Parameter Predictions Summary
+  domain: AI
+  report_code: ai-missing-parameter-predictions-summary
+  folder: ai
+  file_path: configs/reports/ai/ai_missing_parameter_predictions_summary.yaml
+  columns_count: 4
+  summary_only: true
+  api_endpoint: GET /api/v1/ai/ran-predictions/summary
+  production_eligible: false
+  verification_status: SOURCE_DERIVED
+- id: AI_RAN_UPGRADE_SUMMARY
+  name: AI - RAN Upgrade Summary
+  domain: AI
+  report_code: ai-ran-upgrade-summary
+  folder: ai
+  file_path: configs/reports/ai/ai_ran_upgrade_summary.yaml
+  columns_count: 20
+  summary_only: true
+  api_endpoint: GET /api/v1/ai/ran-upgrade/summary
+  production_eligible: false
+  verification_status: SOURCE_DERIVED
+- id: AUDIT_MISSING_REMARKS
+  name: RAN - Missing Remarks Audit
+  domain: RAN
+  report_code: missing-remarks
+  folder: audit
+  file_path: configs/reports/audit/audit_missing_remarks.yaml
+  columns_count: 0
+  phrase_only: true
+  api_endpoint: POST /api/v1/audit/reports/missing-remarks
+  production_eligible: false
+  verification_status: SOURCE_DERIVED
+- id: AUDIT_MISSING_FIELDS
+  name: RAN - Missing Field Audit
+  domain: RAN
+  report_code: missing-attributes
+  folder: audit
+  file_path: configs/reports/audit/audit_missing_fields.yaml
+  columns_count: 0
+  phrase_only: true
+  api_endpoint: POST /api/v1/audit/reports/missing-attributes
+  production_eligible: false
+  verification_status: SOURCE_DERIVED
+- id: AUDIT_HARDWARE_CONSISTENCY
+  name: RAN - Hardware Consistency Audit
+  domain: RAN
+  report_code: hardware-consistency
+  folder: audit
+  file_path: configs/reports/audit/audit_hardware_consistency.yaml
+  columns_count: 0
+  phrase_only: true
+  api_endpoint: POST /api/v1/audit/reports/hardware-consistency
+  production_eligible: false
+  verification_status: SOURCE_DERIVED
+- id: AUDIT_DUPLICATE_EQUIPMENT
+  name: RAN - Duplicate Equipment Audit
+  domain: RAN
+  report_code: hardware-duplicate
+  folder: audit
+  file_path: configs/reports/audit/audit_duplicate_equipment.yaml
+  columns_count: 0
+  phrase_only: true
+  api_endpoint: POST /api/v1/audit/reports/hardware-duplicate
+  production_eligible: false
+  verification_status: SOURCE_DERIVED
+- id: AUDIT_SITE_ID_INTEGRITY
+  name: RAN - Site ID Integrity Check
+  domain: RAN
+  report_code: site-id-validation
+  folder: audit
+  file_path: configs/reports/audit/audit_site_id_integrity.yaml
+  columns_count: 0
+  phrase_only: true
+  api_endpoint: POST /api/v1/audit/reports/site-id-validation
+  production_eligible: false
+  verification_status: SOURCE_DERIVED
+- id: AUDIT_CELL_RU_MAPPING
+  name: RAN - Cell to RU Mapping Audit
+  domain: RAN
+  report_code: cell-ru-mapping
+  folder: audit
+  file_path: configs/reports/audit/audit_cell_ru_mapping.yaml
+  columns_count: 0
+  phrase_only: true
+  api_endpoint: POST /api/v1/audit/reports/cell-ru-mapping
+  production_eligible: false
+  verification_status: SOURCE_DERIVED
+- id: AUDIT_IP_VALIDATION
+  name: RAN - IP Validation Audit
+  domain: RAN
+  report_code: ip-data-audit-report
+  folder: audit
+  file_path: configs/reports/audit/audit_ip_validation.yaml
+  columns_count: 0
+  phrase_only: true
+  api_endpoint: POST /api/v1/audit/reports/ip-data-audit-report
+  production_eligible: false
+  verification_status: SOURCE_DERIVED
+- id: AUDIT_DUPLICATE_IP
+  name: RAN - Duplicate IP Audit
+  domain: RAN
+  report_code: duplicate-ip-data-audit-report
+  folder: audit
+  file_path: configs/reports/audit/audit_duplicate_ip.yaml
+  columns_count: 0
+  phrase_only: true
+  api_endpoint: POST /api/v1/audit/reports/duplicate-ip-data-audit-report
+  production_eligible: false
+  verification_status: SOURCE_DERIVED
+- id: AUDIT_NOMENCLATURE
+  name: RAN - Nomenclature Audit
+  domain: RAN
+  report_code: nomenclature
+  folder: audit
+  file_path: configs/reports/audit/audit_nomenclature.yaml
+  columns_count: 0
+  phrase_only: true
+  api_endpoint: POST /api/v1/audit/reports/nomenclature
+  production_eligible: false
+  verification_status: SOURCE_DERIVED
+- id: AUDIT_DUPLICATE_NODE
+  name: RAN - Duplicate Node Audit
+  domain: RAN
+  report_code: duplicate-node
+  folder: audit
+  file_path: configs/reports/audit/audit_duplicate_node.yaml
+  columns_count: 0
+  phrase_only: true
+  api_endpoint: POST /api/v1/audit/reports/duplicate-node
+  production_eligible: false
+  verification_status: SOURCE_DERIVED
+- id: AUDIT_DUPLICATE_2G_CELL
+  name: RAN - 2G Duplicate Cell Audit
+  domain: RAN
+  report_code: duplicate-2g-cell
+  folder: audit
+  file_path: configs/reports/audit/audit_duplicate_2g_cell.yaml
+  columns_count: 0
+  phrase_only: true
+  api_endpoint: POST /api/v1/audit/reports/duplicate-2g-cell
+  production_eligible: false
+  verification_status: SOURCE_DERIVED
+- id: AUDIT_DUPLICATE_4G_CELL
+  name: RAN - 4G Duplicate Cell Audit
+  domain: RAN
+  report_code: duplicate-4g-cell
+  folder: audit
+  file_path: configs/reports/audit/audit_duplicate_4g_cell.yaml
+  columns_count: 0
+  phrase_only: true
+  api_endpoint: POST /api/v1/audit/reports/duplicate-4g-cell
+  production_eligible: false
+  verification_status: SOURCE_DERIVED
+- id: AUDIT_DUPLICATE_5G_CELL
+  name: RAN - 5G Duplicate Cell Audit
+  domain: RAN
+  report_code: duplicate-5g-cell
+  folder: audit
+  file_path: configs/reports/audit/audit_duplicate_5g_cell.yaml
+  columns_count: 0
+  phrase_only: true
+  api_endpoint: POST /api/v1/audit/reports/duplicate-5g-cell
+  production_eligible: false
+  verification_status: SOURCE_DERIVED
+- id: AUDIT_MAPPING_RULES
+  name: RAN - Mapping Rule Checker
+  domain: RAN
+  report_code: compliance
+  folder: audit
+  file_path: configs/reports/audit/audit_mapping_rules.yaml
+  columns_count: 35
+  phrase_only: true
+  api_endpoint: POST /api/v1/audit/reports/compliance
+  production_eligible: false
+  verification_status: SOURCE_DERIVED
+- id: MW_TXN_DUPLICATE_NODE_AUDIT
+  name: MW - TXN Duplicate Node Audit
+  domain: MW
+  report_code: txn-duplicate-node
+  folder: mw
+  file_path: configs/reports/mw/mw_txn_duplicate_node_audit.yaml
+  columns_count: 0
+  phrase_only: true
+  api_endpoint: POST /api/v1/audit/reports/TXN/txn-duplicate-node
+  production_eligible: false
+  verification_status: SOURCE_DERIVED
+- id: MW_NON_MATCHED_FREQUENCY
+  name: MW - Non-Matched Frequency Hop
+  domain: MW
+  report_code: txn-non-matched-freq
+  folder: mw
+  file_path: configs/reports/mw/mw_non_matched_frequency.yaml
+  columns_count: 28
+  phrase_only: true
+  api_endpoint: POST /api/v1/audit/reports/TXN/txn-non-matched-freq
+  production_eligible: false
+  verification_status: SOURCE_DERIVED
+- id: MW_MISSING_TXN_LINKS
+  name: MW - Missing Txn Links
+  domain: MW
+  report_code: txn-missing-txn-links
+  folder: mw
+  file_path: configs/reports/mw/mw_missing_txn_links.yaml
+  columns_count: 0
+  phrase_only: true
+  api_endpoint: POST /api/v1/audit/reports/TXN/txn-missing-txn-links
+  production_eligible: false
+  verification_status: SOURCE_DERIVED
+- id: MW_TXN_ORPHAN_NODES
+  name: MW - TXN Orphan Nodes
+  domain: MW
+  report_code: txn-orphan-nodes
+  folder: mw
+  file_path: configs/reports/mw/mw_txn_orphan_nodes.yaml
+  columns_count: 23
+  phrase_only: true
+  api_endpoint: POST /api/v1/audit/reports/TXN/txn-orphan-nodes
+  production_eligible: false
+  verification_status: SOURCE_DERIVED
+- id: MW_ORPHAN_TXN_LINKS
+  name: MW - Orphan Txn Links
+  domain: MW
+  report_code: txn-orphan-tnx-links
+  folder: mw
+  file_path: configs/reports/mw/mw_orphan_txn_links.yaml
+  columns_count: 0
+  phrase_only: true
+  api_endpoint: POST /api/v1/audit/reports/TXN/txn-orphan-tnx-links
+  production_eligible: false
+  verification_status: SOURCE_DERIVED
+- id: MW_NON_MATCHED_HOP_TYPE
+  name: MW - Non-Matched Hop Type
+  domain: MW
+  report_code: txn-non-matched-hop-type
+  folder: mw
+  file_path: configs/reports/mw/mw_non_matched_hop_type.yaml
+  columns_count: 28
+  phrase_only: true
+  api_endpoint: POST /api/v1/audit/reports/TXN/txn-non-matched-hop-type
+  production_eligible: false
+  verification_status: SOURCE_DERIVED
+- id: MW_NON_MATCHED_CHANNEL_BANDWIDTH
+  name: MW - Non-Matched Channel Bandwidth Hop
+  domain: MW
+  report_code: txn-non-matched-channel-spacing
+  folder: mw
+  file_path: configs/reports/mw/mw_non_matched_channel_bandwidth.yaml
+  columns_count: 28
+  phrase_only: true
+  api_endpoint: POST /api/v1/audit/reports/TXN/txn-non-matched-channel-spacing
+  production_eligible: false
+  verification_status: SOURCE_DERIVED
+- id: NH_NODES_MISSING_NAME
+  name: RAN - Nodes Missing Name
+  domain: RAN
+  report_code: node-discovery
+  folder: health
+  file_path: configs/reports/health/nh_nodes_missing_name.yaml
+  columns_count: 32
+  phrase_only: true
+  api_endpoint: POST /api/v1/network-health/reports/node-discovery
+  production_eligible: false
+  verification_status: SOURCE_DERIVED
+- id: NH_NODES_NO_CELL
+  name: RAN - Nodes With No Cell
+  domain: RAN
+  report_code: node-discovery
+  folder: health
+  file_path: configs/reports/health/nh_nodes_no_cell.yaml
+  columns_count: 32
+  phrase_only: true
+  api_endpoint: POST /api/v1/network-health/reports/node-discovery
+  production_eligible: false
+  verification_status: SOURCE_DERIVED
+- id: NH_NODES_NO_LINK
+  name: RAN - Nodes With No Link
+  domain: RAN
+  report_code: node-discovery
+  folder: health
+  file_path: configs/reports/health/nh_nodes_no_link.yaml
+  columns_count: 0
+  phrase_only: true
+  api_endpoint: POST /api/v1/network-health/reports/node-discovery
+  production_eligible: false
+  verification_status: SOURCE_DERIVED
+- id: NH_CELLS_MISSING_EARFCN
+  name: RAN - Cells Missing EARFCN
+  domain: RAN
+  report_code: cell-discovery
+  folder: health
+  file_path: configs/reports/health/nh_cells_missing_earfcn.yaml
+  columns_count: 0
+  phrase_only: true
+  api_endpoint: POST /api/v1/network-health/reports/cell-discovery
+  production_eligible: false
+  verification_status: SOURCE_DERIVED
+- id: NH_CELLS_MISSING_TAC
+  name: RAN - Cells Missing TAC
+  domain: RAN
+  report_code: cell-discovery
+  folder: health
+  file_path: configs/reports/health/nh_cells_missing_tac.yaml
+  columns_count: 0
+  phrase_only: true
+  api_endpoint: POST /api/v1/network-health/reports/cell-discovery
+  production_eligible: false
+  verification_status: SOURCE_DERIVED
+- id: NH_LINKS_NO_TRAFFIC
+  name: MW - Links With No Traffic
+  domain: MW
+  report_code: txn-link-no-traffic
+  folder: health
+  file_path: configs/reports/health/nh_links_no_traffic.yaml
+  columns_count: 0
+  phrase_only: true
+  api_endpoint: POST /api/v1/network-health/reports/txn-link-no-traffic
+  production_eligible: false
+  verification_status: SOURCE_DERIVED
+- id: NH_ORPHAN_LINKS
+  name: MW - Orphan Links
+  domain: MW
+  report_code: txn-link-orphan
+  folder: health
+  file_path: configs/reports/health/nh_orphan_links.yaml
+  columns_count: 0
+  phrase_only: true
+  api_endpoint: POST /api/v1/network-health/reports/txn-link-orphan
+  production_eligible: false
+  verification_status: SOURCE_DERIVED
+- id: NH_DEGRADED_RSL_LINKS
+  name: MW - Degraded RSL Links
+  domain: MW
+  report_code: txn-link-degraded-rsl
+  folder: health
+  file_path: configs/reports/health/nh_degraded_rsl_links.yaml
+  columns_count: 0
+  phrase_only: true
+  api_endpoint: POST /api/v1/network-health/reports/txn-link-degraded-rsl
+  production_eligible: false
+  verification_status: SOURCE_DERIVED
+- id: NH_NODES_MISSING_ABIS
+  name: RAN - Nodes Missing Abis IP
+  domain: RAN
+  report_code: network-ip-missing-plane
+  folder: health
+  file_path: configs/reports/health/nh_nodes_missing_abis.yaml
+  columns_count: 0
+  phrase_only: true
+  api_endpoint: POST /api/v1/network-health/reports/network-ip-missing-plane
+  production_eligible: false
+  verification_status: SOURCE_DERIVED
+- id: NH_NODES_MISSING_MPLANE
+  name: RAN - Nodes Missing M-Plane IP
+  domain: RAN
+  report_code: network-ip-missing-plane
+  folder: health
+  file_path: configs/reports/health/nh_nodes_missing_mplane.yaml
+  columns_count: 0
+  phrase_only: true
+  api_endpoint: POST /api/v1/network-health/reports/network-ip-missing-plane
+  production_eligible: false
+  verification_status: SOURCE_DERIVED
+- id: NH_NODES_MISSING_UPLANE
+  name: RAN - Nodes Missing U-Plane IP
+  domain: RAN
+  report_code: network-ip-missing-plane
+  folder: health
+  file_path: configs/reports/health/nh_nodes_missing_uplane.yaml
+  columns_count: 0
+  phrase_only: true
+  api_endpoint: POST /api/v1/network-health/reports/network-ip-missing-plane
+  production_eligible: false
+  verification_status: SOURCE_DERIVED
+- id: NH_NODES_MISSING_CPLANE
+  name: RAN - Nodes Missing C-Plane IP
+  domain: RAN
+  report_code: network-ip-missing-plane
+  folder: health
+  file_path: configs/reports/health/nh_nodes_missing_cplane.yaml
+  columns_count: 0
+  phrase_only: true
+  api_endpoint: POST /api/v1/network-health/reports/network-ip-missing-plane
+  production_eligible: false
+  verification_status: SOURCE_DERIVED
+- id: NH_IP_MISSING_GATEWAY
+  name: RAN - IPs Missing Gateway
+  domain: RAN
+  report_code: network-ip-audit
+  folder: health
+  file_path: configs/reports/health/nh_ip_missing_gateway.yaml
+  columns_count: 0
+  phrase_only: true
+  api_endpoint: POST /api/v1/network-health/reports/network-ip-audit
+  production_eligible: false
+  verification_status: SOURCE_DERIVED
+- id: NH_IP_MISSING_VLAN
+  name: RAN - IPs Missing VLAN
+  domain: RAN
+  report_code: network-ip-audit
+  folder: health
+  file_path: configs/reports/health/nh_ip_missing_vlan.yaml
+  columns_count: 0
+  phrase_only: true
+  api_endpoint: POST /api/v1/network-health/reports/network-ip-audit
+  production_eligible: false
+  verification_status: SOURCE_DERIVED
+- id: DASH_NEW_NODES
+  name: RAN - New Nodes
+  domain: RAN
+  report_code: new-nodes
+  folder: dashboard
+  file_path: configs/reports/dashboard/dash_new_nodes.yaml
+  columns_count: 32
+  phrase_only: true
+  api_endpoint: POST /api/kpis/new-nodes
+  production_eligible: false
+  verification_status: SOURCE_DERIVED
+- id: DASH_UPDATED_NODES
+  name: RAN - Updated Nodes
+  domain: RAN
+  report_code: updated-nodes
+  folder: dashboard
+  file_path: configs/reports/dashboard/dash_updated_nodes.yaml
+  columns_count: 32
+  phrase_only: true
+  api_endpoint: POST /api/kpis/updated-nodes
+  production_eligible: false
+  verification_status: SOURCE_DERIVED
+- id: DASH_REMOVED_NODES
+  name: RAN - Removed Nodes
+  domain: RAN
+  report_code: removed-nodes
+  folder: dashboard
+  file_path: configs/reports/dashboard/dash_removed_nodes.yaml
+  columns_count: 0
+  phrase_only: true
+  api_endpoint: POST /api/kpis/removed-nodes
+  production_eligible: false
+  verification_status: SOURCE_DERIVED
+- id: DASH_NON_UNIFORM_NODES
+  name: RAN - Non Uniform Nodes
+  domain: RAN
+  report_code: non-uniform-nodes
+  folder: dashboard
+  file_path: configs/reports/dashboard/dash_non_uniform_nodes.yaml
+  columns_count: 0
+  phrase_only: true
+  api_endpoint: POST /api/kpis/non-uniform-nodes
+  production_eligible: false
+  verification_status: SOURCE_DERIVED
+- id: DASH_NEW_HARDWARE
+  name: RAN - New Hardware
+  domain: RAN
+  report_code: new-inventory
+  folder: dashboard
+  file_path: configs/reports/dashboard/dash_new_hardware.yaml
+  columns_count: 0
+  phrase_only: true
+  api_endpoint: POST /api/kpis/new-inventory
+  production_eligible: false
+  verification_status: SOURCE_DERIVED
+- id: DASH_UPDATED_HARDWARE
+  name: RAN - Updated Hardware
+  domain: RAN
+  report_code: updated-inventory
+  folder: dashboard
+  file_path: configs/reports/dashboard/dash_updated_hardware.yaml
+  columns_count: 0
+  phrase_only: true
+  api_endpoint: POST /api/kpis/updated-inventory
+  production_eligible: false
+  verification_status: SOURCE_DERIVED
+- id: DASH_REMOVED_HARDWARE
+  name: RAN - Removed Hardware
+  domain: RAN
+  report_code: removed-inventory
+  folder: dashboard
+  file_path: configs/reports/dashboard/dash_removed_hardware.yaml
+  columns_count: 0
+  phrase_only: true
+  api_endpoint: POST /api/kpis/removed-inventory
+  production_eligible: false
+  verification_status: SOURCE_DERIVED
+- id: DASH_HARDWARE_MISSING_SERIAL
+  name: RAN - Hardware Missing Serial Number
+  domain: RAN
+  report_code: missing-sr-no
+  folder: dashboard
+  file_path: configs/reports/dashboard/dash_hardware_missing_serial.yaml
+  columns_count: 0
+  phrase_only: true
+  api_endpoint: POST /api/kpis/missing-sr-no
+  production_eligible: false
+  verification_status: SOURCE_DERIVED
+- id: DASH_NEW_SITES
+  name: RAN - New Sites
+  domain: RAN
+  report_code: new-sites
+  folder: dashboard
+  file_path: configs/reports/dashboard/dash_new_sites.yaml
+  columns_count: 0
+  phrase_only: true
+  api_endpoint: POST /api/kpis/new-sites
+  production_eligible: false
+  verification_status: SOURCE_DERIVED
+- id: DASH_UPDATED_SITES
+  name: RAN - Updated Sites
+  domain: RAN
+  report_code: updated-sites
+  folder: dashboard
+  file_path: configs/reports/dashboard/dash_updated_sites.yaml
+  columns_count: 0
+  phrase_only: true
+  api_endpoint: POST /api/kpis/updated-sites
+  production_eligible: false
+  verification_status: SOURCE_DERIVED
+- id: DASH_REMOVED_SITES
+  name: RAN - Removed Sites
+  domain: RAN
+  report_code: removed-sites
+  folder: dashboard
+  file_path: configs/reports/dashboard/dash_removed_sites.yaml
+  columns_count: 0
+  phrase_only: true
+  api_endpoint: POST /api/kpis/removed-sites
+  production_eligible: false
+  verification_status: SOURCE_DERIVED
+- id: DASH_STANDALONE_SITES_NO_GPS
+  name: RAN - Stand Alone Sites With No GPS
+  domain: RAN
+  report_code: stand-alone-no-gps
+  folder: dashboard
+  file_path: configs/reports/dashboard/dash_standalone_sites_no_gps.yaml
+  columns_count: 0
+  phrase_only: true
+  api_endpoint: POST /api/kpis/stand-alone-no-gps
+  production_eligible: false
+  verification_status: SOURCE_DERIVED
+- id: DASH_STANDALONE_RAN_SITES
+  name: RAN - Stand Alone RAN Sites
+  domain: RAN
+  report_code: stand-alone-ran
+  folder: dashboard
+  file_path: configs/reports/dashboard/dash_standalone_ran_sites.yaml
+  columns_count: 0
+  phrase_only: true
+  api_endpoint: POST /api/kpis/stand-alone-ran
+  production_eligible: false
+  verification_status: SOURCE_DERIVED
+- id: DASH_STANDALONE_SITES
+  name: RAN - Stand Alone Sites
+  domain: RAN
+  report_code: stand-alone
+  folder: dashboard
+  file_path: configs/reports/dashboard/dash_standalone_sites.yaml
+  columns_count: 0
+  phrase_only: true
+  api_endpoint: POST /api/kpis/stand-alone
+  production_eligible: false
+  verification_status: SOURCE_DERIVED
+- id: DASH_RAN_MATCHED_SITES
+  name: RAN - RAN Matched Sites
+  domain: RAN
+  report_code: ran-matched
+  folder: dashboard
+  file_path: configs/reports/dashboard/dash_ran_matched_sites.yaml
+  columns_count: 0
+  phrase_only: true
+  api_endpoint: POST /api/kpis/ran-matched
+  production_eligible: false
+  verification_status: SOURCE_DERIVED
+- id: DASH_SITES_NO_GPS
+  name: RAN - Sites With No GPS
+  domain: RAN
+  report_code: sites-no-gps
+  folder: dashboard
+  file_path: configs/reports/dashboard/dash_sites_no_gps.yaml
+  columns_count: 0
+  phrase_only: true
+  api_endpoint: POST /api/kpis/sites-no-gps
+  production_eligible: false
+  verification_status: SOURCE_DERIVED
+- id: DASH_NEW_CELLS
+  name: RAN - New Cells
+  domain: RAN
+  report_code: new-cells
+  folder: dashboard
+  file_path: configs/reports/dashboard/dash_new_cells.yaml
+  columns_count: 0
+  phrase_only: true
+  api_endpoint: POST /api/kpis/new-cells
+  production_eligible: false
+  verification_status: SOURCE_DERIVED
+- id: DASH_UPDATED_CELLS
+  name: RAN - Updated Cells
+  domain: RAN
+  report_code: updated-cells
+  folder: dashboard
+  file_path: configs/reports/dashboard/dash_updated_cells.yaml
+  columns_count: 0
+  phrase_only: true
+  api_endpoint: POST /api/kpis/updated-cells
+  production_eligible: false
+  verification_status: SOURCE_DERIVED
+- id: DASH_REMOVED_CELLS
+  name: RAN - Removed Cells
+  domain: RAN
+  report_code: removed-cells
+  folder: dashboard
+  file_path: configs/reports/dashboard/dash_removed_cells.yaml
+  columns_count: 0
+  phrase_only: true
+  api_endpoint: POST /api/kpis/removed-cells
+  production_eligible: false
+  verification_status: SOURCE_DERIVED
+- id: DASH_NON_UNIFORM_CELLS
+  name: RAN - Non Uniform Cells
+  domain: RAN
+  report_code: non-uniform-cells
+  folder: dashboard
+  file_path: configs/reports/dashboard/dash_non_uniform_cells.yaml
+  columns_count: 0
+  phrase_only: true
+  api_endpoint: POST /api/kpis/non-uniform-cells
+  production_eligible: false
+  verification_status: SOURCE_DERIVED
+- id: DASH_CELLS_MISSING_LAC
+  name: RAN - Cells Missing LAC
+  domain: RAN
+  report_code: missing-lac
+  folder: dashboard
+  file_path: configs/reports/dashboard/dash_cells_missing_lac.yaml
+  columns_count: 0
+  phrase_only: true
+  api_endpoint: POST /api/kpis/missing-lac
+  production_eligible: false
+  verification_status: SOURCE_DERIVED
+- id: DASH_NEW_NMS
+  name: NMS - New NMS
+  domain: NMS
+  report_code: new-discovered-nms
+  folder: dashboard
+  file_path: configs/reports/dashboard/dash_new_nms.yaml
+  columns_count: 0
+  phrase_only: true
+  api_endpoint: POST /api/kpis/new-discovered-nms
+  production_eligible: false
+  verification_status: SOURCE_DERIVED
+- id: DASH_UPDATED_NMS
+  name: NMS - Updated NMS
+  domain: NMS
+  report_code: updated-nms
+  folder: dashboard
+  file_path: configs/reports/dashboard/dash_updated_nms.yaml
+  columns_count: 0
+  phrase_only: true
+  api_endpoint: POST /api/kpis/updated-nms
+  production_eligible: false
+  verification_status: SOURCE_DERIVED
+- id: DASH_DELETED_NMS
+  name: NMS - Deleted NMS
+  domain: NMS
+  report_code: deleted-nms
+  folder: dashboard
+  file_path: configs/reports/dashboard/dash_deleted_nms.yaml
+  columns_count: 0
+  phrase_only: true
+  api_endpoint: POST /api/kpis/deleted-nms
+  production_eligible: false
+  verification_status: SOURCE_DERIVED
+- id: DASH_NEW_LINKS
+  name: MW - New Links
+  domain: MW
+  report_code: new-trans-link
+  folder: dashboard
+  file_path: configs/reports/dashboard/dash_new_links.yaml
+  columns_count: 0
+  phrase_only: true
+  api_endpoint: POST /api/kpis/new-trans-link
+  production_eligible: false
+  verification_status: SOURCE_DERIVED
+- id: DASH_UPDATED_LINKS
+  name: MW - Updated Links
+  domain: MW
+  report_code: updated-link
+  folder: dashboard
+  file_path: configs/reports/dashboard/dash_updated_links.yaml
+  columns_count: 0
+  phrase_only: true
+  api_endpoint: POST /api/kpis/updated-link
+  production_eligible: false
+  verification_status: SOURCE_DERIVED
+- id: DASH_REMOVED_LINKS
+  name: MW - Removed Links
+  domain: MW
+  report_code: removed-link
+  folder: dashboard
+  file_path: configs/reports/dashboard/dash_removed_links.yaml
+  columns_count: 0
+  phrase_only: true
+  api_endpoint: POST /api/kpis/removed-link
+  production_eligible: false
+  verification_status: SOURCE_DERIVED
+- id: DASH_MODIFIED_LINKS
+  name: MW - Modified Links
+  domain: MW
+  report_code: modified-link
+  folder: dashboard
+  file_path: configs/reports/dashboard/dash_modified_links.yaml
+  columns_count: 0
+  phrase_only: true
+  api_endpoint: POST /api/kpis/modified-link
+  production_eligible: false
+  verification_status: SOURCE_DERIVED
+- id: SITE_TOPOLOGY
+  name: Stitching - Site Topology
+  domain: Stitching
+  report_code: site-topology
+  folder: lookup
+  file_path: configs/reports/lookup/site_topology.yaml
+  columns_count: 24
+  phrase_only: true
+  api_endpoint: GET /api/v1/stitching/site/{siteId}/topology
+  production_eligible: false
+  verification_status: SOURCE_DERIVED
+- id: SITE_MAP
+  name: Stitching - Site Map
+  domain: Stitching
+  report_code: site-map
+  folder: lookup
+  file_path: configs/reports/lookup/site_map.yaml
+  columns_count: 15
+  phrase_only: true
+  api_endpoint: GET /api/v1/stitching/map/node/{siteId}
+  production_eligible: false
+  verification_status: SOURCE_DERIVED
+- id: NODE_DEPENDENT_SITES
+  name: Stitching - Dependent Sites
+  domain: Stitching
+  report_code: node-dependent-sites
+  folder: lookup
+  file_path: configs/reports/lookup/node_dependent_sites.yaml
+  columns_count: 0
+  phrase_only: true
+  api_endpoint: GET /api/v1/stitching/node/dependent-sites
+  production_eligible: false
+  verification_status: SOURCE_DERIVED
+- id: MW_LINK_DEGRADATION_TREND
+  name: MW - Link Degradation Trend
+  domain: MW
+  report_code: mw-link-degradation-trend
+  folder: lookup
+  file_path: configs/reports/lookup/mw_link_degradation_trend.yaml
+  columns_count: 0
+  phrase_only: true
+  api_endpoint: GET /api/v1/ai/mw-degradation/link/{linkId}/trend
   production_eligible: false
   verification_status: SOURCE_DERIVED
 reconciliation_anomalies:

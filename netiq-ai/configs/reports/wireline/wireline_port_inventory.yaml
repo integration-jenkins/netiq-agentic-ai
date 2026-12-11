@@ -26,8 +26,8 @@ api:
   paged: true
   page_size: 50
   read_only: true
-  production_eligible: true
-  verification_status: VERIFIED
+  production_eligible: false
+  verification_status: UNVERIFIED
   controller: ReportController.java
   vendor_filter: false
 columns:

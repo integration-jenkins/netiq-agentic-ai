@@ -1,0 +1,23 @@
+{
+  "totalSites": 12,
+  "stitched": 12,
+  "partial": 12,
+  "unresolved": 12,
+  "errorCount": 12,
+  "stitchedPct": 12.5,
+  "partialPct": 12.5,
+  "unresolvedPct": 12.5,
+  "aiSuggested": 12,
+  "aiSuggestedPct": 12.5,
+  "avgConfidence": 12.5,
+  "sites4g": 12,
+  "sites5g": 12,
+  "sites2g": 12,
+  "cplaneServices": 12,
+  "uplaneServices": 12,
+  "mwLinks": 12,
+  "ubrLinks": 12,
+  "ftthLinks": 12,
+  "wirelineLinks": 12,
+  "totalRecords": 12
+}

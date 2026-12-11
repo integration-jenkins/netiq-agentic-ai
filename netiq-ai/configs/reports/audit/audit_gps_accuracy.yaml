@@ -1,0 +1,138 @@
+id: AUDIT_GPS_ACCURACY
+name: RAN - GPS Audit
+description: RAN nodes whose GPS location is missing or wrong (the GPS Accuracy Audit).
+domain: RAN
+report_code: audit-gps-accuracy
+file_path: configs/reports/audit/audit_gps_accuracy.yaml
+source_provenance:
+  worksheet: null
+  row_number: null
+  source_evidence: GET /api/audit/gps-validation (NETIQ Java 20 Nov build; reply read on local NETIQ 11 Dec)
+  notes: Set up from the live probe of all NETIQ read APIs (11 Dec).
+verification:
+  report_identity: SOURCE_DERIVED
+  api_method_path: SOURCE_DERIVED
+  field_mapping: SOURCE_DERIVED
+  request_parameters: SOURCE_DERIVED
+  response_schema: UNVERIFIED
+  pagination: UNVERIFIED
+  business_rules: UNVERIFIED
+  authorization: UNVERIFIED
+api:
+  method: GET
+  path: /api/audit/gps-validation
+  path_template: /api/audit/gps-validation
+  request_dto: Query parameters
+  paged: true
+  page_size: 50
+  read_only: true
+  production_eligible: true
+  verification_status: VERIFIED
+  controller: see source_evidence
+  vendor_filter: true
+columns:
+- ui_column_id: circle
+  ui_header: Circle
+  dto_accessor: circle
+  db_column_name: null
+  data_type: null
+  verification_status: SOURCE_DERIVED
+- ui_column_id: nodeId
+  ui_header: Node Id
+  dto_accessor: nodeId
+  db_column_name: null
+  data_type: null
+  verification_status: SOURCE_DERIVED
+- ui_column_id: nodeName
+  ui_header: Node Name
+  dto_accessor: nodeName
+  db_column_name: null
+  data_type: null
+  verification_status: SOURCE_DERIVED
+- ui_column_id: nodeType
+  ui_header: Node Type
+  dto_accessor: nodeType
+  db_column_name: null
+  data_type: null
+  verification_status: SOURCE_DERIVED
+- ui_column_id: latitude
+  ui_header: Latitude
+  dto_accessor: latitude
+  db_column_name: null
+  data_type: null
+  verification_status: SOURCE_DERIVED
+- ui_column_id: longitude
+  ui_header: Longitude
+  dto_accessor: longitude
+  db_column_name: null
+  data_type: null
+  verification_status: SOURCE_DERIVED
+- ui_column_id: siteId
+  ui_header: Site Id
+  dto_accessor: siteId
+  db_column_name: null
+  data_type: null
+  verification_status: SOURCE_DERIVED
+- ui_column_id: status
+  ui_header: Status
+  dto_accessor: status
+  db_column_name: null
+  data_type: null
+  verification_status: SOURCE_DERIVED
+- ui_column_id: vendor
+  ui_header: Vendor
+  dto_accessor: vendor
+  db_column_name: null
+  data_type: null
+  verification_status: SOURCE_DERIVED
+- ui_column_id: emsIp
+  ui_header: Ems Ip
+  dto_accessor: emsIp
+  db_column_name: null
+  data_type: null
+  verification_status: SOURCE_DERIVED
+- ui_column_id: emsName
+  ui_header: Ems Name
+  dto_accessor: emsName
+  db_column_name: null
+  data_type: null
+  verification_status: SOURCE_DERIVED
+- ui_column_id: insertDate
+  ui_header: Insert Date
+  dto_accessor: insertDate
+  db_column_name: null
+  data_type: null
+  verification_status: SOURCE_DERIVED
+- ui_column_id: updateDate
+  ui_header: Update Date
+  dto_accessor: updateDate
+  db_column_name: null
+  data_type: null
+  verification_status: SOURCE_DERIVED
+filters:
+- name: circle
+  type: string
+  required: false
+  guidance: Server-side circle scope
+- name: vendor
+  type: string
+  required: false
+  guidance: Vendor filter where applicable
+- name: technology
+  type: string
+  required: false
+  guidance: Technology (e.g. 2G, 4G, 5G)
+response_mapping:
+  rows_path: content
+  total_path: totalElements
+  page_path: number
+  size_path: size
+  has_next_path: hasNext
+  status_path: success
+  error_path: message
+  data_version_path: null
+  data_as_of_path: null
+  field_aliases: {}
+  only_listed_columns: true
+circle_scope: server_side
+empty_result_message: No Data Found!!

@@ -1,0 +1,12 @@
+{
+  "totalCells": 12,
+  "matchingBaseline": 12,
+  "deviatedCells": 12,
+  "highSeverity": 12,
+  "mediumSeverity": 12,
+  "lowSeverity": 12,
+  "baselineNotAvailable": 12,
+  "nbIotCells": 12,
+  "validationAccuracy": 12.5,
+  "lastUpdated": null
+}

@@ -81,6 +81,20 @@ def extract_dotted_path(data: Any, path: str | None, default: Any = None) -> Any
     return curr
 
 
+def _group_rows(raw_json: Any, rows_path: str, group_field: str) -> list | None:
+    """Rows from every group of a nested reply: 'summary.*.kpis' takes the kpis list of each summary section (the
+    NETIQ dashboard), and each row gets the section's readable name in `group_field`."""
+    head, _, tail = rows_path.partition(".*")
+    groups = extract_dotted_path(raw_json, head)
+    if not isinstance(groups, dict):
+        return None
+    rows = []
+    for key, group in groups.items():
+        items = extract_dotted_path(group, tail.lstrip(".")) if tail else group
+        rows += [{group_field: str(key).replace("_", " ").title(), **r} for r in (items or []) if isinstance(r, dict)]
+    return rows
+
+
 class BaseResponseAdapter:
     """Base response adapter providing core normalization utilities.
     
@@ -183,6 +197,10 @@ class PaginatedInventoryResponseAdapter(BaseResponseAdapter):
         Raises:
             MalformedResponseError: If JSON structure does not match expected schema.
         """
+        rows_path = self.mapping.get("rows_path", "data")
+        if isinstance(raw_json, list) and rows_path == ".":  # the reply itself is the list of rows (daily change trend)
+            raw_json = {"_rows": raw_json}
+            rows_path = "_rows"
         if not isinstance(raw_json, dict):
             raise MalformedResponseError(f"Expected JSON object response, got {type(raw_json).__name__}")
 
@@ -200,9 +218,15 @@ class PaginatedInventoryResponseAdapter(BaseResponseAdapter):
             raise NetiqReportError(f"NETIQ reported an error: {message_val}")
 
         # Extract record rows from configured path
-        rows_path = self.mapping.get("rows_path", "data")
         # "." = the whole reply is one row (a summary object such as the daily network change summary)
-        raw_rows = [raw_json] if rows_path == "." else extract_dotted_path(raw_json, rows_path)
+        if rows_path == ".":
+            raw_rows = [raw_json]
+        elif ".*" in rows_path:
+            raw_rows = _group_rows(raw_json, rows_path, self.mapping.get("group_field") or "group")
+        else:
+            raw_rows = extract_dotted_path(raw_json, rows_path)
+            if isinstance(raw_rows, dict):  # the path points at one object (a summary's "counts"): one row
+                raw_rows = [raw_rows]
 
         if raw_rows is None:
             if is_empty_message or status_val is False:
@@ -227,7 +251,8 @@ class PaginatedInventoryResponseAdapter(BaseResponseAdapter):
         has_next_path = self.mapping.get("has_next_path", "hasNext")
 
         total_records = extract_dotted_path(raw_json, total_path)
-        if total_records is None:
+        one_object = rows_path == "." or isinstance(extract_dotted_path(raw_json, rows_path), dict)
+        if total_records is None and not one_object:  # in a one-object summary, "total" is a count, not the page total
             # Check secondary fallback paths for alternative backend wrappers
             total_records = extract_dotted_path(raw_json, "totalRecords") or extract_dotted_path(raw_json, "total")
 

@@ -13,15 +13,17 @@ Key Guarantees:
    alphanumeric characters, hyphens, and underscores (`^[a-zA-Z0-9_\-]+$`).
 3. Anti-Traversal & Sanitization: Rejects path traversal (`..`), backslashes, embedded
    query strings (`?`), or URL fragments (`#`).
-4. Mutation Exclusion: Blocks SQL consoles (`DbConsoleController`), ETL imports,
-   cache evictions, model training endpoints, and bulk exports.
+4. Write Block: `blocked_apis` lists every NETIQ API that changes data (imports, refreshes,
+   cache clears, scheduler, export jobs, uploads, training, settings) plus the SQL console and
+   server logs. It is checked BEFORE the allowed list, so no allowed `{template}` can reach one.
+   Every NETIQ read API is on the allowed list (LIVE still needs the live check, point 5).
 5. Fail-Closed LIVE Gate: Gated behind `contract_status == 'VERIFIED'` and
    `production_eligible == True`. In Stage 1, LIVE mode execution is strictly blocked.
 """
 
 import re
 from typing import Any
-from src.settings.loader import load_allowed_apis_config
+from src.settings.loader import load_allowed_apis_config, load_blocked_apis_config
 
 
 class SecurityViolationError(Exception):
@@ -46,9 +48,15 @@ class AllowlistPolicy:
         
         Args:
             config: Optional list of allowlist dictionaries. If None, loads from
-                    `configs/allowed_apis.yaml`.
+                    `configs/allowed_apis.yaml`. The block list always comes from that file.
         """
         self._allowed_apis = config if config is not None else load_allowed_apis_config()
+        # Block templates are wider than allow ones: {x} = any one segment, ** = anything; case ignored
+        self._blocked = [
+            (b["method"].upper(),
+             re.compile("^" + re.sub(r"\{[^}]+\}", "[^/]+", b["path_template"]).replace("**", ".*") + "$", re.I), b)
+            for b in load_blocked_apis_config()
+        ]
         self._compiled_templates = []
         
         # Precompile exact path templates
@@ -61,6 +69,15 @@ class AllowlistPolicy:
             regex_str = "^" + re.sub(r"\{[a-zA-Z0-9_]+\}", r"[a-zA-Z0-9_\-]+", template) + "$"
             compiled = re.compile(regex_str)
             self._compiled_templates.append((method, template, compiled, api))
+
+    def blocked(self, method: str, path: str) -> dict[str, Any] | None:
+        """The block-list entry this call hits (an API that changes data on NETIQ), or None."""
+        norm_method = (method or "").strip().upper()
+        norm_path = re.sub(r"/+", "/", (path or "").strip()).rstrip("/")
+        for b_method, b_regex, spec in self._blocked:
+            if b_method in (norm_method, "ANY") and b_regex.match(norm_path):
+                return spec
+        return None
 
     def evaluate(self, method: str, path: str, mode: str = "MOCK") -> dict[str, Any]:
         """Evaluate a candidate request against the allowlist.
@@ -84,6 +101,14 @@ class AllowlistPolicy:
         # Perimeter Check 1: Reject path traversal, query injections, and fragments
         if ".." in norm_path or "\\" in norm_path or "?" in norm_path or "#" in norm_path:
             raise SecurityViolationError(f"Malformed or unsafe path detected: '{norm_path}'")
+
+        # Perimeter Check 1b: never an API that changes data, whatever the allowed list says
+        hit = self.blocked(norm_method, norm_path)
+        if hit:
+            raise SecurityViolationError(
+                f"Access denied: [{norm_method} {norm_path}] changes data on NETIQ ({hit.get('reason')}); "
+                "the chatbot only reads."
+            )
 
         # Perimeter Check 2: Match method and compiled path template
         matched_spec = None

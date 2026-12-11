@@ -1,0 +1,182 @@
+id: AI_RAN_UPGRADE_SUMMARY
+name: AI - RAN Upgrade Summary
+description: "RAN upgrade counts: sites analysed, ready to upgrade, software upgrade, hardware replacement, partial."
+domain: AI
+report_code: ai-ran-upgrade-summary
+file_path: configs/reports/ai/ai_ran_upgrade_summary.yaml
+source_provenance:
+  worksheet: null
+  row_number: null
+  source_evidence: GET /api/v1/ai/ran-upgrade/summary (NETIQ Java 20 Nov build; reply read on local NETIQ 11 Dec)
+  notes: Set up from the live probe of all NETIQ read APIs (11 Dec).
+verification:
+  report_identity: SOURCE_DERIVED
+  api_method_path: SOURCE_DERIVED
+  field_mapping: SOURCE_DERIVED
+  request_parameters: SOURCE_DERIVED
+  response_schema: UNVERIFIED
+  pagination: UNVERIFIED
+  business_rules: UNVERIFIED
+  authorization: UNVERIFIED
+api:
+  method: GET
+  path: /api/v1/ai/ran-upgrade/summary
+  path_template: /api/v1/ai/ran-upgrade/summary
+  request_dto: Query parameters
+  paged: false
+  page_size: 50
+  read_only: true
+  production_eligible: true
+  verification_status: VERIFIED
+  controller: see source_evidence
+  param_names:
+    technology: tech
+  vendor_filter: true
+columns:
+- ui_column_id: totalSitesAnalysed
+  ui_header: Total Sites Analysed
+  dto_accessor: totalSitesAnalysed
+  db_column_name: null
+  data_type: null
+  verification_status: SOURCE_DERIVED
+- ui_column_id: readyToUpgradeCount
+  ui_header: Ready To Upgrade Count
+  dto_accessor: readyToUpgradeCount
+  db_column_name: null
+  data_type: null
+  verification_status: SOURCE_DERIVED
+- ui_column_id: swUpgradeRequiredCount
+  ui_header: Sw Upgrade Required Count
+  dto_accessor: swUpgradeRequiredCount
+  db_column_name: null
+  data_type: null
+  verification_status: SOURCE_DERIVED
+- ui_column_id: hwReplacementRequiredCount
+  ui_header: Hw Replacement Required Count
+  dto_accessor: hwReplacementRequiredCount
+  db_column_name: null
+  data_type: null
+  verification_status: SOURCE_DERIVED
+- ui_column_id: partialUpgradeCount
+  ui_header: Partial Upgrade Count
+  dto_accessor: partialUpgradeCount
+  db_column_name: null
+  data_type: null
+  verification_status: SOURCE_DERIVED
+- ui_column_id: unknownHardwareCount
+  ui_header: Unknown Hardware Count
+  dto_accessor: unknownHardwareCount
+  db_column_name: null
+  data_type: null
+  verification_status: SOURCE_DERIVED
+- ui_column_id: targetSitesCount
+  ui_header: Target Sites Count
+  dto_accessor: targetSitesCount
+  db_column_name: null
+  data_type: null
+  verification_status: SOURCE_DERIVED
+- ui_column_id: ghostNodeCount
+  ui_header: Ghost Node Count
+  dto_accessor: ghostNodeCount
+  db_column_name: null
+  data_type: null
+  verification_status: SOURCE_DERIVED
+- ui_column_id: siteNoLongerPresentCount
+  ui_header: Site No Longer Present Count
+  dto_accessor: siteNoLongerPresentCount
+  db_column_name: null
+  data_type: null
+  verification_status: SOURCE_DERIVED
+- ui_column_id: gpsValidSitesCount
+  ui_header: Gps Valid Sites Count
+  dto_accessor: gpsValidSitesCount
+  db_column_name: null
+  data_type: null
+  verification_status: SOURCE_DERIVED
+- ui_column_id: gpsExcludedSitesCount
+  ui_header: Gps Excluded Sites Count
+  dto_accessor: gpsExcludedSitesCount
+  db_column_name: null
+  data_type: null
+  verification_status: SOURCE_DERIVED
+- ui_column_id: p1CriticalGapCount
+  ui_header: P1 Critical Gap Count
+  dto_accessor: p1CriticalGapCount
+  db_column_name: null
+  data_type: null
+  verification_status: SOURCE_DERIVED
+- ui_column_id: p2SwHighImpactCount
+  ui_header: P2 Sw High Impact Count
+  dto_accessor: p2SwHighImpactCount
+  db_column_name: null
+  data_type: null
+  verification_status: SOURCE_DERIVED
+- ui_column_id: p3ClusterCandidateCount
+  ui_header: P3 Cluster Candidate Count
+  dto_accessor: p3ClusterCandidateCount
+  db_column_name: null
+  data_type: null
+  verification_status: SOURCE_DERIVED
+- ui_column_id: p4LegacyIslandSitesCount
+  ui_header: P4 Legacy Island Sites Count
+  dto_accessor: p4LegacyIslandSitesCount
+  db_column_name: null
+  data_type: null
+  verification_status: SOURCE_DERIVED
+- ui_column_id: p5IsolatedCount
+  ui_header: P5 Isolated Count
+  dto_accessor: p5IsolatedCount
+  db_column_name: null
+  data_type: null
+  verification_status: SOURCE_DERIVED
+- ui_column_id: p0InsufficientGpsCount
+  ui_header: P0 Insufficient Gps Count
+  dto_accessor: p0InsufficientGpsCount
+  db_column_name: null
+  data_type: null
+  verification_status: SOURCE_DERIVED
+- ui_column_id: detectedLegacyIslandsCount
+  ui_header: Detected Legacy Islands Count
+  dto_accessor: detectedLegacyIslandsCount
+  db_column_name: null
+  data_type: null
+  verification_status: SOURCE_DERIVED
+- ui_column_id: detectedUpgradeCorridorsCount
+  ui_header: Detected Upgrade Corridors Count
+  dto_accessor: detectedUpgradeCorridorsCount
+  db_column_name: null
+  data_type: null
+  verification_status: SOURCE_DERIVED
+- ui_column_id: lastIngestedTimestamp
+  ui_header: Last Ingested Timestamp
+  dto_accessor: lastIngestedTimestamp
+  db_column_name: null
+  data_type: null
+  verification_status: SOURCE_DERIVED
+filters:
+- name: circle
+  type: string
+  required: false
+  guidance: Server-side circle scope
+- name: vendor
+  type: string
+  required: false
+  guidance: Vendor filter where applicable
+- name: technology
+  type: string
+  required: false
+  guidance: Technology (e.g. 2G, 4G, 5G)
+response_mapping:
+  rows_path: .
+  total_path: pagination.totalRecords
+  page_path: pagination.page
+  size_path: pagination.size
+  has_next_path: hasNext
+  status_path: success
+  error_path: message
+  data_version_path: null
+  data_as_of_path: null
+  field_aliases: {}
+  only_listed_columns: true
+circle_scope: server_side
+empty_result_message: No Data Found!!

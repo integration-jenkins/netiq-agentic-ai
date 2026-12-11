@@ -1,0 +1,198 @@
+id: MW_TXN_ORPHAN_NODES
+name: MW - TXN Orphan Nodes
+description: Transmission nodes with no link to the rest of the network.
+domain: MW
+report_code: txn-orphan-nodes
+file_path: configs/reports/mw/mw_txn_orphan_nodes.yaml
+source_provenance:
+  worksheet: null
+  row_number: null
+  source_evidence: POST /api/v1/audit/reports/TXN/txn-orphan-nodes (AuditReportController, NETIQ Java 20 Nov build)
+  notes: Columns read from the local NETIQ reply (11 Dec).
+verification:
+  report_identity: SOURCE_DERIVED
+  api_method_path: SOURCE_DERIVED
+  request_parameters: SOURCE_DERIVED
+  field_mapping: SOURCE_DERIVED
+  response_schema: UNVERIFIED
+  pagination: UNVERIFIED
+  business_rules: UNVERIFIED
+  authorization: UNVERIFIED
+api:
+  method: POST
+  path: /api/v1/audit/reports/TXN/txn-orphan-nodes
+  path_template: /api/v1/audit/reports/TXN/{type}
+  request_dto: DataRequest
+  paged: true
+  page_size: 50
+  read_only: true
+  production_eligible: true
+  verification_status: VERIFIED
+  controller: AuditReportController.java
+  vendor_filter: true
+columns:
+- ui_column_id: circle
+  ui_header: Circle
+  dto_accessor: circle
+  db_column_name: null
+  data_type: null
+  verification_status: SOURCE_DERIVED
+- ui_column_id: vendor
+  ui_header: Vendor
+  dto_accessor: vendor
+  db_column_name: null
+  data_type: null
+  verification_status: SOURCE_DERIVED
+- ui_column_id: nodeId
+  ui_header: Node Id
+  dto_accessor: nodeId
+  db_column_name: null
+  data_type: null
+  verification_status: SOURCE_DERIVED
+- ui_column_id: nodeName
+  ui_header: Node Name
+  dto_accessor: nodeName
+  db_column_name: null
+  data_type: null
+  verification_status: SOURCE_DERIVED
+- ui_column_id: status
+  ui_header: Status
+  dto_accessor: status
+  db_column_name: null
+  data_type: null
+  verification_status: SOURCE_DERIVED
+- ui_column_id: siteId
+  ui_header: Site Id
+  dto_accessor: siteId
+  db_column_name: null
+  data_type: null
+  verification_status: SOURCE_DERIVED
+- ui_column_id: nodeType
+  ui_header: Node Type
+  dto_accessor: nodeType
+  db_column_name: null
+  data_type: null
+  verification_status: SOURCE_DERIVED
+- ui_column_id: swVersion
+  ui_header: Sw Version
+  dto_accessor: swVersion
+  db_column_name: null
+  data_type: null
+  verification_status: SOURCE_DERIVED
+- ui_column_id: hwVersion
+  ui_header: Hw Version
+  dto_accessor: hwVersion
+  db_column_name: null
+  data_type: null
+  verification_status: SOURCE_DERIVED
+- ui_column_id: nodeCategory
+  ui_header: Node Category
+  dto_accessor: nodeCategory
+  db_column_name: null
+  data_type: null
+  verification_status: SOURCE_DERIVED
+- ui_column_id: nmsIp
+  ui_header: Nms Ip
+  dto_accessor: nmsIp
+  db_column_name: null
+  data_type: null
+  verification_status: SOURCE_DERIVED
+- ui_column_id: nmsName
+  ui_header: Nms Name
+  dto_accessor: nmsName
+  db_column_name: null
+  data_type: null
+  verification_status: SOURCE_DERIVED
+- ui_column_id: missingNodeName
+  ui_header: Missing Node Name
+  dto_accessor: missingNodeName
+  db_column_name: null
+  data_type: null
+  verification_status: SOURCE_DERIVED
+- ui_column_id: updatedFlag
+  ui_header: Updated Flag
+  dto_accessor: updatedFlag
+  db_column_name: null
+  data_type: null
+  verification_status: SOURCE_DERIVED
+- ui_column_id: versionId
+  ui_header: Version Id
+  dto_accessor: versionId
+  db_column_name: null
+  data_type: null
+  verification_status: SOURCE_DERIVED
+- ui_column_id: technology
+  ui_header: Technology
+  dto_accessor: technology
+  db_column_name: null
+  data_type: null
+  verification_status: SOURCE_DERIVED
+- ui_column_id: createdDate
+  ui_header: Created Date
+  dto_accessor: createdDate
+  db_column_name: null
+  data_type: null
+  verification_status: SOURCE_DERIVED
+- ui_column_id: lastUpdatedDate
+  ui_header: Last Updated Date
+  dto_accessor: lastUpdatedDate
+  db_column_name: null
+  data_type: null
+  verification_status: SOURCE_DERIVED
+- ui_column_id: duplicateNodeId
+  ui_header: Duplicate Node Id
+  dto_accessor: duplicateNodeId
+  db_column_name: null
+  data_type: null
+  verification_status: SOURCE_DERIVED
+- ui_column_id: duplicateNodeName
+  ui_header: Duplicate Node Name
+  dto_accessor: duplicateNodeName
+  db_column_name: null
+  data_type: null
+  verification_status: SOURCE_DERIVED
+- ui_column_id: duplicateReason
+  ui_header: Duplicate Reason
+  dto_accessor: duplicateReason
+  db_column_name: null
+  data_type: null
+  verification_status: SOURCE_DERIVED
+- ui_column_id: duplicateCategory
+  ui_header: Duplicate Category
+  dto_accessor: duplicateCategory
+  db_column_name: null
+  data_type: null
+  verification_status: SOURCE_DERIVED
+- ui_column_id: duplicateCount
+  ui_header: Duplicate Count
+  dto_accessor: duplicateCount
+  db_column_name: null
+  data_type: null
+  verification_status: SOURCE_DERIVED
+filters:
+- name: circle
+  type: string
+  required: false
+  guidance: Server-side circle scope
+- name: vendor
+  type: string
+  required: false
+  guidance: Vendor filter where applicable
+- name: technology
+  type: string
+  required: false
+  guidance: Technology (e.g. 2G, 4G, 5G)
+response_mapping:
+  rows_path: data
+  total_path: total
+  page_path: pagination.page
+  size_path: pagination.size
+  has_next_path: hasNext
+  status_path: success
+  error_path: message
+  data_version_path: null
+  data_as_of_path: null
+  field_aliases: {}
+  only_listed_columns: true
+circle_scope: server_side
+empty_result_message: No Data Found!!

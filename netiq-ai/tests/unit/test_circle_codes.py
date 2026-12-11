@@ -26,6 +26,7 @@ from src.security.sql_guard import OracleSQLGuard
     ("Show 4G cells in Punjab", ["PB"]),
     ("Show 4G cells in DL", ["DL"]),
     ("Retrieve MW capacity hop report for Pune", ["MH"]),  # a city: the circle it is in (NETIQ team benchmark)
+    ("DL1234_L1800_1 ka PCI aur TAC kya hai", ["DL"]),  # Hinglish "ka" means "of", not Karnataka
 ])
 def test_circle_names_in_a_question_get_netiq_codes(question, codes):
     assert _extract_circles_from_text(question) == codes

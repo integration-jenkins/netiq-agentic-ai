@@ -1,0 +1,17 @@
+{
+  "success": true,
+  "message": "Data fetched successfully",
+  "data": [
+    {
+      "circle": "BR",
+      "nodeId": "Sample Node Id",
+      "remarks": "Sample Remarks"
+    },
+    {
+      "circle": "BR",
+      "nodeId": "Sample Node Id",
+      "remarks": "Sample Remarks"
+    }
+  ],
+  "total": 2
+}

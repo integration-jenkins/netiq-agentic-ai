@@ -10,6 +10,16 @@ allowed_apis:
   contract_status: VERIFIED
   production_eligible: true
   controller: ReportController.java
+- id: netiq_inventory_report_export
+  method: POST
+  path_template: /api/nodes/{reportType}/export
+  description: Excel file of a node report (same body as the report call, exportFormat XLSX); only the direct download, never
+    the export job (async-job writes a job and a file on NETIQ)
+  request_dto: ReportRequest
+  read_only: true
+  contract_status: VERIFIED
+  production_eligible: true
+  controller: ReportController.java
 - id: netiq_audit_reports
   method: POST
   path_template: /api/v1/audit/reports/{type}
@@ -25,8 +35,8 @@ allowed_apis:
   description: Audit report transaction variant endpoint
   request_dto: DataRequest
   read_only: true
-  contract_status: UNVERIFIED
-  production_eligible: false
+  contract_status: VERIFIED
+  production_eligible: true
   controller: AuditReportController.java
 - id: netiq_stitching_report
   method: POST
@@ -109,40 +119,1044 @@ allowed_apis:
   contract_status: UNVERIFIED
   production_eligible: false
   controller: MwDegradationController.java
-explicitly_excluded:
-- path_template: /api/db-console/verify
+- id: netiq_post_api_ai_type
   method: POST
-  reason: Arbitrary SQL verification hazard
-- path_template: /api/db-console/execute
-  method: POST
-  reason: Arbitrary SQL execution hazard
-- path_template: /api/data/import
-  method: POST
-  reason: Data mutation / import operation
-- path_template: /api/data/importMW
-  method: POST
-  reason: Data mutation / MW import operation
-- path_template: /api/data/importDelta
-  method: POST
-  reason: Data mutation / delta import operation
-- path_template: /api/data/import/**
-  method: ANY
-  reason: Bulk ETL / import operations
-- path_template: '**/export'
-  method: ANY
-  reason: Export endpoints excluded from read-only query layer
-- path_template: /api/refresh
+  path_template: /api/ai/{type}
+  description: AI audit data by type
+  read_only: true
+  contract_status: UNVERIFIED
+  production_eligible: false
+  controller: DashboardController.java
+- id: netiq_get_api_audit_cell_ru_mapping
   method: GET
-  reason: Dashboard cache / view refresh operation
-- path_template: /api/data/refresh/{type}
+  path_template: /api/audit/cell-ru-mapping
+  description: Cell to RU link audit list
+  read_only: true
+  contract_status: UNVERIFIED
+  production_eligible: false
+  controller: AuditController.java
+- id: netiq_get_api_audit_duplicate_ip_data_audit_report
   method: GET
-  reason: Materialized-view refresh operation
-- path_template: /api/nodes/mw-tr-link/trigger-scheduler
+  path_template: /api/audit/duplicate-ip-data-audit-report
+  description: Duplicate IP addresses audit list
+  read_only: true
+  contract_status: UNVERIFIED
+  production_eligible: false
+  controller: AuditController.java
+- id: netiq_get_api_audit_gps_validation
+  method: GET
+  path_template: /api/audit/gps-validation
+  description: GPS accuracy audit list (wrong or missing site location)
+  read_only: true
+  contract_status: VERIFIED
+  production_eligible: true
+  controller: AuditController.java
+- id: netiq_get_api_audit_gps_validation_count
+  method: GET
+  path_template: /api/audit/gps-validation/count
+  description: Count of GPS audit issues
+  read_only: true
+  contract_status: UNVERIFIED
+  production_eligible: false
+  controller: AuditController.java
+- id: netiq_get_api_audit_hardware_duplicate
+  method: GET
+  path_template: /api/audit/hardware-duplicate
+  description: Duplicate hardware (equipment) audit list
+  read_only: true
+  contract_status: UNVERIFIED
+  production_eligible: false
+  controller: AuditController.java
+- id: netiq_get_api_audit_hardware_validation
+  method: GET
+  path_template: /api/audit/hardware-validation
+  description: Hardware health check list
+  read_only: true
+  contract_status: VERIFIED
+  production_eligible: true
+  controller: AuditController.java
+- id: netiq_get_api_audit_hardware_validation_count
+  method: GET
+  path_template: /api/audit/hardware-validation/count
+  description: Count of hardware health issues
+  read_only: true
+  contract_status: UNVERIFIED
+  production_eligible: false
+  controller: AuditController.java
+- id: netiq_get_api_audit_hardware_validation_missing_count
+  method: GET
+  path_template: /api/audit/hardware-validation/missing-count
+  description: Count of nodes with missing hardware
+  read_only: true
+  contract_status: UNVERIFIED
+  production_eligible: false
+  controller: AuditController.java
+- id: netiq_get_api_audit_hardware_validation_missing_list
+  method: GET
+  path_template: /api/audit/hardware-validation/missing-list
+  description: List of nodes with missing hardware
+  read_only: true
+  contract_status: UNVERIFIED
+  production_eligible: false
+  controller: AuditController.java
+- id: netiq_get_api_audit_ip_data_audit_report
+  method: GET
+  path_template: /api/audit/ip-data-audit-report
+  description: IP address audit list
+  read_only: true
+  contract_status: UNVERIFIED
+  production_eligible: false
+  controller: AuditController.java
+- id: netiq_get_api_audit_missing_attributes
+  method: GET
+  path_template: /api/audit/missing-attributes
+  description: Records with empty fields (missing field detector)
+  read_only: true
+  contract_status: UNVERIFIED
+  production_eligible: false
+  controller: AuditController.java
+- id: netiq_get_api_audit_missing_attributes_count
+  method: GET
+  path_template: /api/audit/missing-attributes/count
+  description: Count of records with empty fields
+  read_only: true
+  contract_status: UNVERIFIED
+  production_eligible: false
+  controller: AuditController.java
+- id: netiq_get_api_audit_missing_remarks
+  method: GET
+  path_template: /api/audit/missing-remarks
+  description: Records with missing remarks
+  read_only: true
+  contract_status: UNVERIFIED
+  production_eligible: false
+  controller: AuditController.java
+- id: netiq_get_api_audit_nomenclature
+  method: GET
+  path_template: /api/audit/nomenclature
+  description: Naming rule audit (node/site names that break the rule)
+  read_only: true
+  contract_status: UNVERIFIED
+  production_eligible: false
+  controller: AuditController.java
+- id: netiq_get_api_audit_site_id_validation
+  method: GET
+  path_template: /api/audit/site-id-validation
+  description: Site ID integrity check list
+  read_only: true
+  contract_status: UNVERIFIED
+  production_eligible: false
+  controller: AuditController.java
+- id: netiq_get_api_audit_type_element
+  method: GET
+  path_template: /api/audit/{type}/{element}
+  description: Audit numbers for one dashboard tile
+  read_only: true
+  contract_status: UNVERIFIED
+  production_eligible: false
+  controller: DashboardController.java
+- id: netiq_get_api_cells_4g_duplicate
+  method: GET
+  path_template: /api/cells/4g/duplicate
+  description: Duplicate 4G cells
+  read_only: true
+  contract_status: UNVERIFIED
+  production_eligible: false
+  controller: CellController.java
+- id: netiq_get_api_cells_5g_duplicate
+  method: GET
+  path_template: /api/cells/5g/duplicate
+  description: Duplicate 5G cells
+  read_only: true
+  contract_status: UNVERIFIED
+  production_eligible: false
+  controller: CellController.java
+- id: netiq_get_api_consistancy_consistency_count
+  method: GET
+  path_template: /api/consistancy/consistency/count
+  description: Count of repeated issues
+  read_only: true
+  contract_status: UNVERIFIED
+  production_eligible: false
+  controller: AuditStreakController.java
+- id: netiq_post_api_consistancy_consistency_type
   method: POST
-  reason: Scheduler job trigger mutation
-- path_template: /api/frequency/sync
+  path_template: /api/consistancy/consistency/{type}
+  description: Repeated issues for one audit type
+  read_only: true
+  contract_status: UNVERIFIED
+  production_eligible: false
+  controller: AuditStreakController.java
+- id: netiq_get_api_consistancy_persistent_issues
+  method: GET
+  path_template: /api/consistancy/persistent-issues
+  description: Issues that keep coming back day after day
+  read_only: true
+  contract_status: UNVERIFIED
+  production_eligible: false
+  controller: AuditStreakController.java
+- id: netiq_post_api_consistancy_persistent_issues
   method: POST
-  reason: Frequency sync state change
-- path_template: /api/v1/ai/cell-to-ru/train
+  path_template: /api/consistancy/persistent-issues
+  description: Repeated issues (POST form)
+  read_only: true
+  contract_status: UNVERIFIED
+  production_eligible: false
+  controller: AuditStreakController.java
+- id: netiq_get_api_consistancy_persistent_issues_trend
+  method: GET
+  path_template: /api/consistancy/persistent-issues-trend
+  description: Trend of repeated issues over days
+  read_only: true
+  contract_status: UNVERIFIED
+  production_eligible: false
+  controller: AuditStreakController.java
+- id: netiq_post_api_consistancy_persistent_issues_type
   method: POST
-  reason: Model training mutation
+  path_template: /api/consistancy/persistent-issues/{type}
+  description: Repeated issues for one audit type (POST form)
+  read_only: true
+  contract_status: UNVERIFIED
+  production_eligible: false
+  controller: AuditStreakController.java
+- id: netiq_get_api_dashboard_v2_dashboard_ran
+  method: GET
+  path_template: /api/dashboard-v2/dashboard/RAN
+  description: New RAN dashboard (only from cache; 503 if not built)
+  read_only: true
+  contract_status: UNVERIFIED
+  production_eligible: false
+  controller: IsolatedDashboardController.java
+- id: netiq_get_api_dashboard_v2_dashboard_txn
+  method: GET
+  path_template: /api/dashboard-v2/dashboard/Txn
+  description: New microwave dashboard (only from cache)
+  read_only: true
+  contract_status: UNVERIFIED
+  production_eligible: false
+  controller: IsolatedDashboardController.java
+- id: netiq_get_api_dashboard_v2_refresh_status_jobid
+  method: GET
+  path_template: /api/dashboard-v2/refresh/status/{jobId}
+  description: Status of a dashboard refresh job
+  read_only: true
+  contract_status: UNVERIFIED
+  production_eligible: false
+  controller: IsolatedDashboardController.java
+- id: netiq_get_api_dashboard_ran
+  method: GET
+  path_template: /api/dashboard/RAN
+  description: 'RAN dashboard tiles: Total / New / Removed sites, orphan sites'
+  read_only: true
+  contract_status: VERIFIED
+  production_eligible: true
+  controller: DashboardController.java
+- id: netiq_get_api_dashboard_txn
+  method: GET
+  path_template: /api/dashboard/Txn
+  description: Microwave (TXN) dashboard tiles
+  read_only: true
+  contract_status: UNVERIFIED
+  production_eligible: false
+  controller: DashboardController.java
+- id: netiq_get_api_dashboard_planned_vs_configured_mw
+  method: GET
+  path_template: /api/dashboard/planned-vs-configured/mw
+  description: Planned vs configured microwave summary
+  read_only: true
+  contract_status: VERIFIED
+  production_eligible: true
+  controller: DashboardController.java
+- id: netiq_get_api_dashboard_type
+  method: GET
+  path_template: /api/dashboard/{type}
+  description: Any dashboard by name
+  read_only: true
+  contract_status: UNVERIFIED
+  production_eligible: false
+  controller: DashboardController.java
+- id: netiq_get_api_data_import_jobs
+  method: GET
+  path_template: /api/data/import/jobs
+  description: List of data import jobs
+  read_only: true
+  contract_status: UNVERIFIED
+  production_eligible: false
+  controller: UnifiedImportController.java
+- id: netiq_get_api_data_import_schedule
+  method: GET
+  path_template: /api/data/import/schedule
+  description: Data import schedule
+  read_only: true
+  contract_status: UNVERIFIED
+  production_eligible: false
+  controller: UnifiedImportController.java
+- id: netiq_get_api_data_import_status_jobid
+  method: GET
+  path_template: /api/data/import/status/{jobId}
+  description: Status of one import job
+  read_only: true
+  contract_status: UNVERIFIED
+  production_eligible: false
+  controller: UnifiedImportController.java
+- id: netiq_get_api_data_refresh_status_jobid
+  method: GET
+  path_template: /api/data/refresh/status/{jobId}
+  description: Status of a refresh job
+  read_only: true
+  contract_status: UNVERIFIED
+  production_eligible: false
+  controller: DataParsingController.java
+- id: netiq_post_api_deleted_reports
+  method: POST
+  path_template: /api/deleted-reports
+  description: Records removed from the network (deleted nodes/sites)
+  read_only: true
+  contract_status: UNVERIFIED
+  production_eligible: false
+  controller: DeletedReportController.java
+- id: netiq_get_api_hardware_mwboards
+  method: GET
+  path_template: /api/hardware/Mwboards
+  description: Microwave boards list
+  read_only: true
+  contract_status: UNVERIFIED
+  production_eligible: false
+  controller: HardwareController.java
+- id: netiq_get_api_hardware_boards
+  method: GET
+  path_template: /api/hardware/boards
+  description: RAN boards list
+  read_only: true
+  contract_status: UNVERIFIED
+  production_eligible: false
+  controller: HardwareController.java
+- id: netiq_get_api_hardware_cabinets
+  method: GET
+  path_template: /api/hardware/cabinets
+  description: RAN cabinets list
+  read_only: true
+  contract_status: UNVERIFIED
+  production_eligible: false
+  controller: HardwareController.java
+- id: netiq_get_api_ip_audit_config
+  method: GET
+  path_template: /api/ip-audit/config
+  description: IP audit settings
+  read_only: true
+  contract_status: UNVERIFIED
+  production_eligible: false
+  controller: DashboardController.java
+- id: netiq_get_api_ip_audit_summary
+  method: GET
+  path_template: /api/ip-audit/summary
+  description: IP audit summary counts
+  read_only: true
+  contract_status: UNVERIFIED
+  production_eligible: false
+  controller: DashboardController.java
+- id: netiq_get_api_ip_audit_trend
+  method: GET
+  path_template: /api/ip-audit/trend
+  description: IP audit trend over days
+  read_only: true
+  contract_status: UNVERIFIED
+  production_eligible: false
+  controller: DashboardController.java
+- id: netiq_get_api_ip_reports_core_ip_data
+  method: GET
+  path_template: /api/ip-reports/core-ip-data
+  description: Core IP data list
+  read_only: true
+  contract_status: UNVERIFIED
+  production_eligible: false
+  controller: IpDataController.java
+- id: netiq_get_api_ip_reports_counts
+  method: GET
+  path_template: /api/ip-reports/counts
+  description: IP data counts
+  read_only: true
+  contract_status: UNVERIFIED
+  production_eligible: false
+  controller: IpDataController.java
+- id: netiq_get_api_ip_reports_ip_data_audit_report
+  method: GET
+  path_template: /api/ip-reports/ip-data-audit-report
+  description: IP audit list
+  read_only: true
+  contract_status: UNVERIFIED
+  production_eligible: false
+  controller: IpDataController.java
+- id: netiq_post_api_ip_type
+  method: POST
+  path_template: /api/ip/{type}
+  description: IP audit data by type
+  read_only: true
+  contract_status: UNVERIFIED
+  production_eligible: false
+  controller: DashboardController.java
+- id: netiq_post_api_kpis_type
+  method: POST
+  path_template: /api/kpis/{type}
+  description: KPI numbers by type
+  read_only: true
+  contract_status: VERIFIED
+  production_eligible: true
+  controller: DashboardController.java
+- id: netiq_post_api_nms_config_by_circles
+  method: POST
+  path_template: /api/nms-config/by-circles
+  description: List of NMS servers (IP, name, vendor) per circle
+  read_only: true
+  contract_status: VERIFIED
+  production_eligible: true
+  controller: NmsConfigController.java
+- id: netiq_get_api_nodes
+  method: GET
+  path_template: /api/nodes
+  description: Node list (older form)
+  read_only: true
+  contract_status: UNVERIFIED
+  production_eligible: false
+  controller: NodeController.java
+- id: netiq_get_api_nodes_duplicate
+  method: GET
+  path_template: /api/nodes/duplicate
+  description: Duplicate nodes
+  read_only: true
+  contract_status: UNVERIFIED
+  production_eligible: false
+  controller: NodeController.java
+- id: netiq_get_api_nodes_jobid_status
+  method: GET
+  path_template: /api/nodes/{jobId}/status
+  description: Status of an export job
+  read_only: true
+  contract_status: UNVERIFIED
+  production_eligible: false
+  controller: ReportController.java
+- id: netiq_post_api_plannedvsconfigured_type
+  method: POST
+  path_template: /api/plannedVsConfigured/{type}
+  description: Planned vs configured links by type
+  read_only: true
+  contract_status: UNVERIFIED
+  production_eligible: false
+  controller: DashboardController.java
+- id: netiq_get_api_report_filters
+  method: GET
+  path_template: /api/report-filters
+  description: All filter choices for report screens (circles, vendors...)
+  read_only: true
+  contract_status: UNVERIFIED
+  production_eligible: false
+  controller: DashboardController.java
+- id: netiq_get_api_runtime_config
+  method: GET
+  path_template: /api/runtime-config
+  description: Which circle this NETIQ server is set to
+  read_only: true
+  contract_status: UNVERIFIED
+  production_eligible: false
+  controller: RuntimeConfigController.java
+- id: netiq_get_api_technology_type_element
+  method: GET
+  path_template: /api/technology/{type}/{element}
+  description: Technology numbers for one dashboard tile
+  read_only: true
+  contract_status: UNVERIFIED
+  production_eligible: false
+  controller: DashboardController.java
+- id: netiq_get_api_v1_ai_cell_to_ru_filter_options
+  method: GET
+  path_template: /api/v1/ai/cell-to-ru/filter-options
+  description: Filter choices for the cell to RU screen
+  read_only: true
+  contract_status: UNVERIFIED
+  production_eligible: false
+  controller: CellToRuMappingController.java
+- id: netiq_get_api_v1_ai_cell_to_ru_report
+  method: GET
+  path_template: /api/v1/ai/cell-to-ru/report
+  description: Cell to RU link report (which radio unit serves which cell)
+  read_only: true
+  contract_status: UNVERIFIED
+  production_eligible: false
+  controller: CellToRuMappingController.java
+- id: netiq_post_api_v1_ai_cell_to_ru_report
+  method: POST
+  path_template: /api/v1/ai/cell-to-ru/report
+  description: Cell to RU link report (POST form)
+  read_only: true
+  contract_status: UNVERIFIED
+  production_eligible: false
+  controller: CellToRuMappingController.java
+- id: netiq_get_api_v1_ai_cell_to_ru_summary
+  method: GET
+  path_template: /api/v1/ai/cell-to-ru/summary
+  description: Cell to RU summary counts
+  read_only: true
+  contract_status: VERIFIED
+  production_eligible: true
+  controller: CellToRuMappingController.java
+- id: netiq_get_api_v1_ai_daily_change_aggregations
+  method: GET
+  path_template: /api/v1/ai/daily-change/aggregations
+  description: Daily change counts grouped (by circle, vendor and so on)
+  read_only: true
+  contract_status: UNVERIFIED
+  production_eligible: false
+  controller: DailyNetworkChangeController.java
+- id: netiq_get_api_v1_ai_daily_change_import_status
+  method: GET
+  path_template: /api/v1/ai/daily-change/import-status
+  description: Status of the daily change file import
+  read_only: true
+  contract_status: UNVERIFIED
+  production_eligible: false
+  controller: DailyNetworkChangeController.java
+- id: netiq_post_api_v1_ai_daily_change_reports
+  method: POST
+  path_template: /api/v1/ai/daily-change/reports
+  description: Daily change records, page by page
+  read_only: true
+  contract_status: UNVERIFIED
+  production_eligible: false
+  controller: DailyNetworkChangeController.java
+- id: netiq_get_api_v1_ai_daily_change_trend
+  method: GET
+  path_template: /api/v1/ai/daily-change/trend
+  description: Daily change trend over days
+  read_only: true
+  contract_status: UNVERIFIED
+  production_eligible: false
+  controller: DailyNetworkChangeController.java
+- id: netiq_get_api_v1_ai_dismantled_hardware_filter_options
+  method: GET
+  path_template: /api/v1/ai/dismantled-hardware/filter-options
+  description: Filter choices for the dismantled hardware screen
+  read_only: true
+  contract_status: UNVERIFIED
+  production_eligible: false
+  controller: DismantledHardwareController.java
+- id: netiq_get_api_v1_ai_dismantled_hardware_report
+  method: GET
+  path_template: /api/v1/ai/dismantled-hardware/report
+  description: Dismantled hardware report
+  read_only: true
+  contract_status: UNVERIFIED
+  production_eligible: false
+  controller: DismantledHardwareController.java
+- id: netiq_get_api_v1_ai_dismantled_hardware_summary
+  method: GET
+  path_template: /api/v1/ai/dismantled-hardware/summary
+  description: Dismantled hardware summary counts
+  read_only: true
+  contract_status: UNVERIFIED
+  production_eligible: false
+  controller: DismantledHardwareController.java
+- id: netiq_get_api_v1_ai_mw_degradation_filter_options
+  method: GET
+  path_template: /api/v1/ai/mw-degradation/filter-options
+  description: Filter choices for MW degradation
+  read_only: true
+  contract_status: UNVERIFIED
+  production_eligible: false
+  controller: MwDegradationController.java
+- id: netiq_get_api_v1_ai_mw_degradation_link_linkid_trend
+  method: GET
+  path_template: /api/v1/ai/mw-degradation/link/{linkId}/trend
+  description: Signal trend of one MW link
+  read_only: true
+  contract_status: UNVERIFIED
+  production_eligible: false
+  controller: MwDegradationController.java
+- id: netiq_post_api_v1_ai_mw_degradation_report
+  method: POST
+  path_template: /api/v1/ai/mw-degradation/report
+  description: MW link degradation report (POST form)
+  read_only: true
+  contract_status: UNVERIFIED
+  production_eligible: false
+  controller: MwDegradationController.java
+- id: netiq_get_api_v1_ai_mw_degradation_summary
+  method: GET
+  path_template: /api/v1/ai/mw-degradation/summary
+  description: MW degradation summary counts
+  read_only: true
+  contract_status: UNVERIFIED
+  production_eligible: false
+  controller: MwDegradationController.java
+- id: netiq_get_api_v1_ai_mw_degradation_top_rapidly_degrading
+  method: GET
+  path_template: /api/v1/ai/mw-degradation/top/rapidly-degrading
+  description: MW links getting worse fastest
+  read_only: true
+  contract_status: UNVERIFIED
+  production_eligible: false
+  controller: MwDegradationController.java
+- id: netiq_get_api_v1_ai_mw_degradation_top_soonest_threshold
+  method: GET
+  path_template: /api/v1/ai/mw-degradation/top/soonest-threshold
+  description: MW links closest to failing
+  read_only: true
+  contract_status: UNVERIFIED
+  production_eligible: false
+  controller: MwDegradationController.java
+- id: netiq_get_api_v1_ai_mw_frequency_deviation_dashboard_filter_options
+  method: GET
+  path_template: /api/v1/ai/mw-frequency-deviation/dashboard/filter-options
+  description: Filter choices for MW frequency deviation
+  read_only: true
+  contract_status: UNVERIFIED
+  production_eligible: false
+  controller: MwFrequencyDeviationDashboardController.java
+- id: netiq_get_api_v1_ai_mw_frequency_deviation_dashboard_summary
+  method: GET
+  path_template: /api/v1/ai/mw-frequency-deviation/dashboard/summary
+  description: MW frequency deviation summary tiles
+  read_only: true
+  contract_status: UNVERIFIED
+  production_eligible: false
+  controller: MwFrequencyDeviationDashboardController.java
+- id: netiq_get_api_v1_ai_ran_baseline_audit_dashboard_filter_options
+  method: GET
+  path_template: /api/v1/ai/ran-baseline-audit/dashboard/filter-options
+  description: Filter choices for the AI baseline audit screen
+  read_only: true
+  contract_status: UNVERIFIED
+  production_eligible: false
+  controller: CellAuditBaselineDashboardController.java
+- id: netiq_get_api_v1_ai_ran_baseline_audit_dashboard_summary
+  method: GET
+  path_template: /api/v1/ai/ran-baseline-audit/dashboard/summary
+  description: AI baseline audit summary tiles (matching / deviated counts)
+  read_only: true
+  contract_status: UNVERIFIED
+  production_eligible: false
+  controller: CellAuditBaselineDashboardController.java
+- id: netiq_get_api_v1_ai_ran_duplicate_report
+  method: GET
+  path_template: /api/v1/ai/ran-duplicate/report
+  description: AI duplicate RAN records report
+  read_only: true
+  contract_status: UNVERIFIED
+  production_eligible: false
+  controller: RanDuplicateController.java
+- id: netiq_post_api_v1_ai_ran_duplicate_report
+  method: POST
+  path_template: /api/v1/ai/ran-duplicate/report
+  description: AI duplicate RAN report (POST form)
+  read_only: true
+  contract_status: UNVERIFIED
+  production_eligible: false
+  controller: RanDuplicateController.java
+- id: netiq_get_api_v1_ai_ran_duplicate_summary
+  method: GET
+  path_template: /api/v1/ai/ran-duplicate/summary
+  description: AI duplicate RAN summary counts
+  read_only: true
+  contract_status: UNVERIFIED
+  production_eligible: false
+  controller: RanDuplicateController.java
+- id: netiq_get_api_v1_ai_ran_gps_imputation_filter_options
+  method: GET
+  path_template: /api/v1/ai/ran-gps-imputation/filter-options
+  description: Filter choices for GPS imputation
+  read_only: true
+  contract_status: UNVERIFIED
+  production_eligible: false
+  controller: RanGpsImputationController.java
+- id: netiq_get_api_v1_ai_ran_gps_imputation_summary
+  method: GET
+  path_template: /api/v1/ai/ran-gps-imputation/summary
+  description: GPS imputation summary counts
+  read_only: true
+  contract_status: VERIFIED
+  production_eligible: true
+  controller: RanGpsImputationController.java
+- id: netiq_get_api_v1_ai_ran_predictions_filter_options
+  method: GET
+  path_template: /api/v1/ai/ran-predictions/filter-options
+  description: Filter choices for the predictions screen
+  read_only: true
+  contract_status: UNVERIFIED
+  production_eligible: false
+  controller: MissingParameterReportController.java
+- id: netiq_get_api_v1_ai_ran_predictions_summary
+  method: GET
+  path_template: /api/v1/ai/ran-predictions/summary
+  description: AI predictions summary counts
+  read_only: true
+  contract_status: UNVERIFIED
+  production_eligible: false
+  controller: MissingParameterReportController.java
+- id: netiq_get_api_v1_ai_ran_upgrade_filter_options
+  method: GET
+  path_template: /api/v1/ai/ran-upgrade/filter-options
+  description: Filter choices for RAN upgrade
+  read_only: true
+  contract_status: UNVERIFIED
+  production_eligible: false
+  controller: RanUpgradeController.java
+- id: netiq_get_api_v1_ai_ran_upgrade_report
+  method: GET
+  path_template: /api/v1/ai/ran-upgrade/report
+  description: RAN upgrade and location report (which sites can move to 5G)
+  read_only: true
+  contract_status: UNVERIFIED
+  production_eligible: false
+  controller: RanUpgradeController.java
+- id: netiq_post_api_v1_ai_ran_upgrade_report
+  method: POST
+  path_template: /api/v1/ai/ran-upgrade/report
+  description: RAN upgrade report (POST form)
+  read_only: true
+  contract_status: UNVERIFIED
+  production_eligible: false
+  controller: RanUpgradeController.java
+- id: netiq_get_api_v1_ai_ran_upgrade_summary
+  method: GET
+  path_template: /api/v1/ai/ran-upgrade/summary
+  description: RAN upgrade summary counts
+  read_only: true
+  contract_status: VERIFIED
+  production_eligible: true
+  controller: RanUpgradeController.java
+- id: netiq_post_api_v1_audit_consistency_type
+  method: POST
+  path_template: /api/v1/audit/consistency/{type}
+  description: Repeated issues for one audit type (same issue for many days)
+  read_only: true
+  contract_status: UNVERIFIED
+  production_eligible: false
+  controller: AuditReportController.java
+- id: netiq_post_api_v1_map_clusters
+  method: POST
+  path_template: /api/v1/map/clusters
+  description: Map site groups for the visible area
+  read_only: true
+  contract_status: UNVERIFIED
+  production_eligible: false
+  controller: MapController.java
+- id: netiq_get_api_v1_map_search
+  method: GET
+  path_template: /api/v1/map/search
+  description: Search a site on the map
+  read_only: true
+  contract_status: UNVERIFIED
+  production_eligible: false
+  controller: MapController.java
+- id: netiq_post_api_v1_map_tiles
+  method: POST
+  path_template: /api/v1/map/tiles
+  description: Map tiles for the visible area
+  read_only: true
+  contract_status: UNVERIFIED
+  production_eligible: false
+  controller: MapController.java
+- id: netiq_post_api_v1_network_health_reports_reportkey
+  method: POST
+  path_template: /api/v1/network-health/reports/{reportKey}
+  description: Network health reports by name
+  read_only: true
+  contract_status: VERIFIED
+  production_eligible: true
+  controller: NetworkHealthReportController.java
+- id: netiq_post_api_v1_stitching_boq
+  method: POST
+  path_template: /api/v1/stitching/boq
+  description: Bill of quantity (equipment count) for a selection
+  read_only: true
+  contract_status: VERIFIED
+  production_eligible: true
+  controller: StitchingController.java
+- id: netiq_get_api_v1_stitching_circle_stats
+  method: GET
+  path_template: /api/v1/stitching/circle-stats
+  description: Stitching counts per circle
+  read_only: true
+  contract_status: UNVERIFIED
+  production_eligible: false
+  controller: StitchingController.java
+- id: netiq_post_api_v1_stitching_drilldown_stats
+  method: POST
+  path_template: /api/v1/stitching/drilldown/stats
+  description: Stitching drill-down counts
+  read_only: true
+  contract_status: UNVERIFIED
+  production_eligible: false
+  controller: StitchingController.java
+- id: netiq_get_api_v1_stitching_filter_options
+  method: GET
+  path_template: /api/v1/stitching/filter-options
+  description: Filter choices for stitching
+  read_only: true
+  contract_status: UNVERIFIED
+  production_eligible: false
+  controller: StitchingController.java
+- id: netiq_get_api_v1_stitching_map_node_siteid
+  method: GET
+  path_template: /api/v1/stitching/map/node/{siteId}
+  description: Map detail of one site
+  read_only: true
+  contract_status: VERIFIED
+  production_eligible: true
+  controller: StitchingController.java
+- id: netiq_get_api_v1_stitching_node_dependent_sites
+  method: GET
+  path_template: /api/v1/stitching/node/dependent-sites
+  description: Sites that depend on a node (what goes down if it fails)
+  read_only: true
+  contract_status: UNVERIFIED
+  production_eligible: false
+  controller: StitchingController.java
+- id: netiq_post_api_v1_stitching_paths
+  method: POST
+  path_template: /api/v1/stitching/paths
+  description: Service paths list
+  read_only: true
+  contract_status: UNVERIFIED
+  production_eligible: false
+  controller: StitchingController.java
+- id: netiq_get_api_v1_stitching_search_enhanced
+  method: GET
+  path_template: /api/v1/stitching/search/enhanced
+  description: Site search (advanced)
+  read_only: true
+  contract_status: UNVERIFIED
+  production_eligible: false
+  controller: StitchingController.java
+- id: netiq_get_api_v1_stitching_search_site_data
+  method: GET
+  path_template: /api/v1/stitching/search/site-data
+  description: Site search with data
+  read_only: true
+  contract_status: UNVERIFIED
+  production_eligible: false
+  controller: StitchingController.java
+- id: netiq_get_api_v1_stitching_search_sites
+  method: GET
+  path_template: /api/v1/stitching/search/sites
+  description: Site search
+  read_only: true
+  contract_status: UNVERIFIED
+  production_eligible: false
+  controller: StitchingController.java
+- id: netiq_get_api_v1_stitching_site_siteid_topology
+  method: GET
+  path_template: /api/v1/stitching/site/{siteId}/topology
+  description: End-to-end path of one site (RAN to MW to core)
+  read_only: true
+  contract_status: VERIFIED
+  production_eligible: true
+  controller: StitchingController.java
+blocked_apis:
+- method: POST
+  path_template: /api/consistancy/generate
+  reason: Rebuilds the repeated-issue history for all audits
+  controller: AuditStreakController.java
+- method: POST
+  path_template: /api/consistancy/parquet/generate
+  reason: Writes daily snapshot files on the NETIQ server
+  controller: AuditStreakController.java
+- method: POST
+  path_template: /api/dashboard-v2/inventory/refresh
+  reason: Rebuilds inventory dashboard data
+  controller: IsolatedDashboardController.java
+- method: POST
+  path_template: /api/dashboard-v2/refresh
+  reason: Rebuilds the new dashboards
+  controller: IsolatedDashboardController.java
+- method: POST
+  path_template: /api/data/import
+  reason: Imports data from Kafka
+  controller: DataParsingController.java
+- method: GET
+  path_template: /api/data/import-ffth-wireline
+  reason: Starts the FTTH + wireline data import
+  controller: DataParsingController.java
+- method: POST
+  path_template: /api/data/import/cancel/{jobId}
+  reason: Cancels an import job
+  controller: UnifiedImportController.java
+- method: POST
+  path_template: /api/data/import/cancel/{jobId}/{taskId}
+  reason: Cancels one task of an import job
+  controller: UnifiedImportController.java
+- method: POST
+  path_template: /api/data/import/refresh
+  reason: Refreshes data after import
+  controller: UnifiedImportController.java
+- method: POST
+  path_template: /api/data/import/run
+  reason: Starts a data import
+  controller: UnifiedImportController.java
+- method: POST
+  path_template: /api/data/import/run-topics
+  reason: Starts a data import for chosen Kafka topics
+  controller: UnifiedImportController.java
+- method: POST
+  path_template: /api/data/import/schedule
+  reason: Changes the import schedule
+  controller: UnifiedImportController.java
+- method: POST
+  path_template: /api/data/import/schedule/run-now
+  reason: Runs the scheduled import now
+  controller: UnifiedImportController.java
+- method: POST
+  path_template: /api/data/importDelta
+  reason: Imports daily change data from Kafka
+  controller: DataParsingController.java
+- method: GET
+  path_template: /api/data/importFtth
+  reason: Starts the FTTH data import
+  controller: DataParsingController.java
+- method: POST
+  path_template: /api/data/importMW
+  reason: Imports microwave data from Kafka
+  controller: DataParsingController.java
+- method: GET
+  path_template: /api/data/importWireline
+  reason: Starts the wireline data import
+  controller: DataParsingController.java
+- method: GET
+  path_template: /api/data/materialized-views-inventory
+  reason: Rebuilds report tables and inventory counts
+  controller: DataParsingController.java
+- method: GET
+  path_template: /api/data/parse
+  reason: Starts the full data parse / load
+  controller: DataParsingController.java
+- method: GET
+  path_template: /api/data/parseDeltas
+  reason: Loads the daily changes (delta) data
+  controller: DataParsingController.java
+- method: GET
+  path_template: /api/data/parseMW
+  reason: Loads microwave data for a circle
+  controller: DataParsingController.java
+- method: GET
+  path_template: /api/data/refresh/{type}
+  reason: Rebuilds a report table and dashboard
+  controller: DataParsingController.java
+- method: GET
+  path_template: /api/data/updateCgi
+  reason: Updates cell IDs (CGI) in the data
+  controller: DataParsingController.java
+- method: POST
+  path_template: /api/db-console/execute
+  reason: Runs any SQL on the NETIQ database
+  controller: DbConsoleController.java
+- method: POST
+  path_template: /api/db-console/verify
+  reason: Checks the key for the SQL console
+  controller: DbConsoleController.java
+- method: POST
+  path_template: /api/frequency/sync
+  reason: Syncs frequency data from MIDS
+  controller: FrequencyController.java
+- method: POST
+  path_template: /api/ip-audit/config
+  reason: Changes the IP audit settings
+  controller: DashboardController.java
+- method: GET
+  path_template: /api/logs
+  reason: Reads NETIQ server log files
+  controller: LogController.java
+- method: GET
+  path_template: /api/logs/files
+  reason: Lists NETIQ server log files
+  controller: LogController.java
+- method: POST
+  path_template: /api/nms-config
+  reason: Adds an NMS connection setting
+  controller: NmsConfigController.java
+- method: POST
+  path_template: /api/nms-config/upload
+  reason: Uploads NMS connection settings
+  controller: NmsConfigController.java
+- method: PUT
+  path_template: /api/nms-config/{id}
+  reason: Changes an NMS connection setting
+  controller: NmsConfigController.java
+- method: POST
+  path_template: /api/nodes/mw-tr-link/trigger-scheduler
+  reason: Starts the MW link scheduler job
+  controller: ReportController.java
+- method: POST
+  path_template: /api/nodes/{reportType}/async-job
+  reason: Starts an export job (writes a job and a file on NETIQ)
+  controller: ReportController.java
+- method: GET
+  path_template: /api/refresh
+  reason: Refreshes all dashboards and views
+  controller: DashboardController.java
+- method: POST
+  path_template: /api/v1/ai/cell-to-ru/train
+  reason: Trains the AI cell to RU model
+  controller: CellToRuMappingController.java
+- method: POST
+  path_template: /api/v1/ai/daily-change/import-file
+  reason: Imports a daily change file into NETIQ
+  controller: DailyNetworkChangeController.java
+- method: POST
+  path_template: /api/v1/ai/daily-change/upload
+  reason: Uploads a daily change file
+  controller: DailyNetworkChangeController.java
+- method: POST
+  path_template: /api/v1/ai/dismantled-hardware/import
+  reason: Imports a dismantled hardware CSV
+  controller: DismantledHardwareController.java
+- method: POST
+  path_template: /api/v1/ai/mw-degradation/rescore
+  reason: Re-runs the degradation scoring
+  controller: MwDegradationController.java
+- method: POST
+  path_template: /api/v1/ai/mw-degradation/upload
+  reason: Uploads MW performance data
+  controller: MwDegradationController.java
+- method: POST
+  path_template: /api/v1/ai/ran-baseline-audit/dashboard/cache/evict
+  reason: Clears the baseline audit cache
+  controller: CellAuditBaselineDashboardController.java
+- method: POST
+  path_template: /api/v1/ai/ran-duplicate/import-local
+  reason: Imports duplicate results from a server file
+  controller: RanDuplicateController.java
+- method: POST
+  path_template: /api/v1/ai/ran-duplicate/upload
+  reason: Uploads duplicate results
+  controller: RanDuplicateController.java
+- method: POST
+  path_template: /api/v1/ai/ran-predictions/import
+  reason: Uploads AI predictions into NETIQ
+  controller: MissingParameterReportController.java
+- method: GET
+  path_template: /api/v1/stitching/cache/clear
+  reason: Clears the stitching cache
+  controller: StitchingController.java
+- method: POST
+  path_template: /api/v1/stitching/cache/clear
+  reason: Clears the stitching cache
+  controller: StitchingController.java
+- method: GET
+  path_template: /api/v1/stitching/cache/refresh
+  reason: Rebuilds the stitching cache
+  controller: StitchingController.java
+- method: POST
+  path_template: /api/v1/stitching/cache/refresh
+  reason: Rebuilds the stitching cache
+  controller: StitchingController.java
+- method: GET
+  path_template: /api/v1/stitching/refresh
+  reason: Rebuilds the stitching cache
+  controller: StitchingController.java
+- method: POST
+  path_template: /api/v1/stitching/refresh
+  reason: Rebuilds the stitching cache
+  controller: StitchingController.java
+- method: POST
+  path_template: /api/v1/stitching/upload
+  reason: Uploads stitching data
+  controller: StitchingController.java

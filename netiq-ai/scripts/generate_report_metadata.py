@@ -1,4 +1,4 @@
-"""Generate report metadata and API allowlist from approved source definitions.
+"""Generate report metadata from approved source definitions (not the API allowlist any more).
 
 Architecture Role:
 ------------------
@@ -21,7 +21,7 @@ Outputs Generated:
 ------------------
 - `configs/reports/catalog.yaml`: Master index of all 57 reports and reconciliation anomalies.
 - `configs/reports/<domain>/<report_id>.yaml`: Individual version-controlled report definitions.
-- `configs/allowed_apis.yaml`: Strict method and exact path-template allowlist.
+- (`configs/allowed_apis.yaml` is kept by hand and by scripts/verify_live_apis.py, not by this script.)
 """
 
 import argparse
@@ -368,168 +368,9 @@ def main() -> None:
         yaml.dump(catalog_data, f, sort_keys=False)
     print(f"Master catalog written: {catalog_yaml_path} ({len(reports_catalog)} reports)")
 
-    # -------------------------------------------------------------
-    # Step 5: Build configs/allowed_apis.yaml
-    # -------------------------------------------------------------
-    allowed_apis = [
-        {
-            "id": "netiq_inventory_reports",
-            "method": "POST",
-            "path_template": "/api/nodes/reports/{reportType}",
-            "description": "Primary generic inventory and AI parameter report endpoint",
-            "request_dto": "ReportRequest",
-            "read_only": True,
-            "contract_status": "UNVERIFIED",
-            "production_eligible": False,
-            "controller": "ReportController.java",
-        },
-        {
-            "id": "netiq_audit_reports",
-            "method": "POST",
-            "path_template": "/api/v1/audit/reports/{type}",
-            "description": "Primary audit report retrieval endpoint",
-            "request_dto": "AuditReportRequest",
-            "read_only": True,
-            "contract_status": "UNVERIFIED",
-            "production_eligible": False,
-            "controller": "AuditReportController.java",
-        },
-        {
-            "id": "netiq_audit_reports_txn",
-            "method": "POST",
-            "path_template": "/api/v1/audit/reports/TXN/{type}",
-            "description": "Audit report transaction variant endpoint",
-            "request_dto": "DataRequest",
-            "read_only": True,
-            "contract_status": "UNVERIFIED",
-            "production_eligible": False,
-            "controller": "AuditReportController.java",
-        },
-        {
-            "id": "netiq_stitching_report",
-            "method": "POST",
-            "path_template": "/api/v1/stitching/report",
-            "description": "End-to-end stitching service report endpoint",
-            "request_dto": "StitchingReportRequest",
-            "read_only": True,
-            "contract_status": "UNVERIFIED",
-            "production_eligible": False,
-            "controller": "StitchingController.java",
-        },
-        {
-            "id": "netiq_stitching_summary",
-            "method": "GET",
-            "path_template": "/api/v1/stitching/summary",
-            "description": "Stitching overview and summary metrics",
-            "request_dto": None,
-            "read_only": True,
-            "contract_status": "UNVERIFIED",
-            "production_eligible": False,
-            "controller": "StitchingController.java",
-        },
-        {
-            "id": "netiq_daily_change_summary",
-            "method": "GET",
-            "path_template": "/api/v1/ai/daily-change/summary",
-            "description": "Daily network change summary metric endpoint",
-            "request_dto": None,
-            "read_only": True,
-            "contract_status": "UNVERIFIED",
-            "production_eligible": False,
-            "controller": "DailyNetworkChangeController.java",
-        },
-        {
-            "id": "netiq_daily_change_report",
-            "method": "POST",
-            "path_template": "/api/v1/ai/daily-change/report",
-            "description": "Daily network change detailed report endpoint",
-            "request_dto": "DailyChangeRequest",
-            "read_only": True,
-            "contract_status": "UNVERIFIED",
-            "production_eligible": False,
-            "controller": "DailyNetworkChangeController.java",
-        },
-        {
-            "id": "netiq_cells_4g",
-            "method": "GET",
-            "path_template": "/api/cells/4g",
-            "description": "Direct 4G cells query endpoint",
-            "request_dto": None,
-            "read_only": True,
-            "contract_status": "UNVERIFIED",
-            "production_eligible": False,
-            "controller": "CellController.java",
-        },
-        {
-            "id": "netiq_cells_5g",
-            "method": "GET",
-            "path_template": "/api/cells/5g",
-            "description": "Direct 5G cells query endpoint",
-            "request_dto": None,
-            "read_only": True,
-            "contract_status": "UNVERIFIED",
-            "production_eligible": False,
-            "controller": "CellController.java",
-        },
-        {
-            "id": "netiq_ip_reports_ip_data",
-            "method": "GET",
-            "path_template": "/api/ip-reports/ip-data",
-            "description": "Direct IP data query endpoint",
-            "request_dto": None,
-            "read_only": True,
-            "contract_status": "UNVERIFIED",
-            "production_eligible": False,
-            "controller": "IpDataController.java",
-        },
-        {
-            "id": "netiq_ran_predictions_records",
-            "method": "GET",
-            "path_template": "/api/v1/ai/ran-predictions/records",
-            "description": "RAN prediction records query endpoint",
-            "request_dto": None,
-            "read_only": True,
-            "contract_status": "UNVERIFIED",
-            "production_eligible": False,
-            "controller": "MissingParameterReportController.java",
-        },
-        {
-            "id": "netiq_mw_degradation_report",
-            "method": "GET",
-            "path_template": "/api/v1/ai/mw-degradation/report",
-            "description": "Microwave link degradation report endpoint",
-            "request_dto": None,
-            "read_only": True,
-            "contract_status": "UNVERIFIED",
-            "production_eligible": False,
-            "controller": "MwDegradationController.java",
-        },
-    ]
-
-    excluded_apis = [
-        {"path_template": "/api/db-console/verify", "method": "POST", "reason": "Arbitrary SQL verification hazard"},
-        {"path_template": "/api/db-console/execute", "method": "POST", "reason": "Arbitrary SQL execution hazard"},
-        {"path_template": "/api/data/import", "method": "POST", "reason": "Data mutation / import operation"},
-        {"path_template": "/api/data/importMW", "method": "POST", "reason": "Data mutation / MW import operation"},
-        {"path_template": "/api/data/importDelta", "method": "POST", "reason": "Data mutation / delta import operation"},
-        {"path_template": "/api/data/import/**", "method": "ANY", "reason": "Bulk ETL / import operations"},
-        {"path_template": "**/export", "method": "ANY", "reason": "Export endpoints excluded from read-only query layer"},
-        {"path_template": "/api/refresh", "method": "GET", "reason": "Dashboard cache / view refresh operation"},
-        {"path_template": "/api/data/refresh/{type}", "method": "GET", "reason": "Materialized-view refresh operation"},
-        {"path_template": "/api/nodes/mw-tr-link/trigger-scheduler", "method": "POST", "reason": "Scheduler job trigger mutation"},
-        {"path_template": "/api/frequency/sync", "method": "POST", "reason": "Frequency sync state change"},
-        {"path_template": "/api/v1/ai/cell-to-ru/train", "method": "POST", "reason": "Model training mutation"},
-    ]
-
-    allowed_apis_path = PROJECT_ROOT / "configs" / "allowed_apis.yaml"
-    with open(allowed_apis_path, "w", encoding="utf-8") as f:
-        yaml.dump({
-            "policy": "fail_closed_exact_template",
-            "wildcards_permitted": False,
-            "allowed_apis": allowed_apis,
-            "explicitly_excluded": excluded_apis,
-        }, f, sort_keys=False)
-    print(f"API allowlist written: {allowed_apis_path} ({len(allowed_apis)} approved templates, {len(excluded_apis)} excluded)")
+    # configs/allowed_apis.yaml is no longer written here (11 Dec): it lists every NETIQ read API plus the
+    # blocked write APIs, and scripts/verify_live_apis.py marks the VERIFIED ones. Rewriting it would
+    # drop those and turn LIVE answers off.
 
 
 if __name__ == "__main__":

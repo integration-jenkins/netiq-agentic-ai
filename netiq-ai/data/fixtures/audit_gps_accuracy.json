@@ -1,0 +1,37 @@
+{
+  "content": [
+    {
+      "circle": "BR",
+      "nodeId": "Sample Node Id",
+      "nodeName": "Sample Node Name",
+      "nodeType": "Sample Node Type",
+      "latitude": null,
+      "longitude": null,
+      "siteId": "Sample Site Id",
+      "status": "Sample Status",
+      "vendor": "Sample Vendor",
+      "emsIp": "Sample Ems Ip",
+      "emsName": "Sample Ems Name",
+      "insertDate": "Sample Insert Date",
+      "updateDate": "Sample Update Date"
+    },
+    {
+      "circle": "BR",
+      "nodeId": "Sample Node Id",
+      "nodeName": "Sample Node Name",
+      "nodeType": "Sample Node Type",
+      "latitude": null,
+      "longitude": null,
+      "siteId": "Sample Site Id",
+      "status": "Sample Status",
+      "vendor": "Sample Vendor",
+      "emsIp": "Sample Ems Ip",
+      "emsName": "Sample Ems Name",
+      "insertDate": "Sample Insert Date",
+      "updateDate": "Sample Update Date"
+    }
+  ],
+  "totalElements": 2,
+  "number": 0,
+  "size": 50
+}

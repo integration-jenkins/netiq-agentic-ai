@@ -1,0 +1,61 @@
+id: NH_DEGRADED_RSL_LINKS
+name: MW - Degraded RSL Links
+description: Transmission links with a weak received signal level (Network Health).
+domain: MW
+report_code: txn-link-degraded-rsl
+file_path: configs/reports/health/nh_degraded_rsl_links.yaml
+source_provenance:
+  worksheet: null
+  row_number: null
+  source_evidence: POST /api/v1/network-health/reports/txn-link-degraded-rsl (NetworkHealthReportController, NETIQ Java 20 Nov build)
+  notes: No local data on 11 Dec, so no fixed column list; the chat shows the fields NETIQ sends.
+verification:
+  report_identity: SOURCE_DERIVED
+  api_method_path: SOURCE_DERIVED
+  request_parameters: SOURCE_DERIVED
+  field_mapping: UNVERIFIED
+  response_schema: UNVERIFIED
+  pagination: UNVERIFIED
+  business_rules: UNVERIFIED
+  authorization: UNVERIFIED
+api:
+  method: POST
+  path: /api/v1/network-health/reports/txn-link-degraded-rsl
+  path_template: /api/v1/network-health/reports/{reportKey}
+  request_dto: NetworkHealthReportRequest
+  body_extra:
+    auditSubCategory: DEGRADED RSL LINK
+  paged: true
+  page_size: 50
+  read_only: true
+  production_eligible: false
+  verification_status: UNVERIFIED
+  controller: NetworkHealthReportController.java
+columns: []
+filters:
+- name: circle
+  type: string
+  required: false
+  guidance: Server-side circle scope
+- name: vendor
+  type: string
+  required: false
+  guidance: Vendor filter where applicable
+- name: technology
+  type: string
+  required: false
+  guidance: Technology (e.g. 2G, 4G, 5G)
+response_mapping:
+  rows_path: data
+  total_path: total
+  page_path: pagination.page
+  size_path: pagination.size
+  has_next_path: hasNext
+  status_path: success
+  error_path: message
+  data_version_path: null
+  data_as_of_path: null
+  field_aliases: {}
+  only_listed_columns: false
+circle_scope: server_side
+empty_result_message: No Data Found!!

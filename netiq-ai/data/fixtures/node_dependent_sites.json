@@ -1,0 +1,12 @@
+{
+  "sites": [
+    {
+      "siteId": "Sample Site Id",
+      "status": "Sample Status"
+    },
+    {
+      "siteId": "Sample Site Id",
+      "status": "Sample Status"
+    }
+  ]
+}

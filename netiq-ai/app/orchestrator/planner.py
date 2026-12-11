@@ -6,7 +6,9 @@ from typing import Any
 from app.llms.llm_client import default_llm_client
 from app.llms.report_selector import default_report_selector
 from src.adapters.netiq_http.allowed_api import default_allowlist_policy
+from src.adapters.netiq_http.client import report_path
 from src.schemas.execution_plan import ExecutionPlan, ExecutionStep, PlanIntent
+from src.schemas.reports import ReportQuery
 from src.schemas.user import UserContext
 from src.security.circle_access import CircleAccessPolicy, UnauthorizedCircleError
 from src.session.identity import normalize_circle
@@ -142,7 +144,11 @@ class OrchestrationPlanner:
             raise PlanValidationError(f"Step '{step.step_id}': report '{step.report_id}' can't be called: {reason}.")
         report = load_report_definition(step.report_id)
         api = report["api"]
-        default_allowlist_policy.evaluate(api.get("method", "POST"), api["path"], settings.netiq_api_mode.value)
+        try:  # a look-up's path holds the asked ID: check the path that will really be called
+            path = report_path(ReportQuery(report_id=step.report_id, filters=step.parameters.get("filters") or {}), api)
+        except ValueError as err:
+            raise PlanValidationError(f"Step '{step.step_id}': {err}") from err
+        default_allowlist_policy.evaluate(api.get("method", "POST"), path, settings.netiq_api_mode.value)
 
         params = dict(step.parameters)
         if "filters" in params:

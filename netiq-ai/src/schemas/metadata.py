@@ -129,6 +129,8 @@ class ResponseMapping(BaseModel):
     field_aliases: dict[str, str] = Field(default_factory=dict, description="Mapping from DTO accessor to UI column ID")
     only_listed_columns: bool = Field(default=False, description="Show only the listed columns: the reply also has "
                                       "fields NETIQ fixes in its code (the daily change summary's dates)")
+    group_field: str | None = Field(default=None, description="With a '*' in rows_path (dashboard 'summary.*.kpis'): "
+                                    "the column that gets each group's readable name ('NODE_INVENTORY' -> 'Node Inventory')")
 
 
 class ApiEndpointMetadata(BaseModel):
@@ -138,6 +140,14 @@ class ApiEndpointMetadata(BaseModel):
     method: str = Field(..., description="HTTP Method (GET or POST)")
     path: str = Field(..., description="Exact URL path (e.g., '/api/nodes/reports/4g')")
     path_template: str | None = Field(default=None, description="Normalized route template (e.g., '/api/nodes/reports/{reportType}')")
+    param_names: dict[str, str] = Field(default_factory=dict, description="GET: the API's own name for a filter "
+                                        "(circle -> circles, technology -> tech)")
+    body_style: str | None = Field(default=None, description="POST body other than the report body: 'circle_list' "
+                                   "or 'stitching'")
+    id_param: dict[str, str] | None = Field(default=None, description="A look-up by one ID: {filter: site_ids|node_ids|"
+                                           "link_ids, name: the API's name for it, in: path|query}")
+    body_extra: dict[str, Any] = Field(default_factory=dict, description="POST: fixed fields added to the report body "
+                                       "(a Network Health tile: auditSubCategory, nodeCategory)")
     request_dto: str | None = Field(default=None, description="Java request DTO class (e.g., 'ReportRequest', 'AuditReportRequest')")
     paged: bool = Field(default=True, description="Whether endpoint returns paginated results")
     page_size: int = Field(default=50, description="Default page size for queries")

@@ -1,14 +1,19 @@
 """Export API routes for generating and downloading verified Excel reports."""
 
+import logging
+
 from fastapi import Header, HTTPException
 from fastapi.responses import FileResponse
 
+from src.adapters.netiq_http.client import NetIQHttpClient
 from src.schemas.export import ExportRequest, ExportResponse
+from src.schemas.reports import ReportQuery
 from src.security.authentication import AuthManager, AuthenticationError
 from src.session.identity import session_user_context
 from src.session.result_store import (
     ResultAccessDeniedError,
     ResultNotFoundError,
+    VerifiedResult,
     default_result_store,
 )
 from src.tools.export.excel import (
@@ -18,6 +23,26 @@ from src.tools.export.excel import (
 )
 
 XLSX_MIME = "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"
+log = logging.getLogger(__name__)
+_netiq = NetIQHttpClient()
+
+
+async def _netiq_file(result: VerifiedResult, permitted_circles: list[str]) -> bytes | None:
+    """NETIQ's own file with every record, when the answer showed only its first page; None means use our own.
+
+    Only plain LIVE report answers: not comparisons (no NETIQ total), not rows filtered in Python
+    ("only Nokia" on shown rows), and not more records than the export limit.
+    """
+    total = result.total_records
+    if (result.mode != "LIVE" or not result.report_id or total is None or total <= len(result.rows)
+            or total > _netiq.export_max_records or "followup_filter" in result.applied_filters):
+        return None
+    query = ReportQuery(report_id=result.report_id, circle=result.circle, filters=result.applied_filters)
+    try:
+        return await _netiq.export_report_file(query, permitted_circles)
+    except Exception as err:  # logged in tools.log; our own file (first page + the real total) is the fallback
+        log.warning("netiq_export_fallback", extra={"result_id": result.result_id, "error": str(err)[:300]})
+        return None
 
 
 async def export_report(
@@ -46,8 +71,12 @@ async def export_report(
     except ResultAccessDeniedError as err:
         raise HTTPException(status_code=403, detail=str(err))
 
+    content = await _netiq_file(result, user.permitted_circles)
     try:
-        rec = default_excel_export_service.generate_excel(result)
+        if content is not None:
+            rec = default_excel_export_service.save_file(result, content, row_count=result.total_records)
+        else:
+            rec = default_excel_export_service.generate_excel(result)
     except ExportSecurityError as err:
         raise HTTPException(status_code=403, detail=str(err))
     except Exception as err:

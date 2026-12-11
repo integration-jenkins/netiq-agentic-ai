@@ -14,7 +14,7 @@ from src.settings.loader import load_catalog_config, load_report_definition
 
 def _request_key(report_id):
     api = load_report_definition(report_id)["api"]
-    return api["method"], api["path"], api.get("node_type")
+    return api["method"], api["path"], api.get("node_type"), json.dumps(api.get("body_extra") or {}, sort_keys=True)
 
 
 def test_no_two_callable_reports_send_the_same_request():

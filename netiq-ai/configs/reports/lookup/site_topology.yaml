@@ -1,0 +1,203 @@
+id: SITE_TOPOLOGY
+name: Stitching - Site Topology
+description: "The stitched links of one site, end to end: both ends, interfaces, VLAN, plane and status."
+domain: Stitching
+report_code: site-topology
+file_path: configs/reports/lookup/site_topology.yaml
+source_provenance:
+  worksheet: null
+  row_number: null
+  source_evidence: GET /api/v1/stitching/site/{siteId}/topology (NETIQ Java 20 Nov build)
+  notes: Columns read from the local NETIQ reply (11 Dec).
+verification:
+  report_identity: SOURCE_DERIVED
+  api_method_path: SOURCE_DERIVED
+  request_parameters: SOURCE_DERIVED
+  field_mapping: SOURCE_DERIVED
+  response_schema: UNVERIFIED
+  pagination: UNVERIFIED
+  business_rules: UNVERIFIED
+  authorization: UNVERIFIED
+api:
+  method: GET
+  path: /api/v1/stitching/site/{siteId}/topology
+  path_template: /api/v1/stitching/site/{siteId}/topology
+  request_dto: Query parameters
+  id_param:
+    filter: site_ids
+    name: siteId
+    in: path
+  paged: false
+  page_size: 50
+  read_only: true
+  production_eligible: true
+  verification_status: VERIFIED
+  controller: see source_evidence
+columns:
+- ui_column_id: from
+  ui_header: From
+  dto_accessor: from
+  db_column_name: null
+  data_type: null
+  verification_status: SOURCE_DERIVED
+- ui_column_id: to
+  ui_header: To
+  dto_accessor: to
+  db_column_name: null
+  data_type: null
+  verification_status: SOURCE_DERIVED
+- ui_column_id: type
+  ui_header: Type
+  dto_accessor: type
+  db_column_name: null
+  data_type: null
+  verification_status: SOURCE_DERIVED
+- ui_column_id: label
+  ui_header: Label
+  dto_accessor: label
+  db_column_name: null
+  data_type: null
+  verification_status: SOURCE_DERIVED
+- ui_column_id: serviceId
+  ui_header: Service Id
+  dto_accessor: serviceId
+  db_column_name: null
+  data_type: null
+  verification_status: SOURCE_DERIVED
+- ui_column_id: txnLinkId
+  ui_header: Txn Link Id
+  dto_accessor: txnLinkId
+  db_column_name: null
+  data_type: null
+  verification_status: SOURCE_DERIVED
+- ui_column_id: stitchingStatus
+  ui_header: Stitching Status
+  dto_accessor: stitchingStatus
+  db_column_name: null
+  data_type: null
+  verification_status: SOURCE_DERIVED
+- ui_column_id: technology
+  ui_header: Technology
+  dto_accessor: technology
+  db_column_name: null
+  data_type: null
+  verification_status: SOURCE_DERIVED
+- ui_column_id: confidenceScore
+  ui_header: Confidence Score
+  dto_accessor: confidenceScore
+  db_column_name: null
+  data_type: null
+  verification_status: SOURCE_DERIVED
+- ui_column_id: txSuggestionFlag
+  ui_header: Tx Suggestion Flag
+  dto_accessor: txSuggestionFlag
+  db_column_name: null
+  data_type: null
+  verification_status: SOURCE_DERIVED
+- ui_column_id: linkType
+  ui_header: Link Type
+  dto_accessor: linkType
+  db_column_name: null
+  data_type: null
+  verification_status: SOURCE_DERIVED
+- ui_column_id: remarks
+  ui_header: Remarks
+  dto_accessor: remarks
+  db_column_name: null
+  data_type: null
+  verification_status: SOURCE_DERIVED
+- ui_column_id: planeType
+  ui_header: Plane Type
+  dto_accessor: planeType
+  db_column_name: null
+  data_type: null
+  verification_status: SOURCE_DERIVED
+- ui_column_id: plane
+  ui_header: Plane
+  dto_accessor: plane
+  db_column_name: null
+  data_type: null
+  verification_status: SOURCE_DERIVED
+- ui_column_id: zendSiteId
+  ui_header: Zend Site Id
+  dto_accessor: zendSiteId
+  db_column_name: null
+  data_type: null
+  verification_status: SOURCE_DERIVED
+- ui_column_id: aendSiteId
+  ui_header: Aend Site Id
+  dto_accessor: aendSiteId
+  db_column_name: null
+  data_type: null
+  verification_status: SOURCE_DERIVED
+- ui_column_id: aendNodeName
+  ui_header: Aend Node Name
+  dto_accessor: aendNodeName
+  db_column_name: null
+  data_type: null
+  verification_status: SOURCE_DERIVED
+- ui_column_id: aendPortType
+  ui_header: Aend Port Type
+  dto_accessor: aendPortType
+  db_column_name: null
+  data_type: null
+  verification_status: SOURCE_DERIVED
+- ui_column_id: aendInterface
+  ui_header: Aend Interface
+  dto_accessor: aendInterface
+  db_column_name: null
+  data_type: null
+  verification_status: SOURCE_DERIVED
+- ui_column_id: aendVlan
+  ui_header: Aend Vlan
+  dto_accessor: aendVlan
+  db_column_name: null
+  data_type: null
+  verification_status: SOURCE_DERIVED
+- ui_column_id: zendPortType
+  ui_header: Zend Port Type
+  dto_accessor: zendPortType
+  db_column_name: null
+  data_type: null
+  verification_status: SOURCE_DERIVED
+- ui_column_id: zendInterface
+  ui_header: Zend Interface
+  dto_accessor: zendInterface
+  db_column_name: null
+  data_type: null
+  verification_status: SOURCE_DERIVED
+- ui_column_id: zendNodeName
+  ui_header: Zend Node Name
+  dto_accessor: zendNodeName
+  db_column_name: null
+  data_type: null
+  verification_status: SOURCE_DERIVED
+- ui_column_id: zendVlan
+  ui_header: Zend Vlan
+  dto_accessor: zendVlan
+  db_column_name: null
+  data_type: null
+  verification_status: SOURCE_DERIVED
+filters:
+- name: site_ids
+  type: list
+  required: true
+  guidance: The one ID this report looks up
+- name: circle
+  type: string
+  required: false
+  guidance: Server-side circle scope
+response_mapping:
+  rows_path: combinedTopology.links
+  total_path: pagination.totalRecords
+  page_path: pagination.page
+  size_path: pagination.size
+  has_next_path: hasNext
+  status_path: success
+  error_path: message
+  data_version_path: null
+  data_as_of_path: null
+  field_aliases: {}
+  only_listed_columns: true
+circle_scope: server_side
+empty_result_message: No Data Found!!

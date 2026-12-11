@@ -187,3 +187,23 @@ def test_idle_timeout_ends_access_but_keeps_the_chat(session, monkeypatch):
         assert client.get(f"/v1/conversations/{chat}", headers=again).status_code == 200
     finally:
         netiq_login.logout(again["X-Session-ID"])
+
+
+def test_a_circle_the_user_may_not_see_gets_a_plain_chat_reply(monkeypatch):
+    async def denied(request, user):
+        raise PermissionError("Access denied: User is not authorized to access circle 'MH'. Permitted circles: ['BR', 'DL']")
+
+    monkeypatch.setattr(default_chat_service, "process_chat", denied)
+    sid = netiq_login._create_session(dict(LOGIN, circleList=["BR", "DL"]))
+    try:
+        headers = {"X-Session-ID": sid}
+        chat = client.post("/v1/conversations", headers=headers).json()["conversation_id"]
+        reply = client.post(f"/v1/conversations/{chat}/messages", headers=headers, json={"question": "Show eNodeB in MH"})
+        assert reply.status_code == 200  # an answer in the chat, not an error box
+        body = reply.json()
+        assert body["status"] == "ACCESS_DENIED"
+        assert body["answer"] == "You don't have access to circle MH. You can ask about BR, DL."
+        saved = client.get(f"/v1/conversations/{chat}", headers=headers).json()["messages"]
+        assert saved[-1]["content"] == body["answer"]
+    finally:
+        netiq_login.logout(sid)

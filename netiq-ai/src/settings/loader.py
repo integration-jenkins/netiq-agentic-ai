@@ -12,6 +12,7 @@ Key Functions:
 - `load_yaml_file`: Base safe file reader.
 - `load_limits_config`: Loads pagination, HTTP timeouts, and retrieval bounds.
 - `load_allowed_apis_config`: Loads the exact method/path allowlist.
+- `load_blocked_apis_config`: Loads the NETIQ APIs that change data (never called, checked first).
 - `load_catalog_config`: Loads the master report catalogue and reconciliation logs.
 - `load_report_definition`: Resolves individual report definitions from domain files.
 """
@@ -79,6 +80,19 @@ def load_allowed_apis_config() -> list[dict[str, Any]]:
     if not isinstance(data, dict) or "allowed_apis" not in data:
         raise ConfigurationError(f"Malformed allowed_apis configuration in {path}: 'allowed_apis' key missing")
     return data.get("allowed_apis", [])
+
+
+@lru_cache(maxsize=1)
+def load_blocked_apis_config() -> list[dict[str, Any]]:
+    """NETIQ APIs that change data, plus the SQL console and server logs (`blocked_apis` in allowed_apis.yaml).
+
+    Fail closed: a missing or empty list is a configuration error, not "nothing blocked".
+    """
+    path = settings.config_dir / "allowed_apis.yaml"
+    blocked = (load_yaml_file(path) or {}).get("blocked_apis")
+    if not blocked:
+        raise ConfigurationError(f"Malformed allowed_apis configuration in {path}: 'blocked_apis' list missing")
+    return blocked
 
 
 @lru_cache(maxsize=1)
@@ -158,6 +172,7 @@ def clear_config_cache() -> None:
     """Clear cached configurations (used during testing to force reload)."""
     load_limits_config.cache_clear()
     load_allowed_apis_config.cache_clear()
+    load_blocked_apis_config.cache_clear()
     load_catalog_config.cache_clear()
     load_models_config.cache_clear()
     load_knowledge_config.cache_clear()

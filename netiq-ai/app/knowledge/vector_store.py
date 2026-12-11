@@ -110,9 +110,12 @@ def _markdown_records(path: Path, chunk_size: int, overlap: int) -> list[tuple[s
     return records
 
 
-os.environ.setdefault("ANONYMIZED_TELEMETRY", "False")  # before chromadb is imported anywhere
-
-
+os.environ.setdefault("ANONYMIZED_TELEMETRY", "False")  # before chromadb is imported anywhere
+
+
+
+
+
 class OfflineKnowledgeStore:
     """Persistent local vector store backed by the configured Ollama embedding model."""
 

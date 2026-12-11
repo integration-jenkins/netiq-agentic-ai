@@ -1,0 +1,26 @@
+{
+  "valid": true,
+  "message": "sample",
+  "data": [
+    {
+      "circle": "BR",
+      "nmsIp": "Sample Nms Ip",
+      "nmsName": "Sample Nms Name",
+      "vendor": "Sample Vendor",
+      "domain": "Sample Domain",
+      "status": "Sample Status",
+      "createdDate": "Sample Created Date",
+      "updatedDate": "Sample Updated Date"
+    },
+    {
+      "circle": "BR",
+      "nmsIp": "Sample Nms Ip",
+      "nmsName": "Sample Nms Name",
+      "vendor": "Sample Vendor",
+      "domain": "Sample Domain",
+      "status": "Sample Status",
+      "createdDate": "Sample Created Date",
+      "updatedDate": "Sample Updated Date"
+    }
+  ]
+}

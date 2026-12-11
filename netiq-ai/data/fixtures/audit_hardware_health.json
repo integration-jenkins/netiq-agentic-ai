@@ -1,0 +1,49 @@
+{
+  "content": [
+    {
+      "circle": "BR",
+      "nodeId": "Sample Node Id",
+      "nodeName": "Sample Node Name",
+      "cabinetInfoPresent": "Sample Cabinet Info Present",
+      "hwBoardsPresent": "Sample Hw Boards Present",
+      "boardName": null,
+      "hwVersion": null,
+      "productCode": null,
+      "srNumber": null,
+      "nmsIp": "Sample Nms Ip",
+      "nmsName": "Sample Nms Name",
+      "siteId": null,
+      "missingInfo": "Sample Missing Info",
+      "status": "Sample Status",
+      "frequencyCount": 12,
+      "vendor": "Sample Vendor",
+      "nodeType": null,
+      "createdDate": null,
+      "lastUpdatedDate": null
+    },
+    {
+      "circle": "BR",
+      "nodeId": "Sample Node Id",
+      "nodeName": "Sample Node Name",
+      "cabinetInfoPresent": "Sample Cabinet Info Present",
+      "hwBoardsPresent": "Sample Hw Boards Present",
+      "boardName": null,
+      "hwVersion": null,
+      "productCode": null,
+      "srNumber": null,
+      "nmsIp": "Sample Nms Ip",
+      "nmsName": "Sample Nms Name",
+      "siteId": null,
+      "missingInfo": "Sample Missing Info",
+      "status": "Sample Status",
+      "frequencyCount": 12,
+      "vendor": "Sample Vendor",
+      "nodeType": null,
+      "createdDate": null,
+      "lastUpdatedDate": null
+    }
+  ],
+  "totalElements": 2,
+  "number": 0,
+  "size": 50
+}

@@ -54,14 +54,29 @@ _EXTRA_WORDS: dict[str, tuple[str, ...]] = {
     "RAN_CELL_5G": ("gnodeb",),
     "RAN_CELL_2G": ("bts",),
     "RAN_GHOST_NODE": ("orphan node",),  # the RAN dashboard's "Orphan Nodes" are ghost nodes
-    "RAN_IP_INVENTORY": ("gateway", "subnet", "transport"),
-    "STITCHING_END_TO_END_SERVICE_REPORT": ("path", "n3", "user plane", "hub"),
-    "AI_RAN_GPS_IMPUTATION": ("lat long",),
+    "RAN_IP_INVENTORY": ("gateway", "subnet", "transport", "interface ip"),
+    "STITCHING_END_TO_END_SERVICE_REPORT": ("path", "n3", "user plane", "hub", "stitching issue"),
+    "AI_RAN_GPS_IMPUTATION": ("lat long", "missing gps"),
     "NETWORK_CHANGE_DETAILS": ("changed", "added", "removed", "name change"),
     "MW_CONFIGURATION_VALIDATION": ("modulation", "channel spacing"),
+    "MW_TXN_DASHBOARD": ("transmission dashboard",),
+    "AUDIT_HARDWARE_HEALTH": ("hardware health",),  # "health" alone is not a network word
+    "MW_TXN_ORPHAN_NODES": ("mw orphan node", "txn orphan node"),  # "orphan nodes" alone: the RAN ghost nodes
+    "SITE_TOPOLOGY": ("topology",),  # look-ups: the ID in the question goes to NETIQ (api.id_param)
+    "SITE_MAP": ("site map",),
+    "NODE_DEPENDENT_SITES": ("dependent site", "depend on node"),
+    "MW_LINK_DEGRADATION_TREND": ("degradation trend", "link trend"),
+    "DASH_NEW_CELLS": ("new 2g cell", "new 4g cell", "new 5g cell"),  # the technology goes to NETIQ as a filter
+    "DASH_UPDATED_CELLS": ("updated 2g cell", "updated 4g cell", "updated 5g cell"),
+    "DASH_REMOVED_CELLS": ("removed 2g cell", "removed 4g cell", "removed 5g cell"),
 }
 _DEFAULT_DOMAIN_WORD = "ran"  # a question that names no domain means RAN, so "ran" missing from it is no penalty
+# A summary-only report (catalog `summary_only: true`) answers only questions that ask for a summary.
+_SUMMARY_WORDS = re.compile(r"\b(summary|summaries|overview|overall|stats?|statistics|kpis?)\b")
 _MIN_SCORE = 2.0  # below this the best report is a guess, not a match
+# Word weights use the catalog size they were tuned on, not the current one: a bigger catalog would make every word
+# heavier and push one-word questions ("show nodes") over _MIN_SCORE. New reports still make the words they share lighter.
+_WEIGHT_BASE = 61
 
 
 def _words(text: str) -> list[str]:
@@ -109,13 +124,30 @@ class ReportSelector:
                 if _DEFAULT_DOMAIN_WORD not in _words(rep.get("domain", "")):
                     k.discard(_DEFAULT_DOMAIN_WORD)  # "RAN" in an MW or AI report's name is its subject, not its domain
                 keys[rep_id] = k
+            # A `phrase_only` report (one per NETIQ audit type) matches only its name as a phrase, so its common words
+            # ("duplicate", "cell", "audit") don't pull other questions. The phrase weighs what its words weigh.
+            side = {r for r, rep in catalog.items() if rep.get("summary_only") or rep.get("phrase_only")}
+            phrases: set[str] = set()
+            for rep_id in (r for r in side if catalog[r].get("phrase_only")):
+                phrase = " ".join(_words(catalog[rep_id].get("name", "").split(" - ", 1)[-1]))
+                name_words[rep_id] = {phrase}
+                keys[rep_id] = {phrase} | {" ".join(_words(e)) for e in _EXTRA_WORDS.get(rep_id, ())}
+                phrases.add(phrase)  # its _EXTRA_WORDS hints keep the usual weight
+            # Summary-only and phrase-only reports don't make other reports' words rarer: they count only for words
+            # no other report has.
             df: dict[str, int] = {}
-            for k in keys.values():
-                for key in k:
-                    df[key] = df.get(key, 0) + 1
-            n = len(catalog)
+            summary_df: dict[str, int] = {}
+            for rep_id, k in keys.items():
+                counts = summary_df if rep_id in side else df
+                for key in k - phrases:
+                    counts[key] = counts.get(key, 0) + 1
+            for key, c in summary_df.items():
+                df.setdefault(key, c)
             # A phrase counts as that many rare words.
-            self._index = (name_words, keys, {key: math.log(n / c) * len(key.split()) for key, c in df.items()})
+            weight = {key: max(math.log(_WEIGHT_BASE / c), 0.0) * len(key.split()) for key, c in df.items()}
+            for p in phrases:
+                weight[p] = sum(weight.get(w, math.log(_WEIGHT_BASE)) for w in p.split())
+            self._index = (name_words, keys, weight)
         return self._index
 
     def select_report(self, query: str) -> ReportSelectionResult:
@@ -125,8 +157,9 @@ class ReportSelector:
             return ReportSelectionResult(status="NO_MATCH", explanation="Report catalog is empty or unavailable.")
 
         q = query.lower()
+        wants_summary = bool(_SUMMARY_WORDS.search(q))
         # Link degradation over time and capacity span two reports: ask which one.
-        if "degradation" in q and ("microwave" in q or "mw" in q):
+        if "degradation" in q and ("microwave" in q or "mw" in q) and not wants_summary and "trend" not in q:
             candidates = [c for c in ("MW_CAPACITY_HOP", "MW_TRANSMISSION_LINK_INVENTORY") if c in catalog]
             return ReportSelectionResult(
                 status="AMBIGUOUS", candidate_ids=candidates,
@@ -138,28 +171,32 @@ class ReportSelector:
         q_text = f" {' '.join(q_words)} "
         q_set = set(q_words)
 
-        ranked: list[tuple[float, int, bool, str]] = []
+        ranked: list[tuple[float, int, bool, bool, str]] = []
         for rep_id, rep_keys in keys.items():
+            summary_only = bool(catalog[rep_id].get("summary_only"))
+            if summary_only and not wants_summary:
+                continue
             matched = {k for k in rep_keys if (f" {k} " in q_text if " " in k else k in q_set)}
             score = sum(weight[k] for k in matched)
             if score <= 0:
                 continue
             missing = len(name_words[rep_id] - matched - {_DEFAULT_DOMAIN_WORD})  # name words the user did not say
             not_inventory = "inventory" not in catalog[rep_id].get("name", "").lower()  # on a tie, the plain inventory wins
-            ranked.append((score, missing, not_inventory, rep_id))
+            # on a tie, a summary question gets the summary report
+            ranked.append((score, missing, not summary_only, not_inventory, rep_id))
 
         if not ranked:
             return ReportSelectionResult(status="NO_MATCH", explanation="No report in catalog matches the query.")
 
-        ranked.sort(key=lambda r: (-r[0], r[1], r[2]))
-        top_score, top_missing, top_not_inventory, top_id = ranked[0]
+        ranked.sort(key=lambda r: (-r[0], r[1], r[2], r[3]))
+        top_score, top_id = ranked[0][0], ranked[0][4]
         if top_score < _MIN_SCORE:
             return ReportSelectionResult(
-                status="NO_MATCH", candidate_ids=[r[3] for r in ranked[:3]],
+                status="NO_MATCH", candidate_ids=[r[4] for r in ranked[:3]],
                 explanation="Query has insufficient match confidence against catalog reports.",
             )
 
-        tied = [r[3] for r in ranked if math.isclose(r[0], top_score) and r[1:3] == (top_missing, top_not_inventory)]
+        tied = [r[4] for r in ranked if math.isclose(r[0], top_score) and r[1:4] == ranked[0][1:4]]
         if len(tied) > 1:
             return ReportSelectionResult(
                 status="AMBIGUOUS", candidate_ids=tied,

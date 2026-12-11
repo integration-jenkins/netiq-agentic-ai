@@ -1,0 +1,85 @@
+{
+  "circleDataVerions": [],
+  "summary": {
+    "NODE_INVENTORY": {
+      "total": 1200,
+      "kpis": [
+        {
+          "title": "Total Nodes",
+          "value": "1200",
+          "prevValue": "1180",
+          "changePercent": "+1.69%",
+          "icon": "BarChart"
+        },
+        {
+          "title": "New Nodes",
+          "value": "25",
+          "prevValue": "10",
+          "changePercent": "+150.00%",
+          "icon": "PlusCircle"
+        },
+        {
+          "title": "Removed Nodes",
+          "value": "5",
+          "prevValue": "3",
+          "changePercent": "+66.67%",
+          "icon": "MinusCircle"
+        }
+      ],
+      "health": {
+        "health": 97.5,
+        "details": {
+          "totalNodes": 1200,
+          "ghostNodes": 30
+        },
+        "status": "Excellent"
+      }
+    },
+    "SITE_INVENTORY": {
+      "total": 400,
+      "kpis": [
+        {
+          "title": "Total Sites",
+          "value": "400",
+          "prevValue": "396",
+          "changePercent": "+1.01%",
+          "icon": "BarChart"
+        },
+        {
+          "title": "New Sites",
+          "value": "6",
+          "prevValue": "4",
+          "changePercent": "+50.00%",
+          "icon": "PlusCircle"
+        },
+        {
+          "title": "Removed Sites",
+          "value": "2",
+          "prevValue": "1",
+          "changePercent": "+100.00%",
+          "icon": "MinusCircle"
+        }
+      ],
+      "health": {
+        "health": 99.0,
+        "details": {
+          "totalSites": 400,
+          "sitesNoGps": 4
+        },
+        "status": "Excellent"
+      }
+    }
+  },
+  "auditSummary": [
+    {
+      "name": "GPS issue",
+      "total": 12,
+      "consistent": 3
+    }
+  ],
+  "nodeDistribution": {
+    "BTS": 300,
+    "ENODEB": 500,
+    "GNODEB": 100
+  }
+}

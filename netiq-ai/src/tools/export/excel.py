@@ -104,8 +104,8 @@ class ExcelExportService:
                     pass
         return removed
 
-    def generate_excel(self, result: VerifiedResult) -> ExportedFileRecord:
-        """Create an XLSX file in write-only streaming mode from a verified result."""
+    def _new_file(self, result: VerifiedResult) -> tuple[str, str, Path]:
+        """A new file id, its download name and its path inside export_dir."""
         self.cleanup_expired()
 
         file_id = f"file-{uuid.uuid4().hex[:12]}"
@@ -117,6 +117,34 @@ class ExcelExportService:
         # Verify resolved path remains inside export_dir (defense in depth)
         if self.export_dir.resolve() not in file_path.parents:
             raise ExportSecurityError("Resolved export path escapes export directory.")
+        return file_id, file_name, file_path
+
+    def _register(self, result: VerifiedResult, file_id: str, file_name: str, file_path: Path,
+                  row_count: int) -> ExportedFileRecord:
+        now = time.time()
+        record = ExportedFileRecord(
+            file_id=file_id,
+            file_name=file_name,
+            file_path=file_path,
+            owner_username=result.owner_username,
+            result_id=result.result_id,
+            row_count=row_count,
+            created_at=now,
+            expires_at=now + self.ttl_seconds,
+        )
+        with self._lock:
+            self._files[file_id] = record
+        return record
+
+    def save_file(self, result: VerifiedResult, content: bytes, row_count: int) -> ExportedFileRecord:
+        """Keep an Excel file NETIQ built for this result (its own export), for the same owner and expiry."""
+        file_id, file_name, file_path = self._new_file(result)
+        file_path.write_bytes(content)
+        return self._register(result, file_id, file_name, file_path, row_count)
+
+    def generate_excel(self, result: VerifiedResult) -> ExportedFileRecord:
+        """Create an XLSX file in write-only streaming mode from a verified result."""
+        file_id, file_name, file_path = self._new_file(result)
 
         wb = Workbook(write_only=True)
 
@@ -167,25 +195,14 @@ class ExcelExportService:
             ("Exported By", result.owner_username),
             ("Exported At (UTC)", datetime.now(timezone.utc).isoformat()),
         ]
+        if result.total_records is not None and result.total_records > total_rows:  # the answer showed one page
+            meta_rows.append(("Note", f"This file has only the first {total_rows} of {result.total_records:,} "
+                                      "records. Download the full report from the NETIQ screen."))
         for k, v in meta_rows:
             meta_ws.append([sanitize_excel_cell(k), sanitize_excel_cell(v)])
 
         wb.save(str(file_path))
-
-        now = time.time()
-        record = ExportedFileRecord(
-            file_id=file_id,
-            file_name=file_name,
-            file_path=file_path,
-            owner_username=result.owner_username,
-            result_id=result.result_id,
-            row_count=total_rows,
-            created_at=now,
-            expires_at=now + self.ttl_seconds,
-        )
-        with self._lock:
-            self._files[file_id] = record
-        return record
+        return self._register(result, file_id, file_name, file_path, total_rows)
 
     def get_file_record(
         self,

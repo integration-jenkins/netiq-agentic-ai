@@ -1,0 +1,12 @@
+{
+  "totalCellsAudited": 12,
+  "mappedCellsCount": 12,
+  "missingHwCount": 12,
+  "aiSuggestedCount": 12,
+  "highConfidenceCount": 12,
+  "lowConfidenceCount": 12,
+  "overallCompletenessRate": 12.5,
+  "aiConfidenceRate": 12.5,
+  "lastTrainedTimestamp": "Sample Last Trained Timestamp",
+  "activeBatchId": "Sample Active Batch Id"
+}

@@ -1,0 +1,126 @@
+id: AI_DISMANTLED_HARDWARE_SUMMARY
+name: AI - Dismantled Hardware Summary
+description: "Dismantled hardware counts: boards, active, removed, dismantled, reusable, unused, duplicate, mismatch."
+domain: AI
+report_code: ai-dismantled-hardware-summary
+file_path: configs/reports/ai/ai_dismantled_hardware_summary.yaml
+source_provenance:
+  worksheet: null
+  row_number: null
+  source_evidence: GET /api/v1/ai/dismantled-hardware/summary (NETIQ Java 20 Nov build; reply read on local NETIQ 11 Dec)
+  notes: Set up from the live probe of all NETIQ read APIs (11 Dec).
+verification:
+  report_identity: SOURCE_DERIVED
+  api_method_path: SOURCE_DERIVED
+  field_mapping: SOURCE_DERIVED
+  request_parameters: SOURCE_DERIVED
+  response_schema: UNVERIFIED
+  pagination: UNVERIFIED
+  business_rules: UNVERIFIED
+  authorization: UNVERIFIED
+api:
+  method: GET
+  path: /api/v1/ai/dismantled-hardware/summary
+  path_template: /api/v1/ai/dismantled-hardware/summary
+  request_dto: Query parameters
+  paged: false
+  page_size: 50
+  read_only: true
+  production_eligible: false
+  verification_status: UNVERIFIED
+  controller: see source_evidence
+  vendor_filter: false
+columns:
+- ui_column_id: totalLinks
+  ui_header: Total Links
+  dto_accessor: totalLinks
+  db_column_name: null
+  data_type: null
+  verification_status: SOURCE_DERIVED
+- ui_column_id: totalBoards
+  ui_header: Total Boards
+  dto_accessor: totalBoards
+  db_column_name: null
+  data_type: null
+  verification_status: SOURCE_DERIVED
+- ui_column_id: active
+  ui_header: Active
+  dto_accessor: active
+  db_column_name: null
+  data_type: null
+  verification_status: SOURCE_DERIVED
+- ui_column_id: removed
+  ui_header: Removed
+  dto_accessor: removed
+  db_column_name: null
+  data_type: null
+  verification_status: SOURCE_DERIVED
+- ui_column_id: dismantled
+  ui_header: Dismantled
+  dto_accessor: dismantled
+  db_column_name: null
+  data_type: null
+  verification_status: SOURCE_DERIVED
+- ui_column_id: reusable
+  ui_header: Reusable
+  dto_accessor: reusable
+  db_column_name: null
+  data_type: null
+  verification_status: SOURCE_DERIVED
+- ui_column_id: unused
+  ui_header: Unused
+  dto_accessor: unused
+  db_column_name: null
+  data_type: null
+  verification_status: SOURCE_DERIVED
+- ui_column_id: duplicate
+  ui_header: Duplicate
+  dto_accessor: duplicate
+  db_column_name: null
+  data_type: null
+  verification_status: SOURCE_DERIVED
+- ui_column_id: mismatch
+  ui_header: Mismatch
+  dto_accessor: mismatch
+  db_column_name: null
+  data_type: null
+  verification_status: SOURCE_DERIVED
+- ui_column_id: missingSerial
+  ui_header: Missing Serial
+  dto_accessor: missingSerial
+  db_column_name: null
+  data_type: null
+  verification_status: SOURCE_DERIVED
+- ui_column_id: lastUpdated
+  ui_header: Last Updated
+  dto_accessor: lastUpdated
+  db_column_name: null
+  data_type: null
+  verification_status: SOURCE_DERIVED
+filters:
+- name: circle
+  type: string
+  required: false
+  guidance: Server-side circle scope
+- name: vendor
+  type: string
+  required: false
+  guidance: Vendor filter where applicable
+- name: technology
+  type: string
+  required: false
+  guidance: Technology (e.g. 2G, 4G, 5G)
+response_mapping:
+  rows_path: .
+  total_path: pagination.totalRecords
+  page_path: pagination.page
+  size_path: pagination.size
+  has_next_path: hasNext
+  status_path: success
+  error_path: message
+  data_version_path: null
+  data_as_of_path: null
+  field_aliases: {}
+  only_listed_columns: true
+circle_scope: server_side
+empty_result_message: No Data Found!!

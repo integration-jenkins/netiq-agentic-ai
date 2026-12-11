@@ -1,0 +1,67 @@
+{
+  "circleDataVerions": [],
+  "summary": {
+    "NODE_INVENTORY": {
+      "total": 800,
+      "kpis": [
+        {
+          "title": "Total Nodes",
+          "value": "800",
+          "prevValue": "790",
+          "changePercent": "+1.27%",
+          "icon": "BarChart"
+        },
+        {
+          "title": "New Nodes",
+          "value": "10",
+          "prevValue": "8",
+          "changePercent": "+25.00%",
+          "icon": "PlusCircle"
+        }
+      ],
+      "health": {
+        "health": 96.0,
+        "details": {},
+        "status": "Excellent"
+      }
+    },
+    "TRANSMISSION_INVENTORY": {
+      "total": 900,
+      "kpis": [
+        {
+          "title": "Total Trans Link",
+          "value": "900",
+          "prevValue": "880",
+          "changePercent": "+2.27%",
+          "icon": "BarChart"
+        },
+        {
+          "title": "New Trans Link",
+          "value": "12",
+          "prevValue": "9",
+          "changePercent": "+33.33%",
+          "icon": "PlusCircle"
+        },
+        {
+          "title": "Orphan Link",
+          "value": "7",
+          "prevValue": "7",
+          "changePercent": "0.00%",
+          "icon": ""
+        }
+      ],
+      "health": {
+        "health": 95.0,
+        "details": {},
+        "status": "Excellent"
+      }
+    }
+  },
+  "auditSummary": [
+    {
+      "name": "Orphan RAN Site",
+      "total": 14,
+      "consistent": 2
+    }
+  ]
+}

@@ -1,0 +1,22 @@
+{
+  "totalSitesAnalysed": 12,
+  "readyToUpgradeCount": 12,
+  "swUpgradeRequiredCount": 12,
+  "hwReplacementRequiredCount": 12,
+  "partialUpgradeCount": 12,
+  "unknownHardwareCount": 12,
+  "targetSitesCount": 12,
+  "ghostNodeCount": 12,
+  "siteNoLongerPresentCount": 12,
+  "gpsValidSitesCount": 12,
+  "gpsExcludedSitesCount": 12,
+  "p1CriticalGapCount": 12,
+  "p2SwHighImpactCount": 12,
+  "p3ClusterCandidateCount": 12,
+  "p4LegacyIslandSitesCount": 12,
+  "p5IsolatedCount": 12,
+  "p0InsufficientGpsCount": 12,
+  "detectedLegacyIslandsCount": 12,
+  "detectedUpgradeCorridorsCount": 12,
+  "lastIngestedTimestamp": "Sample Last Ingested Timestamp"
+}

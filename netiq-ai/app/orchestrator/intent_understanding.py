@@ -1053,12 +1053,15 @@ class IntentUnderstandingService:
                 warnings=[*det.warnings, f"Semantic fallback clarification ({err.category.value})."],
             )
         else:
-            # Non-routable technical FAILED outcome
+            # Non-routable technical FAILED outcome. No intent is invented, but what the rules found is kept, so the
+            # chat can still route API-first (one report fits a data question) without dropping a vendor or a date.
             res = IntentResult(
                 original_question=raw_q,
                 intent=None,
-                operations=[],
-                entities=ExtractedEntities(),
+                operations=list(stage.operations),
+                entities=det.entities,
+                sub_requests=list(stage.sub_requests),
+                followup_context=stage.follow_up,
                 extraction_status=ExtractionStatus.FAILED,
                 needs_clarification=False,
                 extraction_source=ExtractionSource.DETERMINISTIC,

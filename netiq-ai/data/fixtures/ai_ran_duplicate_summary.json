@@ -1,0 +1,9 @@
+{
+  "totalNodesProcessed": 12,
+  "duplicateSiteIds": 12,
+  "duplicateCellNames": 12,
+  "correctRecordsIdentified": 12,
+  "manualValidationRequired": 12,
+  "validationAccuracy": 12.5,
+  "lastBatchId": "Sample Last Batch Id"
+}

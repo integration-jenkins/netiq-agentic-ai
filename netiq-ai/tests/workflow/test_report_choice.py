@@ -94,7 +94,7 @@ async def test_answer_to_the_circle_question_is_handled_like_the_full_question()
 
 @pytest.mark.anyio
 @pytest.mark.parametrize("question, report", [
-    ("What is the total number of RAN sites displayed on the dashboard?", "RAN_SITE_INVENTORY"),
+    ("What is the total number of RAN sites displayed on the dashboard?", "RAN_DASHBOARD"),  # dashboard tiles (11 Dec)
     ("How many RAN sites in Delhi?", "RAN_SITE_INVENTORY"),
     ("Show orphan RAN sites in Delhi", "MW_ORPHAN_RAN_SITE_AUDIT"),
 ])
@@ -114,3 +114,24 @@ async def test_one_site_asked_by_its_id_is_not_answered_with_another_list():
 async def test_planner_makes_no_plan_when_no_single_report_fits():
     with pytest.raises(PlanValidationError):
         await default_orchestration_planner.create_plan("Which records are pending in Delhi?", user=USER)
+
+
+@pytest.mark.anyio
+@pytest.mark.parametrize("answer, report", [
+    ("Capacity hop", "MW_CAPACITY_HOP"),
+    ("MW - Capacity Hop", "MW_CAPACITY_HOP"),
+    ("transmission link inventory", "MW_TRANSMISSION_LINK_INVENTORY"),
+])
+@pytest.mark.parametrize("earlier_answer", [False, True])
+async def test_naming_one_of_the_offered_reports_gets_that_report(answer, report, earlier_answer):
+    service = chat_service_without_model()
+    session = f"s-pick-{answer}-{earlier_answer}"
+    if earlier_answer:  # a reply naming a report must not be read as a filter on this earlier result
+        first = await service.process_chat(ChatRequest(query="Show MW site inventory for BR", session_id=session), USER)
+        assert first.status == "SUCCESS"
+    asked = await service.process_chat(ChatRequest(
+        query="List microwave hop link degradations and capacity for Mumbai", session_id=session), USER)
+    assert asked.status == "AMBIGUOUS" and "Which one do you mean?" in asked.answer
+    reply = await service.process_chat(ChatRequest(query=answer, session_id=session), USER)
+    assert reply.status == "SUCCESS" and reply.report_id == report
+    assert reply.applied_filters.get("circle") == "MU"  # the circle from the first question is kept

@@ -1,0 +1,89 @@
+id: RAN_DASHBOARD
+name: RAN - Dashboard
+description: The RAN dashboard figures NETIQ shows on its home screen - total, new, updated and removed nodes, sites, cells, links, hardware and NMS, with the previous value and the change.
+domain: RAN
+report_code: dashboard-ran
+file_path: configs/reports/ran/ran_dashboard.yaml
+source_provenance:
+  worksheet: null
+  row_number: null
+  source_evidence: DashboardController.getDashboardData + DashboardVo (NETIQ Java, 20 Nov build)
+  notes: GET /api/dashboard/RAN. Served from NETIQ's Redis copy (rebuilt after each data load, kept up to 36 h); on a miss NETIQ builds it live and stores it.
+verification:
+  report_identity: SOURCE_DERIVED
+  api_method_path: SOURCE_DERIVED
+  field_mapping: SOURCE_DERIVED
+  request_parameters: SOURCE_DERIVED
+  response_schema: UNVERIFIED
+  pagination: UNVERIFIED
+  business_rules: UNVERIFIED
+  authorization: UNVERIFIED
+api:
+  method: GET
+  path: /api/dashboard/RAN
+  path_template: /api/dashboard/RAN
+  request_dto: Query parameters circle, vendor (domain, project, subcategory not used)
+  paged: false
+  page_size: 50
+  read_only: true
+  production_eligible: true
+  verification_status: VERIFIED
+  controller: DashboardController.java
+  vendor_filter: true
+columns:
+- ui_column_id: section
+  ui_header: Section
+  dto_accessor: section
+  db_column_name: null
+  data_type: null
+  verification_status: SOURCE_DERIVED
+- ui_column_id: title
+  ui_header: Tile
+  dto_accessor: title
+  db_column_name: null
+  data_type: null
+  verification_status: SOURCE_DERIVED
+- ui_column_id: value
+  ui_header: Value
+  dto_accessor: value
+  db_column_name: null
+  data_type: null
+  verification_status: SOURCE_DERIVED
+- ui_column_id: prevValue
+  ui_header: Previous Value
+  dto_accessor: prevValue
+  db_column_name: null
+  data_type: null
+  verification_status: SOURCE_DERIVED
+- ui_column_id: changePercent
+  ui_header: Change
+  dto_accessor: changePercent
+  db_column_name: null
+  data_type: null
+  verification_status: SOURCE_DERIVED
+filters:
+- name: circle
+  type: string
+  required: false
+  guidance: Server-side circle scope
+- name: vendor
+  type: string
+  required: false
+  guidance: Vendor filter where applicable
+response_mapping:
+  # NETIQ's dashboard is one nested object: each summary section (NODE_INVENTORY, SITE_INVENTORY...) has a list of
+  # tiles {title, value, prevValue, changePercent, icon}; every tile is one row, with its section's name
+  rows_path: summary.*.kpis
+  group_field: section
+  total_path: pagination.totalRecords
+  page_path: pagination.page
+  size_path: pagination.size
+  has_next_path: hasNext
+  status_path: success
+  error_path: message
+  data_version_path: null
+  data_as_of_path: null
+  field_aliases: {}
+  only_listed_columns: true
+circle_scope: server_side
+empty_result_message: No Data Found!!

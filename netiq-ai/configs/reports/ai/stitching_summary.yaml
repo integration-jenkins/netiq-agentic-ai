@@ -1,0 +1,188 @@
+id: STITCHING_SUMMARY
+name: Stitching - Summary
+description: "End-to-end stitching counts: total sites, stitched, partial, unresolved, AI suggested, links by type."
+domain: Stitching
+report_code: stitching-summary
+file_path: configs/reports/ai/stitching_summary.yaml
+source_provenance:
+  worksheet: null
+  row_number: null
+  source_evidence: GET /api/v1/stitching/summary (NETIQ Java 20 Nov build; reply read on local NETIQ 11 Dec)
+  notes: Set up from the live probe of all NETIQ read APIs (11 Dec).
+verification:
+  report_identity: SOURCE_DERIVED
+  api_method_path: SOURCE_DERIVED
+  field_mapping: SOURCE_DERIVED
+  request_parameters: SOURCE_DERIVED
+  response_schema: UNVERIFIED
+  pagination: UNVERIFIED
+  business_rules: UNVERIFIED
+  authorization: UNVERIFIED
+api:
+  method: GET
+  path: /api/v1/stitching/summary
+  path_template: /api/v1/stitching/summary
+  request_dto: Query parameters
+  paged: false
+  page_size: 50
+  read_only: true
+  production_eligible: false
+  verification_status: UNVERIFIED
+  controller: see source_evidence
+  param_names:
+    circle: circles
+  vendor_filter: false
+columns:
+- ui_column_id: totalSites
+  ui_header: Total Sites
+  dto_accessor: totalSites
+  db_column_name: null
+  data_type: null
+  verification_status: SOURCE_DERIVED
+- ui_column_id: stitched
+  ui_header: Stitched
+  dto_accessor: stitched
+  db_column_name: null
+  data_type: null
+  verification_status: SOURCE_DERIVED
+- ui_column_id: partial
+  ui_header: Partial
+  dto_accessor: partial
+  db_column_name: null
+  data_type: null
+  verification_status: SOURCE_DERIVED
+- ui_column_id: unresolved
+  ui_header: Unresolved
+  dto_accessor: unresolved
+  db_column_name: null
+  data_type: null
+  verification_status: SOURCE_DERIVED
+- ui_column_id: errorCount
+  ui_header: Error Count
+  dto_accessor: errorCount
+  db_column_name: null
+  data_type: null
+  verification_status: SOURCE_DERIVED
+- ui_column_id: stitchedPct
+  ui_header: Stitched Pct
+  dto_accessor: stitchedPct
+  db_column_name: null
+  data_type: null
+  verification_status: SOURCE_DERIVED
+- ui_column_id: partialPct
+  ui_header: Partial Pct
+  dto_accessor: partialPct
+  db_column_name: null
+  data_type: null
+  verification_status: SOURCE_DERIVED
+- ui_column_id: unresolvedPct
+  ui_header: Unresolved Pct
+  dto_accessor: unresolvedPct
+  db_column_name: null
+  data_type: null
+  verification_status: SOURCE_DERIVED
+- ui_column_id: aiSuggested
+  ui_header: Ai Suggested
+  dto_accessor: aiSuggested
+  db_column_name: null
+  data_type: null
+  verification_status: SOURCE_DERIVED
+- ui_column_id: aiSuggestedPct
+  ui_header: Ai Suggested Pct
+  dto_accessor: aiSuggestedPct
+  db_column_name: null
+  data_type: null
+  verification_status: SOURCE_DERIVED
+- ui_column_id: avgConfidence
+  ui_header: Avg Confidence
+  dto_accessor: avgConfidence
+  db_column_name: null
+  data_type: null
+  verification_status: SOURCE_DERIVED
+- ui_column_id: sites4g
+  ui_header: Sites4G
+  dto_accessor: sites4g
+  db_column_name: null
+  data_type: null
+  verification_status: SOURCE_DERIVED
+- ui_column_id: sites5g
+  ui_header: Sites5G
+  dto_accessor: sites5g
+  db_column_name: null
+  data_type: null
+  verification_status: SOURCE_DERIVED
+- ui_column_id: sites2g
+  ui_header: Sites2G
+  dto_accessor: sites2g
+  db_column_name: null
+  data_type: null
+  verification_status: SOURCE_DERIVED
+- ui_column_id: cplaneServices
+  ui_header: Cplane Services
+  dto_accessor: cplaneServices
+  db_column_name: null
+  data_type: null
+  verification_status: SOURCE_DERIVED
+- ui_column_id: uplaneServices
+  ui_header: Uplane Services
+  dto_accessor: uplaneServices
+  db_column_name: null
+  data_type: null
+  verification_status: SOURCE_DERIVED
+- ui_column_id: mwLinks
+  ui_header: Mw Links
+  dto_accessor: mwLinks
+  db_column_name: null
+  data_type: null
+  verification_status: SOURCE_DERIVED
+- ui_column_id: ubrLinks
+  ui_header: Ubr Links
+  dto_accessor: ubrLinks
+  db_column_name: null
+  data_type: null
+  verification_status: SOURCE_DERIVED
+- ui_column_id: ftthLinks
+  ui_header: Ftth Links
+  dto_accessor: ftthLinks
+  db_column_name: null
+  data_type: null
+  verification_status: SOURCE_DERIVED
+- ui_column_id: wirelineLinks
+  ui_header: Wireline Links
+  dto_accessor: wirelineLinks
+  db_column_name: null
+  data_type: null
+  verification_status: SOURCE_DERIVED
+- ui_column_id: totalRecords
+  ui_header: Total Records
+  dto_accessor: totalRecords
+  db_column_name: null
+  data_type: null
+  verification_status: SOURCE_DERIVED
+filters:
+- name: circle
+  type: string
+  required: false
+  guidance: Server-side circle scope
+- name: vendor
+  type: string
+  required: false
+  guidance: Vendor filter where applicable
+- name: technology
+  type: string
+  required: false
+  guidance: Technology (e.g. 2G, 4G, 5G)
+response_mapping:
+  rows_path: .
+  total_path: pagination.totalRecords
+  page_path: pagination.page
+  size_path: pagination.size
+  has_next_path: hasNext
+  status_path: success
+  error_path: message
+  data_version_path: null
+  data_as_of_path: null
+  field_aliases: {}
+  only_listed_columns: true
+circle_scope: server_side
+empty_result_message: No Data Found!!

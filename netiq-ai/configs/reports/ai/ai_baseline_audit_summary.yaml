@@ -1,0 +1,120 @@
+id: AI_BASELINE_AUDIT_SUMMARY
+name: AI - Baseline Audit Summary
+description: "Cell baseline audit counts: cells, matching baseline, deviated by severity, baseline not available."
+domain: AI
+report_code: ai-baseline-audit-summary
+file_path: configs/reports/ai/ai_baseline_audit_summary.yaml
+source_provenance:
+  worksheet: null
+  row_number: null
+  source_evidence: GET /api/v1/ai/ran-baseline-audit/dashboard/summary (NETIQ Java 20 Nov build; reply read on local NETIQ 11 Dec)
+  notes: Set up from the live probe of all NETIQ read APIs (11 Dec).
+verification:
+  report_identity: SOURCE_DERIVED
+  api_method_path: SOURCE_DERIVED
+  field_mapping: SOURCE_DERIVED
+  request_parameters: SOURCE_DERIVED
+  response_schema: UNVERIFIED
+  pagination: UNVERIFIED
+  business_rules: UNVERIFIED
+  authorization: UNVERIFIED
+api:
+  method: GET
+  path: /api/v1/ai/ran-baseline-audit/dashboard/summary
+  path_template: /api/v1/ai/ran-baseline-audit/dashboard/summary
+  request_dto: Query parameters
+  paged: false
+  page_size: 50
+  read_only: true
+  production_eligible: false
+  verification_status: UNVERIFIED
+  controller: see source_evidence
+  vendor_filter: false
+columns:
+- ui_column_id: totalCells
+  ui_header: Total Cells
+  dto_accessor: totalCells
+  db_column_name: null
+  data_type: null
+  verification_status: SOURCE_DERIVED
+- ui_column_id: matchingBaseline
+  ui_header: Matching Baseline
+  dto_accessor: matchingBaseline
+  db_column_name: null
+  data_type: null
+  verification_status: SOURCE_DERIVED
+- ui_column_id: deviatedCells
+  ui_header: Deviated Cells
+  dto_accessor: deviatedCells
+  db_column_name: null
+  data_type: null
+  verification_status: SOURCE_DERIVED
+- ui_column_id: highSeverity
+  ui_header: High Severity
+  dto_accessor: highSeverity
+  db_column_name: null
+  data_type: null
+  verification_status: SOURCE_DERIVED
+- ui_column_id: mediumSeverity
+  ui_header: Medium Severity
+  dto_accessor: mediumSeverity
+  db_column_name: null
+  data_type: null
+  verification_status: SOURCE_DERIVED
+- ui_column_id: lowSeverity
+  ui_header: Low Severity
+  dto_accessor: lowSeverity
+  db_column_name: null
+  data_type: null
+  verification_status: SOURCE_DERIVED
+- ui_column_id: baselineNotAvailable
+  ui_header: Baseline Not Available
+  dto_accessor: baselineNotAvailable
+  db_column_name: null
+  data_type: null
+  verification_status: SOURCE_DERIVED
+- ui_column_id: nbIotCells
+  ui_header: Nb Iot Cells
+  dto_accessor: nbIotCells
+  db_column_name: null
+  data_type: null
+  verification_status: SOURCE_DERIVED
+- ui_column_id: validationAccuracy
+  ui_header: Validation Accuracy
+  dto_accessor: validationAccuracy
+  db_column_name: null
+  data_type: null
+  verification_status: SOURCE_DERIVED
+- ui_column_id: lastUpdated
+  ui_header: Last Updated
+  dto_accessor: lastUpdated
+  db_column_name: null
+  data_type: null
+  verification_status: SOURCE_DERIVED
+filters:
+- name: circle
+  type: string
+  required: false
+  guidance: Server-side circle scope
+- name: vendor
+  type: string
+  required: false
+  guidance: Vendor filter where applicable
+- name: technology
+  type: string
+  required: false
+  guidance: Technology (e.g. 2G, 4G, 5G)
+response_mapping:
+  rows_path: .
+  total_path: pagination.totalRecords
+  page_path: pagination.page
+  size_path: pagination.size
+  has_next_path: hasNext
+  status_path: success
+  error_path: message
+  data_version_path: null
+  data_as_of_path: null
+  field_aliases: {}
+  only_listed_columns: true
+circle_scope: server_side
+empty_result_message: No Data Found!!

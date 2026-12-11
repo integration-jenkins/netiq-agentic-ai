@@ -4,11 +4,12 @@ import json
 import httpx
 import pytest
 
-from scripts.verify_live_apis import check_report, reports_to_check, set_flags
+from scripts.verify_live_apis import NO_SUCH_CIRCLE, check_report, reports_to_check, set_flags
 from src.settings.loader import load_report_definition
 
 REPORT = load_report_definition("RAN_ENODEB")
 FULL_ROW = {c["dto_accessor"]: "x" for c in REPORT["columns"] if c.get("dto_accessor")}
+NO_DATA = {"success": False, "message": "No Data Found!!", "data": [], "total": 0}
 
 
 def _check(status: int, reply: dict | None = None) -> dict:
@@ -16,6 +17,8 @@ def _check(status: int, reply: dict | None = None) -> dict:
 
     def netiq(request: httpx.Request) -> httpx.Response:
         sent.append(json.loads(request.content))
+        if sent[-1]["filters"].get("circle") == NO_SUCH_CIRCLE:  # this NETIQ applies the circle
+            return httpx.Response(200, json=NO_DATA)
         return httpx.Response(status, json=reply or {})
 
     with httpx.Client(base_url="http://netiq", transport=httpx.MockTransport(netiq)) as http:
@@ -45,7 +48,7 @@ def test_pass_records_the_total():
     ({"success": True, "data": [FULL_ROW], "total": 3842}, False),  # rows anyway: NETIQ ignores the vendor
 ])
 def test_a_pass_also_checks_whether_netiq_applies_the_vendor(vendor_reply, applied):
-    replies, sent = iter([{"success": True, "data": [FULL_ROW], "total": 3842}, vendor_reply]), []
+    replies, sent = iter([{"success": True, "data": [FULL_ROW], "total": 3842}, vendor_reply, NO_DATA]), []
 
     def netiq(request: httpx.Request) -> httpx.Response:
         sent.append(json.loads(request.content))
@@ -55,6 +58,16 @@ def test_a_pass_also_checks_whether_netiq_applies_the_vendor(vendor_reply, appli
         result = check_report(http, REPORT, circle="BR")
     assert result["verdict"] == "PASS" and result["vendor_filter"] is applied
     assert sent[1]["filters"] == {"vendor": "NO_SUCH_VENDOR_CHECK", "circle": "BR"}
+    assert sent[2]["filters"] == {"circle": NO_SUCH_CIRCLE}  # then a circle no network has
+
+
+def test_a_report_that_ignores_the_circle_fails():
+    def netiq(request: httpx.Request) -> httpx.Response:  # every call gets the same rows, whatever the circle
+        return httpx.Response(200, json={"success": True, "data": [FULL_ROW], "total": 3842})
+
+    with httpx.Client(base_url="http://netiq", transport=httpx.MockTransport(netiq)) as http:
+        result = check_report(http, REPORT, circle="BR")
+    assert result["verdict"] == "FAIL" and "ignores the circle" in result["note"]
 
 
 def test_marking_adds_a_flag_the_block_does_not_have_yet():

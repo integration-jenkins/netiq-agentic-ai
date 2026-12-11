@@ -13,7 +13,6 @@ MUST_PASS = [case for case in load_cases() if case.get("must_pass")]
 # Known failures until the intent step handles them; remove a line when its case passes again.
 _INTENT_STEP_GAPS = {
     "ORC-0500": "no request word ('... dikhao'): the intent step waits for the AI model, then sends it to the documents",
-    "ORC-0508": "keyword question ('mw nodes punjab'): the intent step waits for the AI model",
     "ORC-0573": "'planned vs configured' is read as a comparison with one side missing: waits for the AI model",
     "ORC-0669": "follow-up 'compare with Bihar' is refused as a multi-operand comparison (left for row 3.4)",
 }

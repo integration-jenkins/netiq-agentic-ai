@@ -8,6 +8,7 @@ be opened again after logging in. The Streamlit UI (ui/streamlit) uses these rou
 from __future__ import annotations
 
 import logging
+import re
 from dataclasses import asdict
 from datetime import datetime, timedelta, timezone
 
@@ -17,7 +18,7 @@ from pydantic import BaseModel, Field
 
 from app.orchestrator.chat_service import default_chat_service
 from app.orchestrator.query_normalizer import normalize_query
-from src.schemas.chat import ChatRequest
+from src.schemas.chat import ChatRequest, ChatResponse
 from src.security import netiq_login
 from src.security.circle_access import UnauthorizedCircleError
 from src.session import chat_store, identity
@@ -101,8 +102,15 @@ async def send_message(conversation_id: str, body: MessageIn, background: Backgr
     try:
         reply = await default_chat_service.process_chat(request=request, user=user.user_context())
     except (PermissionError, UnauthorizedCircleError) as err:
-        _save_failure(user, conversation_id, used, f"Sorry, I couldn't answer this question: {err}")
-        raise HTTPException(403, str(err)) from err
+        denied = re.search(r"circle '([^']+)'", str(err))
+        if not denied:
+            _save_failure(user, conversation_id, used, f"Sorry, I couldn't answer this question: {err}")
+            raise HTTPException(403, str(err)) from err
+        # A circle this user may not see: a plain answer in the chat, with the circles they can ask about
+        reply = ChatResponse(
+            request_id=request.request_id, session_id=conversation_id, status="ACCESS_DENIED", intent="REPORT",
+            agent="ACCESS_CHECK", answer=f"You don't have access to circle {denied.group(1)}. "
+                                         f"You can ask about {', '.join(user.user_context().permitted_circles)}.")
     except Exception as err:
         log.exception("chat_answer_failed", extra={"conversation_id": conversation_id})
         _save_failure(user, conversation_id, used, "Sorry, I couldn't answer this question because of an internal error.")

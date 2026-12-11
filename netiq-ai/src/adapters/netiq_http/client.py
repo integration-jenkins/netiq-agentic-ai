@@ -27,6 +27,7 @@ import logging
 import time
 from pathlib import Path
 from typing import Any
+from urllib.parse import quote
 import uuid
 import httpx
 
@@ -43,6 +44,7 @@ from src.adapters.netiq_http.response_adapters import (
 )
 from src.observability.correlation import request_id
 from src.schemas.errors import ErrorCode, StandardError
+from src.schemas.intent import CANONICAL_GEOGRAPHIC_CIRCLES
 from src.schemas.metadata import ReportDefinition
 from src.schemas.reports import ReportMode, ReportPage, ReportQuery
 from src.security.authentication import AuthManager
@@ -78,6 +80,49 @@ def report_request_body(query: ReportQuery, api_meta: dict[str, Any], circle: st
     return body
 
 
+def report_path(query: ReportQuery, api_meta: dict[str, Any]) -> str:
+    """The API path; a look-up by ID (`api.id_param` in: path) gets the asked ID in place of {name}.
+
+    The ID is URL-encoded, so a "/" or ".." in it can't change the path: the allowlist then refuses it.
+    """
+    path, idp = api_meta.get("path", ""), api_meta.get("id_param")
+    if idp and idp.get("in") == "path":
+        path = path.replace("{" + idp["name"] + "}", quote(lookup_id(query, idp), safe=""))
+    return path
+
+
+def lookup_id(query: ReportQuery, idp: dict[str, str]) -> str:
+    """The one ID a look-up report needs, from the question's site/node/link IDs."""
+    ids = query.filters.get(idp["filter"]) or []
+    ids = [ids] if isinstance(ids, str) else ids
+    if len(ids) != 1:
+        raise ValueError(f"This report looks up exactly one {idp['filter'][:-1].replace('_', ' ')}; got {len(ids)}.")
+    return str(ids[0])
+
+
+def report_request(query: ReportQuery, api_meta: dict[str, Any], circle: str | None) -> tuple[dict | None, Any]:
+    """(query parameters, JSON body) of one report call; exactly one of them is set.
+
+    GET: the filters become query parameters, renamed where the API names them its own way (`api.param_names`, e.g.
+    circle -> circles, technology -> tech). POST: the usual report body, or `api.body_style` "circle_list" (a list of
+    circles; NETIQ answers [] with nothing, so all circles = every circle code) or "stitching" (the stitching filter).
+    """
+    body = report_request_body(query, api_meta, circle)
+    if api_meta.get("method", "POST").upper() == "GET":
+        names, idp = api_meta.get("param_names") or {}, api_meta.get("id_param") or {}
+        params = {names.get(k, k): v for k, v in body["filters"].items() if k != idp.get("filter")}
+        if idp.get("in") == "query":
+            params[idp["name"]] = lookup_id(query, idp)
+        return {**params, "page": query.page, "size": query.size}, None
+    style = api_meta.get("body_style")
+    if style == "circle_list":
+        return None, [circle] if circle else sorted(CANONICAL_GEOGRAPHIC_CIRCLES)
+    if style == "stitching":
+        return None, {"circles": [circle] if circle else [], "page": query.page, "size": query.size}
+    extra = api_meta.get("body_extra") or {}  # e.g. the Network Health tile (auditSubCategory), a dashboard tile (filters)
+    return None, {**body, **extra, "filters": {**body["filters"], **extra.get("filters", {})}}
+
+
 class NetIQClientError(Exception):
     """Base exception for all NetIQ HTTP client failures."""
     pass
@@ -91,6 +136,11 @@ class BackendUnavailableError(NetIQClientError):
 class BackendTimeoutError(NetIQClientError):
     """Raised when a request times out during connect or socket read."""
     pass
+
+
+class LookupNeedsAllCirclesError(NetIQClientError):
+    """A look-up by ID (`api.id_param`) sends no circle, so NETIQ answers for a record in any circle: only a user who
+    may see every circle ("*") gets it."""
 
 
 class CircleRequiredError(NetIQClientError):
@@ -130,6 +180,10 @@ class NetIQHttpClient:
         self.read_timeout = float(http_cfg.get("read_timeout_seconds", 15.0))
         self.max_retries = int(http_cfg.get("max_retries", 2))
         self.max_response_bytes = int(http_cfg.get("max_response_bytes", 5242880))  # 5 MB
+        export_cfg = self._limits.get("export", {})
+        self.export_max_records = int(export_cfg.get("max_records", 5000))
+        self.export_max_bytes = int(export_cfg.get("max_bytes", 52428800))  # 50 MB
+        self.export_read_timeout = float(export_cfg.get("read_timeout_seconds", 240.0))
 
         # Reusable async HTTP client with connection pool
         self._client = httpx.AsyncClient(
@@ -177,6 +231,10 @@ class NetIQHttpClient:
             path = settings.fixtures_dir / filename
             if path.is_file():
                 return path
+
+        own = settings.fixtures_dir / f"{clean_id}.json"  # a report's own sample reply, e.g. ran_dashboard.json
+        if own.is_file():
+            return own
 
         # Default fallback fixture for unmapped mock reports
         fallback = settings.fixtures_dir / "sample_report_response.json"
@@ -252,19 +310,14 @@ class NetIQHttpClient:
             )
 
         method = api_meta.get("method", "POST").upper()
-        path = api_meta.get("path", "")
+        path = report_path(query, api_meta)
         contract_status = api_meta.get("verification_status", "UNVERIFIED")
 
         # Step 2: Multi-tenant circle authorization validation
-        if user_permitted_circles is not None:
-            effective_circle = CircleAccessPolicy.validate_circle_access(
-                user_permitted_circles=user_permitted_circles,
-                requested_circle=query.circle,
-            )
-            if effective_circle is None and "*" not in {c.strip() for c in user_permitted_circles}:
-                raise CircleRequiredError(f"No circle chosen for '{report_id}'; the user may see several circles.")
-        else:
-            effective_circle = query.circle
+        effective_circle = self._checked_circle(report_id, query, user_permitted_circles)
+        if api_meta.get("id_param") and user_permitted_circles is not None and \
+                "*" not in {c.strip() for c in user_permitted_circles}:
+            raise LookupNeedsAllCirclesError(f"'{report_id}' looks up by ID in any circle; the user may not see all.")
 
         # Step 3: Perimeter security evaluation against allowlist
         self.allowlist_policy.evaluate(method=method, path=path, mode=self.mode.value)
@@ -312,7 +365,7 @@ class NetIQHttpClient:
             **AuthManager.get_auth_headers(),
         }
 
-        body = report_request_body(query, api_meta, effective_circle)
+        params, body = report_request(query, api_meta, effective_circle)
 
         # Bounded retry loop for idempotent requests
         last_error = None
@@ -322,7 +375,6 @@ class NetIQHttpClient:
                     resp = await self._client.post(path, json=body, headers=headers)
                 elif method == "GET":
                     # GET reports read each filter as a query parameter; the circle is the checked one (see body)
-                    params = {**body["filters"], "page": query.page, "size": query.size}
                     resp = await self._client.get(path, params=params, headers=headers)
                 else:
                     raise SecurityViolationError(f"Unsupported HTTP method: {method}")
@@ -361,3 +413,80 @@ class NetIQHttpClient:
                 last_error = BackendUnavailableError(f"Network error communicating with NETIQ backend: {re}")
 
         raise last_error or BackendUnavailableError(f"Failed to execute LIVE request to {path}")
+
+    @staticmethod
+    def _checked_circle(report_id: str, query: ReportQuery, user_permitted_circles: list[str] | None) -> str | None:
+        """The circle to send: the user's own if they have one, else the asked one if they may see it."""
+        if user_permitted_circles is None:
+            return query.circle
+        effective_circle = CircleAccessPolicy.validate_circle_access(
+            user_permitted_circles=user_permitted_circles,
+            requested_circle=query.circle,
+        )
+        if effective_circle is None and "*" not in {c.strip() for c in user_permitted_circles}:
+            raise CircleRequiredError(f"No circle chosen for '{report_id}'; the user may see several circles.")
+        return effective_circle
+
+    async def export_report_file(
+        self,
+        query: ReportQuery,
+        user_permitted_circles: list[str] | None,
+        correlation_id: str | None = None,
+    ) -> bytes:
+        """NETIQ's own Excel file with every record of a node report (POST /api/nodes/{reportType}/export).
+
+        Same report, checked circle and filters as the report call. LIVE only, one try (it is a long call), and only
+        the direct download: never the export job, which writes a job and a file on NETIQ.
+        """
+        started = time.perf_counter()
+        fields = {"report_id": query.report_id, "mode": self.mode.value, "circle": query.circle, "call": "export"}
+        try:
+            content = await self._export_report_file(query, user_permitted_circles, correlation_id)
+        except Exception as exc:
+            log.warning("netiq_api_call", extra={**fields, "status": "error", "error_type": type(exc).__name__,
+                                                 "error": str(exc)[:300],
+                                                 "latency_ms": round((time.perf_counter() - started) * 1000)})
+            raise
+        log.info("netiq_api_call", extra={**fields, "status": "ok", "bytes": len(content),
+                                          "latency_ms": round((time.perf_counter() - started) * 1000)})
+        return content
+
+    async def _export_report_file(
+        self,
+        query: ReportQuery,
+        user_permitted_circles: list[str] | None,
+        correlation_id: str | None,
+    ) -> bytes:
+        report_meta = load_report_definition(query.report_id)
+        report_id = report_meta.get("id", query.report_id)
+        api_meta = report_meta.get("api") or {}
+        path = api_meta.get("path", "")
+        if self.mode != ApiMode.LIVE:
+            raise NetIQClientError("NETIQ export is used in LIVE mode only.")
+        if api_meta.get("method", "POST").upper() != "POST" or not path.startswith("/api/nodes/reports/"):
+            raise NetIQClientError(f"Report '{report_id}' has no NETIQ export (not a node report API).")
+        if api_meta.get("verification_status") != "VERIFIED" or not api_meta.get("production_eligible", False):
+            raise UnverifiedContractError(f"Refusing NETIQ export of unverified report '{report_id}'.")
+
+        circle = self._checked_circle(report_id, query, user_permitted_circles)
+        export_path = path.replace("/api/nodes/reports/", "/api/nodes/", 1) + "/export"
+        self.allowlist_policy.evaluate(method="POST", path=export_path, mode=self.mode.value)
+
+        headers = {"X-Correlation-ID": correlation_id or request_id() or str(uuid.uuid4()),
+                   "Content-Type": "application/json", **AuthManager.get_auth_headers()}
+        body = {**report_request_body(query, api_meta, circle), "exportFormat": "XLSX"}
+        try:
+            # ponytail: whole file in memory, bounded by max_records/max_bytes; stream to disk if files grow
+            resp = await self._client.post(export_path, json=body, headers=headers, timeout=httpx.Timeout(
+                self.export_read_timeout, connect=self.connect_timeout))
+        except httpx.TimeoutException as te:
+            raise BackendTimeoutError(f"NETIQ export timed out: {te}") from te
+        except httpx.RequestError as re:
+            raise BackendUnavailableError(f"Network error during NETIQ export: {re}") from re
+        if resp.status_code >= 400:
+            raise NetIQClientError(f"NETIQ export returned HTTP {resp.status_code}: {resp.text[:300]}")
+        if "spreadsheetml" not in resp.headers.get("content-type", "") or not resp.content.startswith(b"PK"):
+            raise MalformedResponseError(f"NETIQ export did not send an Excel file ({resp.headers.get('content-type')}).")
+        if len(resp.content) > self.export_max_bytes:
+            raise NetIQClientError(f"NETIQ export file is bigger than {self.export_max_bytes} bytes.")
+        return resp.content

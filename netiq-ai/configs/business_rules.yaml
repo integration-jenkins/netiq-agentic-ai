@@ -76,13 +76,12 @@ business_rules:
   fetch_status: partly
   based_on: NETIQ code (RAN dashboard site count)
   gap: The dashboard counts rows, not distinct Site IDs. If a site has rows from two NMS, the dashboard number can be
-    higher than the number of distinct sites. The dashboard API is not on our allowed list; the RAN Site Report total
-    should match it, to be confirmed with live data.
+    higher than the number of distinct sites. The RAN Site Report total should match it, to be confirmed with live data.
   gap_types:
   - agent_cannot_fetch_yet
   - data_quality
-  ai_does_for_now: Give the RAN Site Report total and say it comes from that report. Once checked with live data, confirm
-    it matches the dashboard figure.
+  ai_does_for_now: For a question about the dashboard, show the RAN Dashboard report (GET /api/dashboard/RAN), whose
+    tiles include Total Sites. Otherwise give the RAN Site Report total and say it comes from that report.
   who_can_close: our_team
   questions:
   - Q9

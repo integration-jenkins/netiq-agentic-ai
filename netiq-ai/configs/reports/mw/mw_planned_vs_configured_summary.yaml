@@ -1,0 +1,120 @@
+id: MW_PLANNED_VS_CONFIGURED_SUMMARY
+name: MW - Planned vs Configured Summary
+description: "Planned vs configured MW link counts: planned and deployed, planned but not deployed, mismatches, compliance."
+domain: MW
+report_code: mw-planned-vs-configured-summary
+file_path: configs/reports/mw/mw_planned_vs_configured_summary.yaml
+source_provenance:
+  worksheet: null
+  row_number: null
+  source_evidence: GET /api/dashboard/planned-vs-configured/mw (NETIQ Java 20 Nov build; reply read on local NETIQ 11 Dec)
+  notes: Set up from the live probe of all NETIQ read APIs (11 Dec).
+verification:
+  report_identity: SOURCE_DERIVED
+  api_method_path: SOURCE_DERIVED
+  field_mapping: SOURCE_DERIVED
+  request_parameters: SOURCE_DERIVED
+  response_schema: UNVERIFIED
+  pagination: UNVERIFIED
+  business_rules: UNVERIFIED
+  authorization: UNVERIFIED
+api:
+  method: GET
+  path: /api/dashboard/planned-vs-configured/mw
+  path_template: /api/dashboard/planned-vs-configured/mw
+  request_dto: Query parameters
+  paged: false
+  page_size: 50
+  read_only: true
+  production_eligible: true
+  verification_status: VERIFIED
+  controller: see source_evidence
+  vendor_filter: true
+columns:
+- ui_column_id: totalLinks
+  ui_header: Total Links
+  dto_accessor: totalLinks
+  db_column_name: null
+  data_type: null
+  verification_status: SOURCE_DERIVED
+- ui_column_id: plannedAndDeployed
+  ui_header: Planned And Deployed
+  dto_accessor: plannedAndDeployed
+  db_column_name: null
+  data_type: null
+  verification_status: SOURCE_DERIVED
+- ui_column_id: plannedButNotDeployed
+  ui_header: Planned But Not Deployed
+  dto_accessor: plannedButNotDeployed
+  db_column_name: null
+  data_type: null
+  verification_status: SOURCE_DERIVED
+- ui_column_id: deployedWithMismatch
+  ui_header: Deployed With Mismatch
+  dto_accessor: deployedWithMismatch
+  db_column_name: null
+  data_type: null
+  verification_status: SOURCE_DERIVED
+- ui_column_id: deployedWithPartialMatch
+  ui_header: Deployed With Partial Match
+  dto_accessor: deployedWithPartialMatch
+  db_column_name: null
+  data_type: null
+  verification_status: SOURCE_DERIVED
+- ui_column_id: deployedButNotPlanned
+  ui_header: Deployed But Not Planned
+  dto_accessor: deployedButNotPlanned
+  db_column_name: null
+  data_type: null
+  verification_status: SOURCE_DERIVED
+- ui_column_id: deploymentCompliance
+  ui_header: Deployment Compliance
+  dto_accessor: deploymentCompliance
+  db_column_name: null
+  data_type: null
+  verification_status: SOURCE_DERIVED
+- ui_column_id: capacityMatched
+  ui_header: Capacity Matched
+  dto_accessor: capacityMatched
+  db_column_name: null
+  data_type: null
+  verification_status: SOURCE_DERIVED
+- ui_column_id: capacityNonMatched
+  ui_header: Capacity Non Matched
+  dto_accessor: capacityNonMatched
+  db_column_name: null
+  data_type: null
+  verification_status: SOURCE_DERIVED
+- ui_column_id: compliancePercentage
+  ui_header: Compliance Percentage
+  dto_accessor: compliancePercentage
+  db_column_name: null
+  data_type: null
+  verification_status: SOURCE_DERIVED
+filters:
+- name: circle
+  type: string
+  required: false
+  guidance: Server-side circle scope
+- name: vendor
+  type: string
+  required: false
+  guidance: Vendor filter where applicable
+- name: technology
+  type: string
+  required: false
+  guidance: Technology (e.g. 2G, 4G, 5G)
+response_mapping:
+  rows_path: .
+  total_path: pagination.totalRecords
+  page_path: pagination.page
+  size_path: pagination.size
+  has_next_path: hasNext
+  status_path: success
+  error_path: message
+  data_version_path: null
+  data_as_of_path: null
+  field_aliases: {}
+  only_listed_columns: true
+circle_scope: server_side
+empty_result_message: No Data Found!!

@@ -1,0 +1,122 @@
+id: AI_CELL_TO_RU_SUMMARY
+name: AI - Cell-to-RU Summary
+description: "Cell-to-RU audit counts: cells audited, mapped, missing hardware, AI suggested, confidence and completeness."
+domain: AI
+report_code: ai-cell-to-ru-summary
+file_path: configs/reports/ai/ai_cell_to_ru_summary.yaml
+source_provenance:
+  worksheet: null
+  row_number: null
+  source_evidence: GET /api/v1/ai/cell-to-ru/summary (NETIQ Java 20 Nov build; reply read on local NETIQ 11 Dec)
+  notes: Set up from the live probe of all NETIQ read APIs (11 Dec).
+verification:
+  report_identity: SOURCE_DERIVED
+  api_method_path: SOURCE_DERIVED
+  field_mapping: SOURCE_DERIVED
+  request_parameters: SOURCE_DERIVED
+  response_schema: UNVERIFIED
+  pagination: UNVERIFIED
+  business_rules: UNVERIFIED
+  authorization: UNVERIFIED
+api:
+  method: GET
+  path: /api/v1/ai/cell-to-ru/summary
+  path_template: /api/v1/ai/cell-to-ru/summary
+  request_dto: Query parameters
+  paged: false
+  page_size: 50
+  read_only: true
+  production_eligible: true
+  verification_status: VERIFIED
+  controller: see source_evidence
+  param_names:
+    technology: tech
+  vendor_filter: true
+columns:
+- ui_column_id: totalCellsAudited
+  ui_header: Total Cells Audited
+  dto_accessor: totalCellsAudited
+  db_column_name: null
+  data_type: null
+  verification_status: SOURCE_DERIVED
+- ui_column_id: mappedCellsCount
+  ui_header: Mapped Cells Count
+  dto_accessor: mappedCellsCount
+  db_column_name: null
+  data_type: null
+  verification_status: SOURCE_DERIVED
+- ui_column_id: missingHwCount
+  ui_header: Missing Hw Count
+  dto_accessor: missingHwCount
+  db_column_name: null
+  data_type: null
+  verification_status: SOURCE_DERIVED
+- ui_column_id: aiSuggestedCount
+  ui_header: Ai Suggested Count
+  dto_accessor: aiSuggestedCount
+  db_column_name: null
+  data_type: null
+  verification_status: SOURCE_DERIVED
+- ui_column_id: highConfidenceCount
+  ui_header: High Confidence Count
+  dto_accessor: highConfidenceCount
+  db_column_name: null
+  data_type: null
+  verification_status: SOURCE_DERIVED
+- ui_column_id: lowConfidenceCount
+  ui_header: Low Confidence Count
+  dto_accessor: lowConfidenceCount
+  db_column_name: null
+  data_type: null
+  verification_status: SOURCE_DERIVED
+- ui_column_id: overallCompletenessRate
+  ui_header: Overall Completeness Rate
+  dto_accessor: overallCompletenessRate
+  db_column_name: null
+  data_type: null
+  verification_status: SOURCE_DERIVED
+- ui_column_id: aiConfidenceRate
+  ui_header: Ai Confidence Rate
+  dto_accessor: aiConfidenceRate
+  db_column_name: null
+  data_type: null
+  verification_status: SOURCE_DERIVED
+- ui_column_id: lastTrainedTimestamp
+  ui_header: Last Trained Timestamp
+  dto_accessor: lastTrainedTimestamp
+  db_column_name: null
+  data_type: null
+  verification_status: SOURCE_DERIVED
+- ui_column_id: activeBatchId
+  ui_header: Active Batch Id
+  dto_accessor: activeBatchId
+  db_column_name: null
+  data_type: null
+  verification_status: SOURCE_DERIVED
+filters:
+- name: circle
+  type: string
+  required: false
+  guidance: Server-side circle scope
+- name: vendor
+  type: string
+  required: false
+  guidance: Vendor filter where applicable
+- name: technology
+  type: string
+  required: false
+  guidance: Technology (e.g. 2G, 4G, 5G)
+response_mapping:
+  rows_path: .
+  total_path: pagination.totalRecords
+  page_path: pagination.page
+  size_path: pagination.size
+  has_next_path: hasNext
+  status_path: success
+  error_path: message
+  data_version_path: null
+  data_as_of_path: null
+  field_aliases: {}
+  only_listed_columns: true
+circle_scope: server_side
+empty_result_message: No Data Found!!
