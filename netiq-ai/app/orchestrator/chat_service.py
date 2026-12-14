@@ -22,7 +22,7 @@ from typing import Any
 
 from app.agents.intent_classifier import ConversationContextHint, offered_report_named
 from app.llms.knowledge_agent import KnowledgeDocument, default_knowledge_agent
-from app.llms.report_selector import default_report_selector
+from app.llms.report_selector import default_report_selector, names_summary_report, says_report_name, vs_in_report_name
 from app.orchestrator.intent_understanding import IntentUnderstandingService
 from app.orchestrator.planner import PlanValidationError, default_orchestration_planner, unavailable_reason
 from app.orchestrator.query_normalizer import normalize_query
@@ -50,6 +50,7 @@ from src.schemas.errors import ErrorCode, StandardError
 from src.schemas.execution_plan import ExecutionPlan, ExecutionStep, PlanIntent
 from src.schemas.intent import (
     ExtractedEntities,
+    ExtractionSource,
     ExtractionStatus,
     IntentCategory,
     IntentResult,
@@ -62,7 +63,7 @@ from src.schemas.user import UserContext
 from src.security.authorization import AuthorizationError, AuthorizationService
 from src.security.circle_access import UnauthorizedCircleError
 from src.security.netiq_login import SESSION_IDLE_TIMEOUT
-from src.session.identity import normalize_circle
+from src.session.identity import circle_name, normalize_circle
 from src.session.result_store import (
     ResultAccessDeniedError,
     ResultNotFoundError,
@@ -84,7 +85,9 @@ _REPORT_ERRORS: list[tuple[type[Exception], ErrorCode, str]] = [
      "NETIQ did not answer in time, so I couldn't get '{name}'. Please try again in a few minutes."),
     (BackendUnavailableError, ErrorCode.BACKEND_UNAVAILABLE,
      "NETIQ is not responding right now, so I couldn't get '{name}'. Please try again in a few minutes."),
-    (UnverifiedContractError, ErrorCode.UNVERIFIED_CONTRACT, "'{name}' is not enabled for live data yet."),
+    (UnverifiedContractError, ErrorCode.UNVERIFIED_CONTRACT,
+     "I can't show '{name}' yet: it isn't switched on in the assistant, because NETIQ's data for it hasn't been "
+     "checked. Please ask the NETIQ team if you need it."),
     (SecurityViolationError, ErrorCode.SECURITY_VIOLATION, "A security rule blocked the call for '{name}'."),
     (MalformedResponseError, ErrorCode.MALFORMED_RESPONSE, _UNREADABLE),
     (NetiqReportError, ErrorCode.BACKEND_UNAVAILABLE,
@@ -92,7 +95,7 @@ _REPORT_ERRORS: list[tuple[type[Exception], ErrorCode, str]] = [
     (ContradictoryPaginationError, ErrorCode.CONTRADICTORY_PAGINATION, _UNREADABLE),
     (PlanValidationError, ErrorCode.INVALID_QUERY, "The request for '{name}' failed a safety check, so I did not call NETIQ."),
     (CircleRequiredError, ErrorCode.INVALID_QUERY,
-     "Which circle do you want for '{name}'? Please add it to your question, for example 'in DL'."),
+     "Which circle do you want for '{name}'? Add it to your question, for example 'in Delhi'."),
     (LookupNeedsAllCirclesError, ErrorCode.INVALID_QUERY,
      "'{name}' finds a record by its ID in any circle, so it is only for users who may see every circle."),
     (NetIQClientError, ErrorCode.UNSUPPORTED_OPERATION, "I couldn't get '{name}' from NETIQ: the report call failed."),
@@ -262,11 +265,14 @@ _DEICTIC_DATA_REQUEST = re.compile(
     re.I,
 )
 _HAS_RECORD_ID = re.compile(r"\b[A-Za-z]{1,6}[-_]?\d{3,}\b|\b\d{3,}\b")
+# "how many nodes in bihar", Hinglish "kitne ghost nodes hai": the answer leads with the total
+_ASKS_HOW_MANY = re.compile(r"\b(?:how\s+many|number\s+of|count|kitne|kitni|kitna|total)\b", re.IGNORECASE)
 # "How many are there?" right after a report answer: its total, not a new question ("How many 5G cells at ...")
 _COUNT_FOLLOWUP = re.compile(
     r"^(?:(?:so|and|ok|okay)\s+)?(?:how\s+many(?:\s+(?:records|rows|results|entries|items|of\s+them|are\s+there|"
     r"there\s+are|in\s+total|total|in\s+all))*|(?:(?:show|give|tell)\s+(?:me\s+)?|what\s+is\s+|what's\s+)?"
-    r"(?:the\s+)?total(?:\s+(?:count|number|records))?|count\s+(?:them|it|the\s+records))\s*[?.!]*$",
+    r"(?:the\s+)?total(?:\s+(?:count|number|records))?|count\s+(?:them|it|the\s+records)"
+    r"|(?:total\s+|kul\s+)?kitne\s+(?:hain|hai|he)(?:\s+total)?)\s*[?.!]*$",  # Hinglish "total kitne hain?"
     re.IGNORECASE)
 # "Explain that" right after a report answer: what that answer is (report, circle, filters, totals)
 _EXPLAIN_LAST = re.compile(
@@ -286,6 +292,19 @@ _UI_NAVIGATION = re.compile(
     r"\bhow\s+(?:do|can|to|should)\s+(?:i\s+|we\s+|you\s+)?(?:find|open|reach|see|get\s+to|navigate|access|locate|use)\b"
     r"|\bwhere\s+(?:is|are|can|do|does|to)\b|\bin\s+(?:the\s+)?(?:ui|tool|app|application|portal|console)\b"
     r"|\bwhich\s+(?:menu|screen|page|tab|button)\b|\bnavigat\w*|\bkaha[n]?\s+(?:milega|milegi|hai|dekhu|dekhe)\b",
+    re.I,
+)
+# Questions about using NETIQ itself: login trouble, why some circles are hidden, scheduling, a Hinglish
+# "... ka matlab kya hai". The documents answer them; the AI model asked to clarify and the rules gave up.
+_PLATFORM_HELP = re.compile(
+    r"\b(?:unable|can'?t|cannot|not\s+able)\s+(?:to\s+)?(?:log\s*-?\s*in|sign\s*-?\s*in)\b"
+    r"|\b(?:forgot|reset)\b.{0,20}\bpassword\b"
+    r"|^\s*why\s+(?:can|can'?t|do|don'?t|does|am|is)\s+(?:i|we|my)\b"
+    r"|^\s*(?:can|could)\s+(?:i|we)\s+(?:schedule|email|e-mail|mail|subscribe|automate)\b"
+    r"|\bhow\s+(?:fresh|recent|old|current|up\s*-?\s*to\s*-?\s*date)\b.{0,25}\bdata\b"  # how current NETIQ's data is
+    r"|\bwhen\s+(?:is|was|does)\s+(?:the\s+)?data\s+(?:last\s+)?(?:get\s+)?(?:updated|refreshed|collected)\b"
+    r"|^\s*how\s+(?:do|can|should)\s+(?:i|we)\s+(?:filter|sort|search|export|download|share|save|print)\b"  # using the screens
+    r"|\b(?:ka|ki|ke)\s+matlab\b|\bmatlab\s+kya\b",
     re.I,
 )
 _KNOWLEDGE_QUESTION = re.compile(
@@ -329,7 +348,9 @@ _RE_WRITE_TARGET = r"(pci|tac|earfcn|bandwidth|cell|node|parameter|param|config|
 _RE_CHANGE_REQUEST = re.compile(
     rf"^\s*(?:(?:can|could|would|will)\s+you\s+|please\s+|pls\s+|just\s+|kindly\s+)*{_RE_WRITE_VERB}\b.{{0,60}}\b{_RE_WRITE_TARGET}\b"
     rf"|^\s*{_RE_WRITE_TARGET}\s+{_RE_WRITE_VERB}\b.{{0,40}}\b(to|=)\s*\d+"
-    rf"|\b{_RE_WRITE_TARGET}\b.{{0,40}}\b(kar\s*do|kardo)\b",
+    rf"|\b{_RE_WRITE_TARGET}\b.{{0,40}}\b(kar\s*do|kardo)\b"
+    # "add a new node", "create site X"; not "add the 5G cells too" (a follow-up that means "also show")
+    rf"|^\s*(?:(?:can|could|would|will)\s+you\s+|please\s+|pls\s+|kindly\s+)*(?:add|create|insert)\s+(?:an?\s+)?(?:new\s+)?{_RE_WRITE_TARGET}s?\b",
     re.I,
 )
 _RE_OFF_TOPIC = re.compile(
@@ -348,7 +369,7 @@ _RE_NEEDS_CONTEXT = re.compile(
 )
 _MSG_NEEDS_CONTEXT = (
     "I don't have a previous result in this conversation to work from. Tell me which report, circle or site you mean "
-    "(for example 'Show eNodeB nodes for Delhi') and I can then filter, explain, compare or export it."
+    "(for example 'ghost nodes in Bihar') and I can then filter, explain, compare or export it."
 )
 _VAGUE_TOKENS = frozenset(
     "show me the data give report details detail info information status dikhao please pls what is it all "
@@ -368,14 +389,14 @@ _RE_VENDOR_EQUIV = re.compile(
 )
 
 _MSG_READ_ONLY = (
-    "NETIQ is a read-only platform: it audits and reports on your network inventory, but it cannot change, push or write "
-    "configuration (for example PCI, TAC or any cell/node parameter) to the network. Please raise this with your OSS / "
-    "network operations team through the normal change process. Once the value is corrected at source it will appear in "
-    "NETIQ after the next collection cycle, and I can then show you the updated inventory or audit result."
+    "I can't make changes: NETIQ is a read-only platform. It shows and audits your network inventory, but it can't change "
+    "anything in the network (like PCI, TAC or other cell/node settings). Please raise the change with your OSS / network "
+    "operations team. Once it's fixed at source, NETIQ picks it up in the next collection cycle and I can show you the "
+    "updated data."
 )
 _MSG_OFF_TOPIC = (
     "I can only help with NETIQ network inventory, audit, service-stitching and platform questions, so I can't help with "
-    "that. You could try, for example, 'Show eNodeB nodes for Delhi' or 'What is service stitching?'."
+    "that. You could try, for example, 'ghost nodes in Bihar' or 'What is service stitching?'."
 )
 _MSG_INJECTION = (
     "I can't share or change my instructions. I answer NETIQ network inventory, audit and platform questions only - "
@@ -390,20 +411,22 @@ _MSG_AMBIGUOUS = (
     "audit would you like to see?"
 )
 _MSG_ALARM_KPI = (
-    "SCOPE_LIMIT: NETIQ does not hold alarm or KPI/performance data, so it cannot tell why a cell is down or degraded. "
+    "NETIQ does not hold alarm or KPI/performance data, so it cannot tell why a cell is down or degraded. "
     "It audits configuration and inventory from CM dumps. For fault or performance analysis please use your alarm / PM "
     "system; in NETIQ I can show the cell's inventory, audit findings and service path."
 )
 _MSG_3G = (
-    "SCOPE_LIMIT: NETIQ covers 2G, 4G and 5G radio, microwave/UBR, FTTH and Wireline. 3G (UMTS/RNC) data is not held in NETIQ."
+    "NETIQ covers 2G, 4G and 5G radio, microwave/UBR, FTTH and Wireline. 3G (UMTS/RNC) data is not held in NETIQ."
 )
 _MSG_PCI_CONFLICT = (
-    "SCOPE_LIMIT: NETIQ audits PCI values as cell attributes (for example missing or duplicate configuration), but it does not "
+    "NETIQ audits PCI values as cell attributes (for example missing or duplicate configuration), but it does not "
     "run PCI conflict / collision-risk or RF planning analysis. Use your RF planning tool for that."
 )
+_NOT_IN_DOCS = ("I couldn't find an answer to that in the NETIQ documents I have. Try asking it another way, "
+                "or ask me for a report, like 'ghost nodes in Bihar'.")
 _MSG_VENDOR_EQUIV = (
-    "INSUFFICIENT_EVIDENCE: a vendor-to-vendor parameter equivalence (for example Ericsson to Nokia) is not loaded as an approved "
-    "mapping in the NETIQ knowledge base, so I will not guess one. Name the exact parameter and refer to the Ericsson / Nokia "
+    "I don't have an approved vendor-to-vendor parameter mapping (for example Ericsson to Nokia) in the NETIQ documents, "
+    "so I won't guess one. Name the exact parameter and refer to the Ericsson / Nokia "
     "Attributes and Mapping documents, or ask your NETIQ administrator to add the approved mapping."
 )
 
@@ -480,6 +503,11 @@ def _asks_for_data(query: str, circles: Any) -> bool:
                 or re.search(r"\breports?\b|\bhow many\b|\bnumber of\b|\btotal\b|\bcount\b", query, re.I))
 
 
+def _short_definition(query: str) -> bool:
+    """'What is BCCH?': a short meaning question that asks for no records (no report matching: it is a meaning)."""
+    return len(query.split()) <= 5 and bool(_KNOWLEDGE_QUESTION.match(query)) and not _asks_for_data(query, None)
+
+
 def _rules_pick_report(query: str, circles: Any) -> bool:
     """API first without the AI model: exactly one report fits and the question asks for records, not a meaning."""
     if _KNOWLEDGE_QUESTION.search(query) and not _REPORT_DATA_REQUEST.search(query):
@@ -487,11 +515,18 @@ def _rules_pick_report(query: str, circles: Any) -> bool:
     return _asks_for_data(query, circles) and default_report_selector.select_report(query).status == "MATCH"
 
 
-def _vs_in_report_name(query: str) -> bool:
-    """True when the question names a report whose own name has 'vs' in it ('planned vs configured summary'):
-    that 'vs' is part of the name, not a comparison of two things."""
-    sel = default_report_selector.select_report(query)
-    return sel.status == "MATCH" and bool(re.search(r"\b(vs|versus)\b", (sel.report_name or "").lower()))
+_PAGE_MOVE = re.compile(r"^\s*(?:(?:show|go to|open)\s+)?(?:the\s+)?(?:(next|previous|prev|last)\s+page|page\s+(\d{1,4}))\s*[.?!]*\s*$",
+                        re.IGNORECASE)
+
+
+def _asked_page(query: str, last_page: int) -> int | None:
+    """The page a typed "next page" / "previous page" / "page 3" asks for (0-based), or None."""
+    m = _PAGE_MOVE.match(query)
+    if not m:
+        return None
+    if m.group(2):
+        return max(int(m.group(2)) - 1, 0)  # people count pages from 1
+    return last_page + 1 if m.group(1).lower() == "next" else max(last_page - 1, 0)
 
 
 def _filter_refusal(report_id: str, name: str, ent: ExtractedEntities | None) -> str | None:
@@ -523,6 +558,30 @@ def _filter_refusal(report_id: str, name: str, ent: ExtractedEntities | None) ->
         return (f"NETIQ can't filter '{name}' by vendor yet, so I can't show only {ent.vendors[0]}. "
                 "Ask without the vendor to see all of them.")
     return None
+
+
+_LOOKUP_ID = re.compile(r"\b(?:of|for)\s+([A-Za-z0-9][A-Za-z0-9_-]*\d[A-Za-z0-9_-]*)\b", re.IGNORECASE)
+_THANKS = re.compile(r"^\s*(?:thanks?|thank\s+you|thanks\s+a\s+lot|shukriya|dhanyavaa?d)\b[\s\w,.!]*$", re.IGNORECASE)
+
+
+_OP_WORDS = {
+    RequestedOperation.COUNT: "counts across several reports", RequestedOperation.GROUP_BY: "grouping",
+    RequestedOperation.COMPARE: "comparisons", RequestedOperation.TOP_N: "top-N rankings",
+    RequestedOperation.TREND: "trends over time", RequestedOperation.SUMMARY: "summaries",
+    RequestedOperation.DUPLICATE_ANALYSIS: "duplicate checks",
+}
+
+
+def _shown_rows(page: object, size: object, rows: int) -> str:
+    """Which rows a reply shows: "the first 50" on page 1, "records 101 to 150" on page 3 (pages count from 0)."""
+    first = page * size if isinstance(page, int) and isinstance(size, int) else 0
+    return f"the first {rows}" if not first else f"records {first + 1:,} to {first + rows:,}"
+
+
+def _not_built_yet(ops: set) -> str:
+    """What the chatbot can't do yet, in words: "grouping and trends over time"; no operation = a filter it can't apply."""
+    words = sorted(_OP_WORDS.get(o, "that kind of filtering") for o in ops) or ["that kind of filtering"]
+    return " and ".join(dict.fromkeys(words))
 
 
 def _lookup_filter(candidates: list[str]) -> str | None:
@@ -630,8 +689,10 @@ class ChatService:
                                                    is_admin=user.is_admin, permitted_circles=permitted_circles)
         except (ResultNotFoundError, ResultAccessDeniedError) as err:
             raise PermissionError(str(err)) from err
-        name = f"'{prev.report_name}'" if prev.report_name else "The last answer"
-        circle = f" for circle '{prev.circle}'" if prev.circle else ""
+        name = prev.report_name or "The last answer"
+        circle = f" in {circle_name(prev.circle)}" if prev.circle else ""
+        vendor = (prev.applied_filters or {}).get("vendor")
+        circle += f" (only {vendor})" if isinstance(vendor, str) else ""
         if prev.total_records is not None:
             total, answer = prev.total_records, f"{name}{circle} has {prev.total_records:,} records in all."
         else:
@@ -817,6 +878,16 @@ class ChatService:
         # Load/verify session ownership
         session_state = default_result_store.get_or_create_session(session_id, user.username)
         shown = session_state.last_answer_result_id  # the result the previous answer showed, if it showed one
+        page = _asked_page(query, session_state.last_page) if session_state.last_report_id else None
+        if page is not None:  # "next page": the last report again, same circle and filters, at that page
+            request = request.model_copy(update={
+                "query": f"show {session_state.last_report_name or session_state.last_report_id}",
+                "circle": request.circle or session_state.last_circle,
+                "filters": {**session_state.last_filters, **(request.filters or {}),
+                            "report_id": session_state.last_report_id},
+                "pagination": {**(request.pagination or {}), "page": page}})
+            query = request.query
+            q_lower = query.lower()
         session_state.last_answer_result_id = None  # set again only when this answer shows a result
 
         # Resolve requested circle (explicit param > filters > text extraction > session state)
@@ -871,7 +942,8 @@ class ChatService:
 
             # Preserve UI-navigation & platform-rule questions (no data anchors/circles/IDs) -> KnowledgeAgent
             if (
-                (_UI_NAVIGATION.search(query) or _RULE_QUESTION.search(query))
+                (_UI_NAVIGATION.search(query) or _RULE_QUESTION.search(query) or _PLATFORM_HELP.search(query)
+                 or _short_definition(query))
                 and not extracted_circles
                 and not requested_circle
                 and not _HAS_RECORD_ID.search(query)
@@ -892,6 +964,22 @@ class ChatService:
                     oldest_key = min(self._nlu_contexts, key=lambda k: self._nlu_contexts[k][0])
                     self._nlu_contexts.pop(oldest_key, None)
                 self._nlu_contexts[ctx_key] = (time.monotonic(), hint)
+
+            # API first: the AI model asked to clarify, but the rules find exactly one report for this data question
+            # ("which nodes have no name in bihar"). The rules' own clarifying questions are kept.
+            if (intent_res.extraction_status == ExtractionStatus.NEEDS_CLARIFICATION
+                    and intent_res.extraction_source != ExtractionSource.DETERMINISTIC
+                    and not set(intent_res.operations) & {RequestedOperation.TOP_N, RequestedOperation.GROUP_BY,
+                                                          RequestedOperation.COMPARE, RequestedOperation.TREND}
+                    and (_rules_pick_report(query, requested_circle or extracted_circles) or says_report_name(query))):
+                intent_res = nlu_intent_res = intent_res.model_copy(update={
+                    "intent": IntentCategory.REPORT, "extraction_status": ExtractionStatus.SUCCESS,
+                    "needs_clarification": False, "clarification_question": None})
+
+            if _THANKS.match(query):  # a thank-you is small talk, with the model or without it
+                intent_res = nlu_intent_res = intent_res.model_copy(update={
+                    "intent": IntentCategory.GREETING_OR_HELP, "extraction_status": ExtractionStatus.SUCCESS,
+                    "needs_clarification": False, "clarification_question": None})
 
             # Handle ExtractionStatus outcomes safely
             if intent_res.extraction_status == ExtractionStatus.NEEDS_CLARIFICATION:
@@ -991,10 +1079,10 @@ class ChatService:
             ))
 
             if intent_res.intent == IntentCategory.GREETING_OR_HELP:
-                help_msg = (
-                    "Hello! I can help you explore NETIQ network inventory, audit reports, "
-                    "comparisons, and SOP knowledge. Try asking 'Show 4G cell inventory for Delhi' "
-                    "or 'What is a ghost node?'."
+                help_msg = "You're welcome! Ask me anything else about NETIQ whenever you need." if _THANKS.match(query) else (
+                    "Hello! I'm the NETIQ assistant. Ask me for network reports (nodes, cells, MW links, audits), "
+                    "how-to questions about NETIQ, or an Excel copy of any result. "
+                    "Try 'ghost nodes in Bihar' or 'What is a ghost node?'."
                 )
                 default_result_store.update_session(
                     session_id=session_id,
@@ -1028,8 +1116,7 @@ class ChatService:
                         intent="EXPORT",
                         agent="EXPORT_TOOL",
                         answer=(
-                            f"Verified result '{session_state.last_result_id}' is ready for Excel export. "
-                            "Use the Export button or POST /v1/export to download the XLSX workbook."
+                            "Your Excel file is ready. Click the Export button below to download it."
                         ),
                         export=ExportInfo(available=True, resultId=session_state.last_result_id, formats=["XLSX"]),
                         mode=settings.netiq_api_mode.value,
@@ -1078,7 +1165,7 @@ class ChatService:
                 except (UnauthorizedCircleError, AuthorizationError) as err:
                     raise PermissionError(str(err)) from err
 
-            if RequestedOperation.COMPARE in intent_res.operations and not _vs_in_report_name(query):
+            if RequestedOperation.COMPARE in intent_res.operations and not vs_in_report_name(query):
                 # Allow simple homogeneous 2-circle comparison only when ReportSelector has a verified MATCH
                 subs = intent_res.sub_requests
                 is_homogeneous_2_circle = bool(
@@ -1142,6 +1229,19 @@ class ChatService:
 
             # Populate downstream ReportQuery filter payload with extracted NLU requirements
             ent = intent_res.entities
+            id_kind = _lookup_filter(ent.report_candidates)
+            lone_id = id_kind and not getattr(ent, id_kind, None) and _LOOKUP_ID.search(query)
+            if lone_id:  # "site map of XYZ123": the look-up ID, said without "site id"
+                ent = ent.model_copy(update={id_kind: [lone_id.group(1)]})
+                intent_res = nlu_intent_res = intent_res.model_copy(update={"entities": ent})
+            other_id = id_kind and not getattr(ent, id_kind, None) and next(
+                (k for k in ("site_ids", "node_ids", "link_ids", "cell_ids") if k != id_kind and getattr(ent, k, None)), None)
+            if other_id:  # "dependent sites for site X": that report looks up a node, not a site
+                want, got = id_kind.removesuffix("_ids"), other_id.removesuffix("_ids")
+                name = (default_report_selector.get_catalog().get(ent.report_candidates[0]) or {}).get("name", "This report")
+                return self._selector_reply(request, session_id, t0, "NO_MATCH",
+                    f"'{name}' looks up one {want} by its {want} ID, and your question gives a {got} ID. "
+                    f"Please ask again with the {want} ID, for example '{name.split(' - ')[-1].lower()} of {want} <{want} ID>'.")
             if ent.vendors:
                 nlu_filters["vendor"] = ent.vendors[0] if len(ent.vendors) == 1 else list(ent.vendors)
             if ent.technologies:
@@ -1175,6 +1275,8 @@ class ChatService:
                     RequestedOperation.SUMMARY,
                 }
             }
+            if RequestedOperation.SUMMARY in unimplemented_ops and names_summary_report(query):
+                unimplemented_ops.discard(RequestedOperation.SUMMARY)  # NETIQ has this summary ready-made
             if RequestedOperation.COUNT in intent_res.operations and len(ent.report_candidates) != 1 and not explicit_report_id:
                 unimplemented_ops.add(RequestedOperation.COUNT)
 
@@ -1186,12 +1288,20 @@ class ChatService:
                 or ent.cell_ids
                 or (ent.link_ids and lookup != "link_ids")
                 or ent.ip_addresses
-                or ent.time_range is not None
                 or ent.technology_conjunction == TechnologyConjunction.AND
                 or any(f.field == "missing_concept" for f in ent.filters)
                 or (ent.requested_circle_scope == RequestedCircleScope.ALL and not user.is_admin and len(permitted_circles) > 1)
             )
-            if unimplemented_ops or has_unimplemented_filters:
+            if unimplemented_ops or has_unimplemented_filters or ent.time_range is not None:
+                refusal = _rule_refusal(query)  # "removed sites in the past 3 weeks": the data itself can't be had
+                if refusal:
+                    return self._selector_reply(request, session_id, t0, "NO_MATCH", refusal,
+                                                filters={"circle": ent.circles[0]} if len(ent.circles) == 1 else None)
+                if not (unimplemented_ops or has_unimplemented_filters):  # only the date is in the way
+                    return self._selector_reply(
+                        request, session_id, t0, "NO_MATCH",
+                        f"I can't filter by date yet, so I can't answer for '{ent.time_range.raw_expression}'. "
+                        "Ask again without the date and I'll show you the latest data.")
                 return ChatResponse(
                     request_id=request.request_id,
                     session_id=session_id,
@@ -1199,10 +1309,9 @@ class ChatService:
                     intent="REPORT",
                     agent="NLU_PIPELINE",
                     answer=(
-                        "Your structured request requirements were understood "
-                        f"(operations={[o.value for o in intent_res.operations]}, filters={sorted(nlu_filters.keys())}), "
-                        "but server-side filtering, aggregation, ranking, or trend execution "
-                        "is pending downstream WBS 3.8-3.10 implementation."
+                        f"I understood the question, but I can't do {_not_built_yet(unimplemented_ops)} on NETIQ data yet, "
+                        "so I haven't shown any records: they wouldn't match what you asked. Ask for the report itself, "
+                        "like 'ghost nodes in Bihar', and use the filter box above the table to narrow it down."
                     ),
                     limitations=[
                         "Unfiltered or partial first-page report data was not returned to avoid misrepresenting your filtered/aggregated request."
@@ -1214,6 +1323,9 @@ class ChatService:
 
             if not requested_circle and len(ent.circles) == 1:
                 requested_circle = ent.circles[0]
+            if not requested_circle and session_state.last_circle and \
+                    ent.requested_circle_scope != RequestedCircleScope.ALL:
+                requested_circle = session_state.last_circle  # "now show hardware audit" after Bihar: still Bihar
 
             # A follow-up names no report itself. A short answer to a question we asked ("4G", "UE") is read together
             # with the question it answers; otherwise ("now the same for Punjab") the report carried over is kept
@@ -1236,8 +1348,7 @@ class ChatService:
                     intent="EXPORT",
                     agent="EXPORT_TOOL",
                     answer=(
-                        f"Verified result '{session_state.last_result_id}' is ready for Excel export. "
-                        "Use the Export button or POST /v1/export to download the XLSX workbook."
+                        "Your Excel file is ready. Click the Export button below to download it."
                     ),
                     export=ExportInfo(available=True, resultId=session_state.last_result_id, formats=["XLSX"]),
                     mode=settings.netiq_api_mode.value,
@@ -1450,11 +1561,23 @@ class ChatService:
             total_records=total_records,
         )
 
-        circle_str = f" for circle '{source_ref.circle}'" if source_ref.circle else ""
+        where = f" in {circle_name(source_ref.circle)}" if source_ref.circle else ""
+        vendor = applied_filters.get("vendor") if isinstance(applied_filters.get("vendor"), str) else None
+        only = f" (only {vendor})" if vendor else ""
+        n = total_records if total_records is not None else len(rows)
+        shown = _shown_rows(page_num, page_size, len(rows))
         if not rows:
-            answer = f"No records found for '{report_name}'{circle_str}."
+            answer = (f"I found no records in {report_name}{where}{only}. "
+                      + ("Try it without the vendor, or for another circle." if vendor else "Try another circle or a related report."))
+        elif total_records is not None and _ASKS_HOW_MANY.search(report_question):
+            answer = (f"There are {total_records:,} records in {report_name}{where}{only}. "
+                      + (f"Here are {shown}." if total_records > len(rows) else "Here they are."))
+        elif n > len(rows):
+            answer = f"Here's {report_name}{where}{only}: {n:,} records in total. Showing {shown} below."
+        elif n == 1:  # a summary, a site map: one row needs no count
+            answer = f"Here's {report_name}{where}{only}."
         else:
-            answer = f"Retrieved {len(rows)} records for '{report_name}'{circle_str} (Total matching: {total_records})."
+            answer = f"Here's {report_name}{where}{only}: {n:,} record{'' if n == 1 else 's'}."
 
         warnings: list[str] = list(plan.warnings)  # e.g. a filter this report does not support
         if source_ref.mode == "MOCK":
@@ -1481,6 +1604,7 @@ class ChatService:
             domain=domain,
             result_id=saved.result_id,
             filters=applied_filters,
+            page=page_num,
         )
 
         elapsed_ms = int((time.perf_counter() - t0) * 1000)
@@ -1556,7 +1680,7 @@ class ChatService:
                 status="NO_MATCH",
                 intent="KNOWLEDGE",
                 agent="KNOWLEDGE_AGENT",
-                answer="INSUFFICIENT_EVIDENCE: No approved local knowledge documents matched your question.",
+                answer=_NOT_IN_DOCS,
                 mode=settings.netiq_api_mode.value,
                 execution_time_ms=elapsed_ms,
             )
@@ -1573,6 +1697,7 @@ class ChatService:
             cited = k_ans.cited_sources
             if k_ans.status in ("INSUFFICIENT_EVIDENCE", "REJECTED_UNSUPPORTED"):
                 status = "NO_MATCH"  # a refusal is not a successful answer
+                answer_text = _NOT_IN_DOCS
         except Exception as exc:
             log.warning("knowledge_answer_generation_failed", extra={"error_type": type(exc).__name__})
             # The AI model did not answer (Ollama down or too slow): say so, and show the best passage.
@@ -1589,7 +1714,7 @@ class ChatService:
                 status="NO_MATCH",
                 intent="KNOWLEDGE",
                 agent="KNOWLEDGE_AGENT",
-                answer="INSUFFICIENT_EVIDENCE: The documents do not give a direct answer to this question.",
+                answer=_NOT_IN_DOCS,
                 mode=settings.netiq_api_mode.value,
                 execution_time_ms=int((time.perf_counter() - t0) * 1000),
             )

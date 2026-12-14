@@ -103,7 +103,7 @@ def test_chat_knowledge_question_the_documents_do_not_cover_is_not_invented(monk
     assert resp.status_code == 200
     data = resp.json()
     assert (data["status"], data["intent"]) == ("NO_MATCH", "KNOWLEDGE")
-    assert data["answer"].startswith("INSUFFICIENT_EVIDENCE")
+    assert data["answer"].startswith("I couldn't find an answer")
     assert "GTP-U" not in data["answer"] and data["table"] is None
 
 
@@ -190,7 +190,7 @@ def test_an_answer_that_only_points_into_the_documents_becomes_insufficient_evid
     data = _ask_with_llm_answer(monkeypatch, (
         "Section 22 (Appendix) carries a Navigation Quick Reference that indexes every figure by its click-path."),
         "test-sess-know-7")
-    assert data["status"] == "NO_MATCH" and data["answer"].startswith("INSUFFICIENT_EVIDENCE")
+    assert data["status"] == "NO_MATCH" and data["answer"].startswith("I couldn't find an answer")
     assert "Section" not in data["answer"] and "Appendix" not in data["answer"]
 
 

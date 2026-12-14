@@ -28,7 +28,7 @@ from app.agents.semantic_classifier import (
     SemanticClassifier,
     SemanticExtractionError,
 )
-from app.llms.report_selector import ReportSelector
+from app.llms.report_selector import ReportSelector, vs_in_report_name
 from app.orchestrator.entities import (
     DeterministicExtractionResult,
     DraftNormalizationResult,
@@ -304,7 +304,7 @@ def _validate_post_merge_completeness(
             return False, "Please specify the ranking count (for example top 5 or top 10)."
         if RequestedOperation.GROUP_BY in operations and not entities.group_by:
             return False, "Please specify the grouping dimension (for example by vendor or by circle)."
-        if RequestedOperation.COMPARE in operations and len(sub_requests) < 2:
+        if RequestedOperation.COMPARE in operations and len(sub_requests) < 2 and not vs_in_report_name(question):
             return False, "Please specify both comparison operands (for example two circles or two vendors)."
         if (
             entities.domains == ["FTTH"]
@@ -325,7 +325,7 @@ def _validate_post_merge_completeness(
             entities.link_ids,
             entities.ip_addresses,
         ]):
-            return False, "Please specify the network domain or inventory element (for example RAN, MW, nodes, or cells)."
+            return False, "Which data would you like? For example ghost nodes, eNodeBs, MW links or a GPS audit, and the circle (like Bihar)."
 
     return True, None
 

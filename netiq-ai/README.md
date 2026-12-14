@@ -730,6 +730,53 @@ The chatbot can now answer report questions with real data from NETIQ instead of
 - **Look-ups by ID are now chatbot reports (11 Dec).** Ask with an ID: "show topology of site XYZ123" (the site's stitched links), "site map for site XYZ123" (the site's details), "which sites depend on node NODE42", and "degradation trend for link LNK7". Before this, any site, node or link ID in a question made the chatbot stop. Without an ID, the chatbot asks for one. The ID is made safe before it goes into the address, so it can't change which NETIQ API is called. These APIs take no circle, so they are only for users who may see every circle; other users are told why. On the local NETIQ, site topology and site map pass; dependent sites and link trend answer but have no local data.
 - **The circle check found one older report that leaks circles (11 Dec).** Rechecking all working reports with the new circle check showed that NETIQ ignores the circle for "Wireline - Port Inventory", so a user would see every circle. It is now switched off until the Java team fixes the circle filter. 18 NETIQ APIs are now marked as checked and working.
 - **Every working report tested end to end against NETIQ (11 Dec).** Each working report was asked a real question in the chat, and the answer was compared with a direct NETIQ call using the same filters: the same record count, the same rows and the same circle. One problem was found and fixed: "planned vs configured summary" was refused as a comparison of two things because of the word "vs". A report whose own name has "vs" in it now just runs. Two date-and-time fields change on every NETIQ call, so they can't match between two calls. That is how NETIQ works, not a chatbot error.
+- **Three chat fixes found while writing the test-question list (14 Dec).**
+  - "non-matched channel bandwidth" now finds its report even without the word "hop".
+  - Typing "next page", "previous page" or "page 3" shows that page of the last report, with the same circle and filters.
+  - A new report asked for later in a chat keeps the chat's circle: "now show hardware audit" after a Bihar question shows Bihar. Saying "for all circles" still shows every circle.
+  - The table's **Next Page** button now works. The chat keeps only the page NETIQ sent (50 rows), so page 2 used to come back empty. Now a page the chat doesn't have is fetched from NETIQ with the same report, circle and filters. Searching the table still searches only the rows on screen.
+- **Checked with the AI model on, and ready for the server install (14 Dec).**
+  - With the model on, "gps imputation summary" and "daily network change summary" were refused, because the model read "summary" as a calculation the chatbot can't do yet. A question that names one of NETIQ's ready-made summary reports now just runs it.
+  - With the model on, "planned vs configured summary" asked for "both comparison operands". A "vs" that is part of a report's name is no longer read as a comparison anywhere.
+  - `requirements.txt` asked for chromadb 0.5.23, but everything is tested with 1.5.9, so the server install stopped with a version clash. It now allows 1.5.
+  - `constraints.txt` (exact package versions) and `deploy/SERVER_PREREQUISITES.md` (server setup guide) were never in git. They are now. `pyspellchecker` 0.9.1 (spelling correction) is added to `constraints.txt`.
+- **Six questions from the regression list now reach their answer (14 Dec).**
+  - Questions about using NETIQ itself go to the documents, with the AI model on or off: login trouble, "Why can I only see some circles?", "Can I schedule…", a Hinglish "…ka matlab kya hai", and short meaning questions like "What is BCCH?". Before, the model asked to clarify or the rules gave up.
+  - "which nodes have no name in bihar" now gives the "Nodes Missing Name" report. When the rules find exactly one report for a data question, a clarifying question from the AI model no longer blocks it. The rules' own clarifying questions are kept.
+  - The documents don't explain BCCH (the glossary isn't written yet) or emailing scheduled reports, so those two questions honestly reply that no document covers them.
+- **Questions typed the way people really ask now get their answer (14 Dec).** In a live check with the AI model on, 14 of 48 everyday questions got the wrong report, a clarifying question or a document search.
+  - Everyday words now pick the right report: "nodes with missing names", "frequency mismatch hops", "hop type mismatch", "bandwidth mismatch", "nodes without cells", "which nodes were updated", "mapping rule check", "4G eNodeB list" (eNodeB, not 4G cells).
+  - "how many nodes are there in bihar" and "nodes in bihar" now give the RAN Node Inventory. A common word still picks a report when it is that report's whole name and no other report fits as well.
+  - Hinglish "ka" ("bihar ka node inventory") is no longer read as Karnataka. Only a capital "KA" after "in", "for" or similar means Karnataka.
+  - Hinglish follow-ups in the same chat now work: "sirf nokia wale dikhao" (only Nokia), "total kitne hain?" (the total), "ab delhi ke dikhao" (same report for Delhi). "now show punjab" and a bare "delhi" also switch the circle.
+  - Just a report's name ("missing parameter predictions") runs that report, even when the AI model wanted to ask a question.
+  - "site map of <site ID>" now finds the site ID without the words "site id".
+  - "how fresh is the data in NETIQ?" and "when was the data last updated" go to the documents.
+  - "thanks" gets "You're welcome!" instead of the hello message.
+  - Dates: "last 3 months", "past 2 weeks" and Hinglish "pichle 2 hafte", "pichle 5 din" are now understood as dates. Before, they were ignored and the chatbot showed every record as if the date had been applied. Filtering by date is not built yet, so a question with a date now gets a plain "I can't filter by date yet" reply, not a technical message. When the question also asks for data NETIQ can't give (for example removed sites), that more useful reply comes first.
+  - A second round of 56 everyday questions found 9 more misses, now fixed:
+    - More everyday wordings pick the right report: "MW links with degraded RSL", "IPs without gateway" (or VLAN), "standalone sites" (and standalone RAN sites, standalone sites without GPS), "4G duplicate cells" (also 2G and 5G, without the word "audit"), "hardware without serial number", "end to end service report" (also "e2e"). Before, the first one showed all MW links with no warning.
+    - "dependent sites for site <ID>": NETIQ looks this up by an L2 POP or L3 AGW node, so the answer now asks for the node ID, not "filtering not ready yet".
+    - "how do I filter a report by vendor" (and sort, search, export, download, share) goes to the documents.
+    - "add a new node in bihar" and "create site <ID>" are now refused (NETIQ is read-only). Before, the first one showed the New Nodes report. "add the 5G cells too" still works as a follow-up.
+    - On this local machine, 21 of the 56 questions name reports whose NETIQ API has no local data, so they reply "not enabled for live data yet". This is expected: they unlock on the server once `verify_live_apis --write` finds data.
+  - "how many nodes are there in bihar" (and "kitne", "count", "number of", "total") now starts the answer with the number: "There are 31,178 records in RAN - Node Inventory in Bihar. Here are the first 50." The table stays below.
+  - Replies now read like a person wrote them, not a system log:
+    - Report answers say "Here's RAN - Ghost Node in Bihar: 687 records in total. Showing the first 50 below." instead of "Retrieved 50 records for 'RAN - Ghost Node' for circle 'BR' (Total matching: 687)". Circles are named (Bihar, not 'BR'), and a vendor filter is mentioned ("only Nokia").
+    - No records: "I found no records in … Try another circle or a related report."
+    - Excel: "Your Excel file is ready. Click the Export button below to download it." The internal result ID and the API path are no longer shown.
+    - Nothing in the documents: "I couldn't find an answer to that in the NETIQ documents I have…" instead of "INSUFFICIENT_EVIDENCE: …". The "SCOPE_LIMIT:" labels are gone from the other messages too.
+    - Something not built yet (grouping, top N, trends): says what can't be done and what to ask instead, not "operations=['LIST'] … pending WBS 3.8-3.10".
+    - Access denied: "you're not authorized to access circle 'DL'. Your login covers Bihar (BR). Please ask your NETIQ admin…" instead of a Python list.
+    - A report that isn't switched on: "I can't show … yet: it isn't switched on in the assistant, because NETIQ's data for it hasn't been checked."
+    - Hello, "show data", SQL and the read-only reply are shorter and friendlier. The hello example now asks for data that exists ("ghost nodes in Bihar").
+    - "delete these ghost nodes" now gets the read-only reply. Before, it got the SQL message.
+  - New test file: `tests/workflow/test_realistic_questions.py`.
+  - The 6 tests that had been failing for a while now pass, so the full suite has no failures (976 pass). None was a chatbot bug:
+    - 2 intent tests asked "Show network changes over the last seven days", which the rules now understand without the AI model, so the model failures they check never happened. They now ask a question that still needs the model.
+    - The FTTH test: "Show FTTH inventory" still gets "which FTTH report?", but the report picker asks it now. "network changes" now names the Change Details report.
+    - 2 model-setting tests still expected 512 tokens; the setting was raised to 1024 on 8 Dec.
+    - The model-list test failed only in the full run: the AI model connection was reused after its event loop had closed. The connection is now made again for each event loop (`src/adapters/llm/provider.py`). The server runs one loop, so it never saw this.
 - **Every NETIQ read API is now allowed; every API that changes data is blocked (11 Dec).** Before, only 13 NETIQ APIs were on the allowed list. Now all 117 read APIs are there: dashboards, audits, AI screens, stitching, map, deleted records, import status and more.
   - A new block list (`blocked_apis` in `configs/allowed_apis.yaml`) holds the 52 NETIQ APIs that change something: data imports and uploads, refreshes, cache clears, the scheduler, the export job, AI training and settings. The SQL console and the server logs are on it too.
   - The block list is checked first, so a write API can never get through, even if an allowed API path happens to look like it. Spelling tricks such as capital letters or extra slashes don't get past it either.

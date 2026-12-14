@@ -14,7 +14,7 @@ This module enforces server-side circle isolation:
 
 from typing import Iterable
 
-from src.session.identity import normalize_circle
+from src.session.identity import circle_name, normalize_circle
 
 
 class UnauthorizedCircleError(Exception):
@@ -69,9 +69,10 @@ class CircleAccessPolicy:
         req_upper = requested_circle.strip().upper()
         # Names and codes are compared the NETIQ way ("PUNJAB" = PB, "MUMBAI" = MU, which is not MH).
         if normalize_circle(req_upper) not in {normalize_circle(c) for c in permitted}:
+            covers = ", ".join(f"{circle_name(c)} ({c})" if circle_name(c) != c else c for c in sorted(permitted))
             raise UnauthorizedCircleError(
-                f"Access denied: User is not authorized to access circle '{requested_circle}'. "
-                f"Permitted circles: {sorted(permitted)}"
+                f"Access denied: you're not authorized to access circle '{requested_circle}'. Your login covers "
+                f"{covers}. Please ask your NETIQ admin if you need another circle."
             )
 
         return req_upper

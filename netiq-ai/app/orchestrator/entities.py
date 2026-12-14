@@ -104,7 +104,7 @@ _ALL_CIRCLE_SCOPE_PHRASES: tuple[str, ...] = (
 )
 
 # Short 2-letter codes that frequently collide with common English words
-_CONTEXT_SENSITIVE_SHORT_CODES = frozenset({"OR", "AS"})
+_CONTEXT_SENSITIVE_SHORT_CODES = frozenset({"OR", "AS", "KA"})  # lowercase "ka" is Hinglish "of" ("bihar ka node")
 _UP_PHRASAL_EXCLUSION_RE = re.compile(
     r"\b(?:up\s+and\s+running|follow\s+up|look\s+up|back\s+up|clean\s+up|set\s+up|bring\s+up|come\s+up)\b",
     re.IGNORECASE,
@@ -389,10 +389,10 @@ def _extract_identifiers(
 
 
 def _is_safe_short_code_context(question: str, start: int, end: int, token: str) -> bool:
-    """Prevent lowercase English 'or'/'as' or 'RAN OR MW' conjunctions from matching OR/AS."""
+    """Prevent lowercase English 'or'/'as', Hinglish 'ka' or 'RAN OR MW' conjunctions from matching OR/AS/KA."""
     if token not in _CONTEXT_SENSITIVE_SHORT_CODES:
         return True
-    # Short codes OR / AS must be strictly uppercase in text
+    # Short codes OR / AS / KA must be strictly uppercase in text
     if question[start:end] != token:
         return False
     before = question[:start].rstrip()
@@ -646,6 +646,24 @@ def _extract_time_range(
                 end_date=end_d,
                 relative_period=f"LAST_{days}_DAYS",
             )
+            _add_provenance(provenance, "entities.time_range", tr.relative_period, raw_expr)
+            return tr
+
+    # "last 3 months", "past 2 weeks", Hinglish "pichle 2 hafte": that many weeks, months or days, ending on reference_date
+    last_span_re = re.search(
+        r"\b(?:last|past|previous|pichh?le)\s+(\d+|two|three|four|five|six|seven|eight|nine|ten|twelve)\s+"
+        r"(weeks?|months?|hafte|hafton|mahine|mahino|mahina|din)\b",
+        question,
+        re.IGNORECASE,
+    )
+    if last_span_re:
+        n = _parse_int_or_word(last_span_re.group(1))
+        unit = {"h": "WEEK", "w": "WEEK", "d": "DAY"}.get(last_span_re.group(2)[0].lower(), "MONTH")
+        if n is not None and n > 0:
+            raw_expr = last_span_re.group(0)
+            start_d = (reference_date - timedelta(days=n * {"WEEK": 7, "DAY": 1}.get(unit, 30))) if reference_date else None
+            tr = TimeRange(raw_expression=raw_expr, start_date=start_d, end_date=reference_date,
+                           relative_period=f"LAST_{n}_{unit}S")
             _add_provenance(provenance, "entities.time_range", tr.relative_period, raw_expr)
             return tr
 

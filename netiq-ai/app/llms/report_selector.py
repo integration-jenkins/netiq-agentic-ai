@@ -47,21 +47,28 @@ _GENERIC = {
 _EXTRA_WORDS: dict[str, tuple[str, ...]] = {
     # A question about nodes at a site wants the node list; "sites" alone still goes to the RAN Site report (tie-break)
     "RAN_NODE_INVENTORY": ("site",),
-    "RAN_ENODEB": ("4g node",),
+    "RAN_ENODEB": ("4g node", "4g enodeb"),
     "RAN_GNODEB": ("5g node",),
     "RAN_BTS": ("2g node",),
-    "RAN_CELL_4G": ("enodeb",),  # 4G cells sit on eNodeBs, 5G cells on gNodeBs, 2G cells on BTS
+    "RAN_CELL_4G": ("enodeb", "enodeb cell"),  # 4G cells sit on eNodeBs, 5G cells on gNodeBs, 2G cells on BTS
     "RAN_CELL_5G": ("gnodeb",),
     "RAN_CELL_2G": ("bts",),
     "RAN_GHOST_NODE": ("orphan node",),  # the RAN dashboard's "Orphan Nodes" are ghost nodes
     "RAN_IP_INVENTORY": ("gateway", "subnet", "transport", "interface ip"),
-    "STITCHING_END_TO_END_SERVICE_REPORT": ("path", "n3", "user plane", "hub", "stitching issue"),
+    "STITCHING_END_TO_END_SERVICE_REPORT": ("path", "n3", "user plane", "hub", "stitching issue", "e2e"),
     "AI_RAN_GPS_IMPUTATION": ("lat long", "missing gps"),
     "NETWORK_CHANGE_DETAILS": ("changed", "added", "removed", "name change"),
     "MW_CONFIGURATION_VALIDATION": ("modulation", "channel spacing"),
     "MW_TXN_DASHBOARD": ("transmission dashboard",),
     "AUDIT_HARDWARE_HEALTH": ("hardware health",),  # "health" alone is not a network word
-    "MW_TXN_ORPHAN_NODES": ("mw orphan node", "txn orphan node"),  # "orphan nodes" alone: the RAN ghost nodes
+    "MW_TXN_ORPHAN_NODES": ("mw orphan node", "txn orphan node"),
+    "MW_NON_MATCHED_CHANNEL_BANDWIDTH": ("non matched channel bandwidth", "bandwidth mismatch", "mismatched bandwidth"),  # without "hop" too
+    "NH_NODES_MISSING_NAME": ("no name", "without name", "without a name", "unnamed node", "name missing", "missing name"),  # "orphan nodes" alone: the RAN ghost nodes
+    "MW_NON_MATCHED_FREQUENCY": ("frequency mismatch", "mismatched frequency"),
+    "MW_NON_MATCHED_HOP_TYPE": ("hop type mismatch", "mismatched hop type"),
+    "NH_NODES_NO_CELL": ("without cell", "without any cell", "no cell"),
+    "DASH_UPDATED_NODES": ("node were updated", "node got updated", "node updated"),
+    "AUDIT_MAPPING_RULES": ("mapping rule",),
     "SITE_TOPOLOGY": ("topology",),  # look-ups: the ID in the question goes to NETIQ (api.id_param)
     "SITE_MAP": ("site map",),
     "NODE_DEPENDENT_SITES": ("dependent site", "depend on node"),
@@ -69,6 +76,17 @@ _EXTRA_WORDS: dict[str, tuple[str, ...]] = {
     "DASH_NEW_CELLS": ("new 2g cell", "new 4g cell", "new 5g cell"),  # the technology goes to NETIQ as a filter
     "DASH_UPDATED_CELLS": ("updated 2g cell", "updated 4g cell", "updated 5g cell"),
     "DASH_REMOVED_CELLS": ("removed 2g cell", "removed 4g cell", "removed 5g cell"),
+    # Everyday wordings of report names ("IPs without gateway", "4G duplicate cells", no "audit")
+    "NH_DEGRADED_RSL_LINKS": ("degraded rsl", "rsl degraded", "low rsl"),
+    "NH_IP_MISSING_GATEWAY": ("without gateway", "no gateway"),
+    "NH_IP_MISSING_VLAN": ("without vlan", "no vlan"),
+    "DASH_STANDALONE_SITES": ("standalone site",),
+    "DASH_STANDALONE_RAN_SITES": ("standalone ran site",),
+    "DASH_STANDALONE_SITES_NO_GPS": ("standalone site with no gps", "standalone site without gps"),
+    "DASH_HARDWARE_MISSING_SERIAL": ("without serial number", "no serial number", "missing serial number", "serial number missing"),
+    "AUDIT_DUPLICATE_2G_CELL": ("2g duplicate cell", "duplicate 2g cell"),
+    "AUDIT_DUPLICATE_4G_CELL": ("4g duplicate cell", "duplicate 4g cell"),
+    "AUDIT_DUPLICATE_5G_CELL": ("5g duplicate cell", "duplicate 5g cell"),
 }
 _DEFAULT_DOMAIN_WORD = "ran"  # a question that names no domain means RAN, so "ran" missing from it is no penalty
 # A summary-only report (catalog `summary_only: true`) answers only questions that ask for a summary.
@@ -167,7 +185,7 @@ class ReportSelector:
             )
 
         name_words, keys, weight = self._get_index()
-        q_words = _words(query)
+        q_words = _words(re.sub(r"\bend[\s-]*to[\s-]*end\b", "e2e", q))  # "end" and "to" alone are filler words
         q_text = f" {' '.join(q_words)} "
         q_set = set(q_words)
 
@@ -190,7 +208,9 @@ class ReportSelector:
 
         ranked.sort(key=lambda r: (-r[0], r[1], r[2], r[3]))
         top_score, top_id = ranked[0][0], ranked[0][4]
-        if top_score < _MIN_SCORE:
+        # A light word still names a report when it is that report's whole name ("nodes in bihar": RAN Node Inventory).
+        whole_name = ranked[0][1] == 0 and not any(r[1] == 0 and math.isclose(r[0], top_score) for r in ranked[1:])
+        if top_score < _MIN_SCORE and not whole_name:
             return ReportSelectionResult(
                 status="NO_MATCH", candidate_ids=[r[4] for r in ranked[:3]],
                 explanation="Query has insufficient match confidence against catalog reports.",
@@ -217,3 +237,23 @@ class ReportSelector:
 
 
 default_report_selector = ReportSelector()
+
+
+def vs_in_report_name(query: str) -> bool:
+    """The question names a report whose own name has 'vs' in it ('planned vs configured summary'):
+    that 'vs' is part of the name, not a comparison of two things."""
+    sel = default_report_selector.select_report(query)
+    return sel.status == "MATCH" and bool(re.search(r"\b(vs|versus)\b", (sel.report_name or "").lower()))
+
+
+def says_report_name(query: str) -> bool:
+    """The question is just a report's name ("missing parameter predictions"): nothing in it to clarify."""
+    sel = default_report_selector.select_report(query)
+    return sel.status == "MATCH" and set(_words(query)) <= set(_words(sel.report_name or ""))
+
+
+def names_summary_report(query: str) -> bool:
+    """The question names a ready-made NETIQ summary report, so its 'summary' is that report, not a calculation."""
+    sel = default_report_selector.select_report(query)
+    entry = default_report_selector.get_catalog().get(sel.report_id or "", {})
+    return sel.status == "MATCH" and bool(entry.get("summary_only") or "summary" in (sel.report_name or "").lower())

@@ -40,6 +40,19 @@ _ALIASES = {
 }
 
 
+# Each code's longest alias is its full name ("BIHAR" for BR); on a tie the later one wins ("ODISHA" over "ORISSA").
+_CIRCLE_NAMES: dict[str, str] = {}
+for _alias, _code in _ALIASES.items():
+    if len(_alias) > 3 and len(_alias) >= len(_CIRCLE_NAMES.get(_code, "")):
+        _CIRCLE_NAMES[_code] = _alias
+_CIRCLE_NAMES = {c: n.title().replace(" And ", " and ") for c, n in _CIRCLE_NAMES.items()}
+
+
+def circle_name(code: str | None) -> str:
+    """A circle code as people say it in a reply ("BR" -> "Bihar"); a code with no full name stays as it is."""
+    return _CIRCLE_NAMES.get((code or "").strip().upper(), code or "")
+
+
 def normalize_circle(name: str) -> str:
     """One circle name or alias -> NETIQ code ("Delhi" -> "DL", "MH - Maharashtra" -> "MH")."""
     code = name.strip().upper().split(" - ")[0].strip()

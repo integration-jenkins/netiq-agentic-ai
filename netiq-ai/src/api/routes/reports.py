@@ -48,26 +48,41 @@ async def get_paginated_result(
     except ResultAccessDeniedError as err:
         raise HTTPException(status_code=403, detail=str(err))
 
-    rows = result.rows
-    if search and search.strip():
-        needle = search.strip().lower()
-        rows = [
-            row for row in rows
-            if any(needle in str(val).lower() for val in row.values() if val is not None)
-        ]
+    searching = bool(search and search.strip())
+    if not searching and result.report_id and (result.total_records or 0) > len(result.rows):
+        # The chat saved only the page NETIQ sent: ask NETIQ for this page, same report, circle and filters
+        query = ReportQuery(report_id=result.report_id, circle=result.circle, filters=result.applied_filters,
+                            page=page, size=size)
+        try:
+            netiq_page = await _retrieval_service.get_single_page(query=query,
+                                                                  user_permitted_circles=user.permitted_circles)
+        except UnauthorizedCircleError as err:
+            raise HTTPException(status_code=403, detail=str(err))
+        except Exception as err:  # noqa: BLE001 - any NETIQ failure: the table shows "could not fetch page"
+            raise HTTPException(status_code=502, detail=f"NETIQ did not send page {page + 1}: {err}")
+        page_rows = list(netiq_page.data)[:size]  # NETIQ honours size; the offline sample replies don't
+        pagination = netiq_page.pagination.model_copy(update={"returnedRecords": len(page_rows)})
+    else:  # NETIQ sent the whole result, or a search over the rows on screen
+        rows = result.rows
+        if searching:
+            needle = search.strip().lower()
+            rows = [
+                row for row in rows
+                if any(needle in str(val).lower() for val in row.values() if val is not None)
+            ]
 
-    total = len(rows)
-    start = page * size
-    end = start + size
-    page_rows = rows[start:end]
+        total = len(rows)
+        start = page * size
+        end = start + size
+        page_rows = rows[start:end]
 
-    pagination = ReportPagination(
-        page=page,
-        size=size,
-        returnedRecords=len(page_rows),
-        totalRecords=total,
-        hasNext=end < total,
-    )
+        pagination = ReportPagination(
+            page=page,
+            size=size,
+            returnedRecords=len(page_rows),
+            totalRecords=total,
+            hasNext=end < total,
+        )
 
     return {
         "resultId": result.result_id,

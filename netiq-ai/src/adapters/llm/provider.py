@@ -115,12 +115,22 @@ class OllamaProvider:
         self._no_think_models: set[str] = set()   # models Ollama said cannot think: never sent `think` again
         self._foreground = 0                      # user-facing calls running now (see wait_until_idle)
 
-        self._client = httpx.AsyncClient(
-            base_url=self.base_url,
-            timeout=httpx.Timeout(self.timeout, connect=5.0),
-            transport=transport,
-            limits=httpx.Limits(max_keepalive_connections=10, max_connections=20),
-        )
+        self._transport = transport
+        self._http: httpx.AsyncClient | None = None
+        self._http_loop: asyncio.AbstractEventLoop | None = None
+
+    @property
+    def _client(self) -> httpx.AsyncClient:
+        """One HTTP client per event loop: a client made in a loop that has closed fails with "Event loop is closed"."""
+        loop = asyncio.get_running_loop()
+        if self._http is None or self._http_loop is not loop:
+            self._http, self._http_loop = httpx.AsyncClient(
+                base_url=self.base_url,
+                timeout=httpx.Timeout(self.timeout, connect=5.0),
+                transport=self._transport,
+                limits=httpx.Limits(max_keepalive_connections=10, max_connections=20),
+            ), loop
+        return self._http
 
     @asynccontextmanager
     async def turn(self):
@@ -137,7 +147,9 @@ class OllamaProvider:
 
     async def close(self) -> None:
         """Close HTTP client session."""
-        await self._client.aclose()
+        if self._http is not None:
+            await self._http.aclose()
+            self._http = None
 
     async def __aenter__(self) -> "OllamaProvider":
         return self

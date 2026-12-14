@@ -35,7 +35,7 @@ def _client_raises(service, err):
 @pytest.mark.parametrize("err, code, words", [
     (BackendUnavailableError(f"HTTP 503: {SECRET}"), "BACKEND_UNAVAILABLE", "not responding"),
     (BackendTimeoutError(f"timeout: {SECRET}"), "BACKEND_TIMEOUT", "did not answer in time"),
-    (UnverifiedContractError(SECRET), "UNVERIFIED_CONTRACT", "not enabled for live data"),
+    (UnverifiedContractError(SECRET), "UNVERIFIED_CONTRACT", "isn't switched on"),
     (SecurityViolationError(SECRET), "SECURITY_VIOLATION", "security rule blocked"),
     (MalformedResponseError(SECRET), "MALFORMED_RESPONSE", "could not read"),
     (NetiqReportError(f"ORA-01013: {SECRET}"), "BACKEND_UNAVAILABLE", "NETIQ could not produce"),
@@ -96,7 +96,7 @@ async def test_no_data_found_is_an_empty_answer_not_an_error():
     empty = real.pagination.model_copy(update={"returnedRecords": 0, "totalRecords": 0, "hasNext": False})
     with _client_changes_page(service, data=[], pagination=empty, status=ReportStatus.EMPTY):
         reply = await _ask(service)
-    assert reply.status == "EMPTY" and not reply.errors and "No records found" in reply.answer
+    assert reply.status == "EMPTY" and not reply.errors and "no records" in reply.answer.lower()
 
 
 @pytest.mark.anyio
@@ -125,8 +125,8 @@ async def test_user_with_several_circles_is_asked_for_one_instead_of_getting_eve
 async def test_a_short_circle_answer_to_which_circle_gets_the_report(answer):
     service = chat_service_without_model()
     user = UserContext(username="analyst", permitted_circles=["DL", "MH"])
-    asked = await service.process_chat(ChatRequest(query="Show 4G cells", session_id="s-reply"), user)
+    asked = await service.process_chat(ChatRequest(query="Show 4G cells", session_id=f"s-reply-{answer}"), user)
     assert "Which circle do you want" in asked.answer
-    reply = await service.process_chat(ChatRequest(query=answer, session_id="s-reply"), user)
+    reply = await service.process_chat(ChatRequest(query=answer, session_id=f"s-reply-{answer}"), user)
     assert reply.status == "SUCCESS" and reply.applied_filters.get("circle") == "DL"
     assert reply.report_id == asked.report_id

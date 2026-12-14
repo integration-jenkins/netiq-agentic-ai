@@ -254,8 +254,8 @@ def test_unrelated_new_request_not_flagged_as_followup() -> None:
 # ---------------------------------------------------------------------------
 
 def test_incomplete_and_ambiguous_cases() -> None:
-    # 45. Show nodes -> REPORT intent known, entities incomplete
-    r45 = classify_intent_deterministic("Show nodes.")
+    # 45. Show MW -> REPORT intent known, entities incomplete ("Show nodes." now means the RAN Node Inventory)
+    r45 = classify_intent_deterministic("Show MW.")
     assert r45.intent == IntentCategory.REPORT
     assert r45.intent_complete is True
     assert r45.entities_complete is False

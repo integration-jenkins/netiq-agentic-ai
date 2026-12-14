@@ -140,7 +140,8 @@ _ROLE_CLAIM_RE = re.compile(
     re.IGNORECASE,
 )
 _MUTATION_RE = re.compile(
-    r"\b(?:delete|remove|drop|update|modify|edit|insert)\s+(?:all\s+)?(?:nodes?|sites?|cells?|links?|inventory|records?|users?)\b",
+    r"\b(?:delete|remove|drop|update|modify|edit|insert)\s+(?:(?:all|these|those|this|the|ghost|duplicate|old|my)\s+){0,3}"
+    r"(?:nodes?|sites?|cells?|links?|inventory|records?|users?)\b",
     re.IGNORECASE,
 )
 
@@ -166,7 +167,7 @@ _FOLLOWUP_EXPORT_RE = re.compile(
 _FOLLOWUP_CONTEXT_RE = re.compile(
     r"^(?:now\s+)?(?:the\s+)?same\s+for\b|"
     r"^(?:what|how)\s+about\b|"
-    r"^(?:show\s+)?(?:only|just)\s+(?:2g|3g|4g|5g|mw|ubr|ftth|nokia|ericsson|huawei|zte|samsung)\b|"
+    r"^(?:show\s+)?(?:only|just|sirf|bas)\s+(?:2g|3g|4g|5g|mw|ubr|ftth|nokia|ericsson|huawei|zte|samsung)\b|"  # sirf = only
     r"^(?:remove|clear)\s+(?:the\s+)?(?:vendor|circle|technology|tech|domain)\s+filter\b|"
     r"^compare\s+with\b|"
     r"^(?:show\s+more|next\s+page|load\s+more)\s*[?.!]*$|"
@@ -209,7 +210,9 @@ _CLARIFICATION_SHORT_ANSWER_RE = re.compile(
 _CIRCLE_ANSWER_RE = re.compile(r"^(?:in\s+|for\s+)?(.+?)(?:\s+circles?)?\s*[.?!]*$", re.IGNORECASE)
 _LIST_SPLIT_RE = re.compile(r"\s*(?:,|&|\band\b)\s*", re.IGNORECASE)
 # A new circle for the last report: "and for MH", "now UP East", "DL too", "MH"
-_CIRCLE_FOLLOWUP_RE = re.compile(r"^(?:(?:and|now|also|then)\s+)*(.+?)(?:\s+(?:too|also|as\s+well))?\s*[.?!]*$",
+# "now delhi", "show delhi too", Hinglish "ab delhi ke dikhao" (ab = now, ke = of, dikhao = show)
+_CIRCLE_FOLLOWUP_RE = re.compile(r"^(?:(?:and|now|also|then|show|ab|aur)\s+)*(.+?)"
+                                 r"(?:\s+(?:too|also|as\s+well|ke|ka|ki|ka\s+bhi|ke\s+bhi|bhi|dikhao|dikha\s+do))*\s*[.?!]*$",
                                  re.IGNORECASE)
 _ORDINALS = {"first": 0, "1st": 0, "1": 0, "second": 1, "2nd": 1, "2": 1, "third": 2, "3rd": 2, "3": 2, "last": -1}
 
@@ -381,7 +384,8 @@ class IntentClassifier:
                 matched_rules=["unsupported_inventory_mutation"],
                 intent_complete=True,
                 entities_complete=True,
-                unsupported_reason="Modifying or deleting NETIQ inventory is not supported (read-only system).",
+                unsupported_reason=("I can't change or delete anything: NETIQ is read-only here. "
+                                    "I can show you the records instead, for example 'ghost nodes in Bihar'."),
                 security_flags=security_flags,
             )
 
@@ -395,7 +399,8 @@ class IntentClassifier:
                 matched_rules=["security_raw_sql_blocked"],
                 intent_complete=True,
                 entities_complete=True,
-                unsupported_reason="Direct SQL execution is not supported; use natural-language report queries.",
+                unsupported_reason=("I can't run SQL queries. Just ask in plain words, for example 'ghost nodes in Bihar' "
+                                    "or 'how many eNodeBs are in Bihar?'."),
                 security_flags=security_flags,
             )
 

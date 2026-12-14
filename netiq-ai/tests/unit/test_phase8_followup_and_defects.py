@@ -80,9 +80,10 @@ async def test_overview_ambiguity_and_ftth_and_historical_trend_require_clarific
     svc = IntentUnderstandingService(semantic_classifier=_NoCallSemantic())
 
     # 3.8 General FTTH inventory
+    # Several FTTH reports fit: the report picker asks which one (test_report_selector_catalog), not this step
     ftth_res = await svc.understand("Show FTTH inventory.")
-    assert ftth_res.extraction_status == ExtractionStatus.NEEDS_CLARIFICATION
-    assert "FTTH" in (ftth_res.clarification_question or "")
+    assert len(ftth_res.entities.report_candidates) > 1
+    assert all(r.startswith("FTTH_") for r in ftth_res.entities.report_candidates)
 
     # 3.4 Overview ambiguity (with fixed semantic draft)
     ov_svc = IntentUnderstandingService(
@@ -99,7 +100,8 @@ async def test_overview_ambiguity_and_ftth_and_historical_trend_require_clarific
         "Show network changes over the last seven days.",
         reference_date=date(2026, 12, 8),
     )
-    assert tr_res.extraction_status == ExtractionStatus.NEEDS_CLARIFICATION
+    # "network changes" now names a report (Network - Change Details); the date is kept for the date check
+    assert tr_res.entities.report_candidates == ["NETWORK_CHANGE_DETAILS"]
     assert tr_res.entities.time_range is not None
     assert tr_res.entities.time_range.start_date == date(2026, 12, 2)
     assert tr_res.entities.time_range.end_date == date(2026, 12, 8)

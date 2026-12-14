@@ -55,6 +55,7 @@ class SessionConversationState:
     last_result_id: str | None = None
     last_answer_result_id: str | None = None  # the latest answer's result; cleared when a new question starts
     last_filters: dict[str, Any] = field(default_factory=dict)
+    last_page: int = 0  # the page the last report showed, for a typed "next page"
     messages: list[dict[str, str]] = field(default_factory=list)
     updated_at: float = field(default_factory=time.time)
 
@@ -166,6 +167,7 @@ class ResultStore:
         domain: str | None = None,
         result_id: str | None = None,
         filters: dict[str, Any] | None = None,
+        page: int | None = None,
     ) -> None:
         with self._lock:
             state = self._sessions.get(session_id)
@@ -188,6 +190,8 @@ class ResultStore:
                 state.last_result_id = state.last_answer_result_id = result_id
             if filters is not None:
                 state.last_filters = dict(filters)
+            if page is not None:
+                state.last_page = page
             state.updated_at = time.time()
 
 

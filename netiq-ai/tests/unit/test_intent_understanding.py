@@ -261,7 +261,8 @@ async def test_temporal_validation_overrides_hallucinated_year_7000() -> None:
     mock_sem = _MockSemantic([draft])
     svc = IntentUnderstandingService(semantic_classifier=mock_sem)
     ref = date(2026, 12, 8)
-    res = await svc.understand("Show network changes over the last seven days.", reference_date=ref)
+    # The rules alone now understand "Show network changes over the last seven days", so ask one that needs the model
+    res = await svc.understand("What happened in the network during the last seven days?", reference_date=ref)
 
     assert res.entities.time_range is not None
     assert res.entities.time_range.relative_period == "LAST_7_DAYS"
@@ -292,7 +293,7 @@ async def test_missing_site_info_preserved_without_sql_is_null() -> None:
 async def test_error_handling_produces_failed_non_routable_result() -> None:
     err = SemanticExtractionError(SemanticErrorCategory.TIMEOUT, "Timed out", model_calls=1, retry_count=0)
     svc = IntentUnderstandingService(semantic_classifier=_MockSemantic([err]))
-    res, diag = await svc.understand_with_diagnostics("Show network changes over the last seven days.")
+    res, diag = await svc.understand_with_diagnostics("What happened in the network during the last seven days?")
     assert res.extraction_status == ExtractionStatus.FAILED
     assert res.intent is None
     assert diag.error_category == "TIMEOUT"

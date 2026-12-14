@@ -89,7 +89,8 @@ async def test_answer_to_the_circle_question_is_handled_like_the_full_question()
     with mock.patch.object(service, "_handle_knowledge", mock.AsyncMock(return_value="documents")) as docs:
         reply = await service.process_chat(ChatRequest(query="UE", session_id="s-up"), USER)
     assert docs.await_count == 0
-    assert (reply.agent, reply.status) == ("REPORT_SELECTOR", "NO_MATCH")  # as for "Show nodes in ...": no single report fits
+    # as for "Show nodes in UE": the RAN Node Inventory for that circle
+    assert (reply.report_id, reply.applied_filters.get("circle")) == ("RAN_NODE_INVENTORY", "UE")
 
 
 @pytest.mark.anyio
