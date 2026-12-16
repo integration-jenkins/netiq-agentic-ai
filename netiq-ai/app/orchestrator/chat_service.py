@@ -49,6 +49,7 @@ from src.schemas.chat import (
 from src.schemas.errors import ErrorCode, StandardError
 from src.schemas.execution_plan import ExecutionPlan, ExecutionStep, PlanIntent
 from src.schemas.intent import (
+    CANONICAL_GEOGRAPHIC_CIRCLES,
     ExtractedEntities,
     ExtractionSource,
     ExtractionStatus,
@@ -63,7 +64,7 @@ from src.schemas.user import UserContext
 from src.security.authorization import AuthorizationError, AuthorizationService
 from src.security.circle_access import UnauthorizedCircleError
 from src.security.netiq_login import SESSION_IDLE_TIMEOUT
-from src.session.identity import circle_name, normalize_circle
+from src.session.identity import circle_name, normalize_circle, circles_in_text
 from src.session.result_store import (
     ResultAccessDeniedError,
     ResultNotFoundError,
@@ -267,6 +268,16 @@ _DEICTIC_DATA_REQUEST = re.compile(
 _HAS_RECORD_ID = re.compile(r"\b[A-Za-z]{1,6}[-_]?\d{3,}\b|\b\d{3,}\b")
 # "how many nodes in bihar", Hinglish "kitne ghost nodes hai": the answer leads with the total
 _ASKS_HOW_MANY = re.compile(r"\b(?:how\s+many|number\s+of|count|kitne|kitni|kitna|total)\b", re.IGNORECASE)
+_ASKS_COLUMN_NAMES = re.compile(
+    r"\b(?:column|columns|field|fields)\b.*\b(?:name|names|list|available|of)\b|"
+    r"\bwhat\s+are\s+the\s+(?:column|field)s?\b", re.IGNORECASE)
+_CIRCLE_WISE_COUNT = re.compile(
+    r"\b(?:circle[- ]wise|by\s+circle|per\s+circle|across\s+all\s+circles)\b",
+    re.IGNORECASE)
+_MW_ONLY_SITE_REQUEST = re.compile(r"\bMW\s+Site\s+Reports?\b", re.IGNORECASE)
+_COLUMN_COUNT_REQUEST = re.compile(
+    r"\b(?:column[- ]wise|column\s+counts?|count\s+(?:of\s+)?(?:each|all)\s+columns)\b",
+    re.IGNORECASE)
 # "How many are there?" right after a report answer: its total, not a new question ("How many 5G cells at ...")
 _COUNT_FOLLOWUP = re.compile(
     r"^(?:(?:so|and|ok|okay)\s+)?(?:how\s+many(?:\s+(?:records|rows|results|entries|items|of\s+them|are\s+there|"
@@ -890,6 +901,22 @@ class ChatService:
             q_lower = query.lower()
         session_state.last_answer_result_id = None  # set again only when this answer shows a result
 
+        # The Java Circle enum is the authoritative source for the number of NETIQ circles.
+        if re.search(r"\bhow\s+many\s+circles?\b.*\b(?:netiq|present|available)\b|"
+                     r"\bnumber\s+of\s+circles?\b.*\bnetiq\b", query, re.IGNORECASE):
+            circle_total = len(CANONICAL_GEOGRAPHIC_CIRCLES)
+            answer = f"NETIQ defines {circle_total} geographic circles."
+            default_result_store.update_session(
+                session_id=session_id, owner_username=user.username,
+                user_question=request.query, assistant_answer=answer)
+            return ChatResponse(
+                request_id=request.request_id, session_id=session_id, status="SUCCESS",
+                intent="KNOWLEDGE", agent="KNOWLEDGE_AGENT", answer=answer,
+                metrics=[MetricCard(label="NETIQ Geographic Circles", value=circle_total)],
+                mode=settings.netiq_api_mode.value,
+                execution_time_ms=int((time.perf_counter() - t0) * 1000),
+            )
+
         # Resolve requested circle (explicit param > filters > text extraction > session state)
         requested_circle = request.circle or (request.filters.get("circle") if request.filters else None)
         extracted_circles = _extract_circles_from_text(query)
@@ -908,6 +935,13 @@ class ChatService:
         nlu_filters: dict[str, Any] = {}
         nlu_intent_res: IntentResult | None = None
         followup_report: str | None = None  # the report a follow-up carries over from the earlier question
+        # Explicit circle + count after a report is a new scoped query against that report,
+        # even when the user adds words ("now give me the count of AS circle") that prevent
+        # the short-answer follow-up classifier from recognizing it.
+        if (session_state.last_report_id and len(extracted_circles) == 1
+                and _ASKS_HOW_MANY.search(query)
+                and default_report_selector.select_report(query).status != "MATCH"):
+            followup_report = session_state.last_report_id
         report_question = query  # the words the report is chosen from
 
         # 0b. Unified WBS 3.3 Hybrid NLU Pipeline (invoked once per request, including explicit report_id)
@@ -1229,6 +1263,10 @@ class ChatService:
 
             # Populate downstream ReportQuery filter payload with extracted NLU requirements
             ent = intent_res.entities
+            explicit_circle_mentions = circles_in_text(query)
+            if (not followup_report and session_state.last_report_id and len(explicit_circle_mentions) == 1
+                    and len(ent.circles) == 1 and _ASKS_HOW_MANY.search(query) and not ent.report_candidates):
+                followup_report = session_state.last_report_id
             id_kind = _lookup_filter(ent.report_candidates)
             lone_id = id_kind and not getattr(ent, id_kind, None) and _LOOKUP_ID.search(query)
             if lone_id:  # "site map of XYZ123": the look-up ID, said without "site id"
@@ -1275,9 +1313,16 @@ class ChatService:
                     RequestedOperation.SUMMARY,
                 }
             }
+            if _CIRCLE_WISE_COUNT.search(query) and _ASKS_HOW_MANY.search(query):
+                unimplemented_ops.discard(RequestedOperation.GROUP_BY)
+            if _COLUMN_COUNT_REQUEST.search(query):
+                unimplemented_ops.discard(RequestedOperation.GROUP_BY)
             if RequestedOperation.SUMMARY in unimplemented_ops and names_summary_report(query):
                 unimplemented_ops.discard(RequestedOperation.SUMMARY)  # NETIQ has this summary ready-made
-            if RequestedOperation.COUNT in intent_res.operations and len(ent.report_candidates) != 1 and not explicit_report_id:
+            if (RequestedOperation.COUNT in intent_res.operations
+                    and len(ent.report_candidates) != 1 and not explicit_report_id
+                    and not followup_report
+                    and not (intent_res.followup_context.is_followup and session_state.last_report_id and ent.circles)):
                 unimplemented_ops.add(RequestedOperation.COUNT)
 
             # Vendors and node types are checked once the report is chosen (_filter_refusal)
@@ -1290,7 +1335,8 @@ class ChatService:
                 or ent.ip_addresses
                 or ent.technology_conjunction == TechnologyConjunction.AND
                 or any(f.field == "missing_concept" for f in ent.filters)
-                or (ent.requested_circle_scope == RequestedCircleScope.ALL and not user.is_admin and len(permitted_circles) > 1)
+                or (ent.requested_circle_scope == RequestedCircleScope.ALL and not user.is_admin
+                    and len(permitted_circles) > 1 and not (_CIRCLE_WISE_COUNT.search(query) and _ASKS_HOW_MANY.search(query)))
             )
             if unimplemented_ops or has_unimplemented_filters or ent.time_range is not None:
                 refusal = _rule_refusal(query)  # "removed sites in the past 3 weeks": the data itself can't be had
@@ -1472,6 +1518,58 @@ class ChatService:
                 f"for example 'for {named[0]} circle'.", report_id=report_id)
             self._remember_question_asked(user.username, session_id, report_question, reply.answer)
             return reply
+        # The catalog contains one combined MW/UBR Site Inventory endpoint, not a verified
+        # MW-only endpoint. Never present its combined total as an MW-only total.
+        if report_id == "MW_UBR_SITE_INVENTORY" and _MW_ONLY_SITE_REQUEST.search(report_question) \
+                and not re.search(r"\bUBR\b", report_question, re.IGNORECASE):
+            return self._selector_reply(
+                request, session_id, t0, "NO_MATCH",
+                "NETIQ's configured Site Inventory endpoint is combined MW/UBR. I cannot give an MW-only count "
+                "from that endpoint without a verified MW-only filter or report.",
+                report_id=report_id,
+                filters={"circle": authorized_circle} if authorized_circle else {},
+            )
+
+        # Column names are report metadata, not a request for the first page of live data.
+        if _ASKS_COLUMN_NAMES.search(report_question):
+            try:
+                definition = load_report_definition(report_id)
+                configured = definition.get("columns", [])
+                seen_fields = set()
+                column_rows = []
+                labels = []
+                for col in configured:
+                    field_name = str(col.get("dto_accessor") or col.get("ui_column_id") or "").strip()
+                    label = str(col.get("ui_header") or field_name).strip()
+                    identity = (field_name, label)
+                    if field_name and identity not in seen_fields:
+                        seen_fields.add(identity)
+                        column_rows.append({"columnName": label, "field": field_name})
+                        labels.append(label)
+                if column_rows:
+                    column_report_name = rep_meta.get("name") or report_id
+                    answer = f"Columns in {column_report_name}: " + ", ".join(labels) + "."
+                    default_result_store.update_session(
+                        session_id=session_id, owner_username=user.username,
+                        user_question=request.query, assistant_answer=answer,
+                        report_id=report_id, report_name=column_report_name,
+                        circle=authorized_circle,
+                    )
+                    col_meta = [ColumnMeta(field="columnName", label="Column Name"),
+                                ColumnMeta(field="field", label="API Field")]
+                    return ChatResponse(
+                        request_id=request.request_id, session_id=session_id, status="SUCCESS",
+                        intent="REPORT", agent="REPORT_SELECTOR", answer=answer,
+                        report_id=report_id, applied_filters={"circle": authorized_circle} if authorized_circle else {},
+                        table=TablePayload(columns=col_meta, rows=column_rows,
+                            pagination=ReportPagination(page=0, size=len(column_rows),
+                                returnedRecords=len(column_rows), totalRecords=len(column_rows), hasNext=False)),
+                        structured_data=column_rows, mode=settings.netiq_api_mode.value,
+                        execution_time_ms=int((time.perf_counter() - t0) * 1000),
+                    )
+            except (OSError, ValueError, KeyError):
+                log.exception("report_column_metadata_unavailable", extra={"report_id": report_id})
+
         unavailable = self._unavailable_reply(request, session_id, t0, report_id, rep_meta, authorized_circle)
         if unavailable:
             return unavailable
@@ -1487,6 +1585,21 @@ class ChatService:
         filters = {k: v for k, v in {**nlu_filters, **(request.filters or {})}.items() if k not in _ROUTING_KEYS}
         if authorized_circle:
             filters["circle"] = authorized_circle
+
+        # Circle-wise / all-authorized-circle totals are calculated from one NETIQ total per
+        # circle. A page's row count is never substituted for the backend total.
+        if _CIRCLE_WISE_COUNT.search(report_question) and _ASKS_HOW_MANY.search(report_question):
+            return await self._circle_count_reply(
+                request=request, user=user, session_id=session_id, report_id=report_id,
+                report_name=report_name, filters=filters, permitted_circles=permitted_circles,
+                roles=roles, t0=t0,
+            )
+        if _COLUMN_COUNT_REQUEST.search(report_question):
+            return await self._column_count_reply(
+                request=request, user=user, session_id=session_id, report_id=report_id,
+                report_name=report_name, circle=authorized_circle, filters=filters,
+                permitted_circles=permitted_circles, t0=t0,
+            )
         pagination = request.pagination or {}
         step = ExecutionStep(step_id="step_1", tool="report_retrieval", report_id=report_id, parameters={
             "circle": authorized_circle, "filters": filters,
@@ -1651,7 +1764,17 @@ class ChatService:
         session_id: str,
         t0: float,
     ) -> ChatResponse:
-        history = request.history or None  # set only for a follow-up question (session history policy)
+        history = request.history or None  # explicit UI history has priority
+        if not history:
+            try:
+                prior_state = default_result_store.get_or_create_session(session_id, user.username)
+                prior_messages = prior_state.messages[-8:]
+                if prior_messages:
+                    history = "\\n".join(
+                        f"{m.get('role', 'user')}: {m.get('content', '')}" for m in prior_messages
+                    )
+            except Exception:
+                log.debug("knowledge_history_unavailable", exc_info=True)
         try:
             # The search is CPU work (embedding, reranker); in a worker thread it no longer blocks the server
             # for everyone else while it runs.
@@ -1748,6 +1871,187 @@ class ChatService:
             sources=sources,
             mode=settings.netiq_api_mode.value,
             execution_time_ms=elapsed_ms,
+        )
+
+    async def _column_count_reply(
+        self, *, request: ChatRequest, user: UserContext, session_id: str, report_id: str,
+        report_name: str, circle: str | None, filters: dict[str, Any],
+        permitted_circles: list[str], t0: float,
+    ) -> ChatResponse:
+        """Count non-empty values per report column over the retrieved dataset, marking truncation."""
+        from src.tools.data_extraction.aggregation import count_non_null_by_column
+
+        query = ReportQuery(report_id=report_id, circle=circle, filters=filters, page=0,
+                            size=self.retrieval.default_page_size)
+        try:
+            dataset = await self.retrieval.retrieve_bounded_dataset(
+                query, user_permitted_circles=permitted_circles, correlation_id=request.request_id)
+        except _REPORT_ERROR_TYPES as err:
+            return self._report_error(err, request, session_id, report_id, report_name, t0)
+
+        if not dataset.data:
+            return self._selector_reply(request, session_id, t0, "NO_MATCH",
+                                        f"No records were returned for {report_name}; column counts are unavailable.",
+                                        report_id=report_id)
+        field_labels: dict[str, str] = {}
+        try:
+            definition = load_report_definition(report_id)
+            for col in definition.get("columns", []):
+                field_name = str(col.get("dto_accessor") or col.get("ui_column_id") or "").strip()
+                label = str(col.get("ui_header") or field_name).strip()
+                if field_name:
+                    field_labels.setdefault(field_name, label)
+        except Exception:
+            log.warning("report_column_metadata_unavailable", extra={"report_id": report_id})
+        fields = list(dict.fromkeys(k for row in dataset.data for k in row))
+        counts = count_non_null_by_column(dataset.data, fields)
+        rows = [{"columnName": field_labels.get(item["column"], item["column"]),
+                 "field": item["column"], "nonEmptyCount": item["nonEmptyCount"]} for item in counts]
+        partial = dataset.status == ReportStatus.PARTIAL or dataset.pagination.hasNext
+        note = (f" These figures cover only the {len(dataset.data):,} rows retrieved (NETIQ reports "
+                f"{dataset.pagination.totalRecords:,} total); they are not full-report column totals."
+                if partial and dataset.pagination.totalRecords is not None else
+                " These figures cover only the retrieved rows; NETIQ did not provide a verified full-dataset total."
+                if partial else " The dataset was fully retrieved.")
+        answer = f"Non-empty value counts by column for {report_name}: " + ", ".join(
+            f"{r['columnName']}: {r['nonEmptyCount']:,}" for r in rows) + "." + note
+        columns = [ColumnMeta(field="columnName", label="Column"),
+                   ColumnMeta(field="field", label="API Field"),
+                   ColumnMeta(field="nonEmptyCount", label="Non-empty Values", type="integer")]
+        source = SourceReference(
+            reportId=report_id, reportName=report_name, circle=circle, domain=dataset.domain,
+            dataVersion=dataset.source.dataVersion, dataAsOf=dataset.source.dataAsOf,
+            mode=dataset.source.mode.value,
+        )
+        saved = default_result_store.save_result(
+            owner_username=user.username, report_id=report_id, report_name=report_name,
+            circle=circle, domain=dataset.domain, columns=columns, rows=rows, sources=[source],
+            applied_filters=filters, data_version=dataset.source.dataVersion,
+            data_as_of=dataset.source.dataAsOf, mode=dataset.source.mode.value,
+            total_records=len(rows),
+        )
+        default_result_store.update_session(
+            session_id=session_id, owner_username=user.username, user_question=request.query,
+            assistant_answer=answer, report_id=report_id, report_name=report_name, circle=circle,
+            domain=dataset.domain, result_id=saved.result_id, filters=filters,
+        )
+        warnings = [_PARTIAL_NOTE] if partial else []
+        return ChatResponse(
+            request_id=request.request_id, session_id=session_id, result_id=saved.result_id,
+            status="PARTIAL" if partial else "SUCCESS", intent="REPORT", agent="REPORT_AGENT",
+            answer=answer, metrics=[MetricCard(label="Columns Counted", value=len(rows)),
+                                   MetricCard(label="Rows Analyzed", value=len(dataset.data))],
+            table=TablePayload(columns=columns, rows=rows,
+                pagination=ReportPagination(page=0, size=len(rows), returnedRecords=len(rows),
+                                            totalRecords=len(rows), hasNext=False)),
+            sources=[source], export=ExportInfo(available=True, resultId=saved.result_id, formats=["XLSX"]),
+            warnings=warnings, report_id=report_id, applied_filters=filters,
+            mode=dataset.source.mode.value, structured_data=rows,
+            execution_time_ms=int((time.perf_counter() - t0) * 1000),
+        )
+
+    async def _circle_count_reply(
+        self, *, request: ChatRequest, user: UserContext, session_id: str, report_id: str,
+        report_name: str, filters: dict[str, Any], permitted_circles: list[str],
+        roles: list[str], t0: float,
+    ) -> ChatResponse:
+        """Count one report per circle using NETIQ's own totalRecords field."""
+        permitted = {str(c).strip().upper() for c in permitted_circles if c}
+        explicitly_requested = filters.get("circle")
+        if explicitly_requested:
+            # A named circle narrows the aggregate; it must never silently widen to all
+            # circles just because the wording also contains "by circle".
+            circles = [normalize_circle(str(explicitly_requested))]
+        else:
+            circles = (sorted(CANONICAL_GEOGRAPHIC_CIRCLES) if "*" in permitted
+                       or {"admin", "superuser"} & {r.lower() for r in roles}
+                       else sorted(permitted & set(CANONICAL_GEOGRAPHIC_CIRCLES)))
+        if not circles:
+            return self._selector_reply(
+                request, session_id, t0, "NO_MATCH",
+                "Your NETIQ login has no geographic circles available for this aggregate.",
+                report_id=report_id,
+            )
+
+        count_pairs: list[tuple[str, int]] = []
+        sources: list[SourceReference] = []
+        mode = settings.netiq_api_mode.value
+        for circle_code in circles:
+            try:
+                authorized = self.auth_service.authorize_report_query(
+                    user_permitted_circles=permitted_circles,
+                    requested_circle=circle_code,
+                    user_roles=roles,
+                )
+                query_filters = {k: v for k, v in filters.items() if k != "circle"}
+                query_filters["circle"] = authorized or circle_code
+                step = ExecutionStep(
+                    step_id=f"count_{circle_code}", tool="report_retrieval", report_id=report_id,
+                    parameters={"circle": authorized or circle_code, "filters": query_filters, "page": 0, "size": 1},
+                )
+                plan = self._checked_plan(
+                    PlanIntent.REPORT_QUERY, authorized or circle_code, [step], user, permitted_circles, roles)
+                params = plan.steps[0].parameters
+                page = await self.retrieval.get_single_page(
+                    ReportQuery(report_id=report_id, circle=params["circle"], filters=params["filters"],
+                                page=0, size=1),
+                    user_permitted_circles=permitted_circles, correlation_id=request.request_id,
+                )
+            except Exception as err:
+                return self._report_error(err, request, session_id, report_id, report_name, t0)
+            total = page.pagination.totalRecords
+            if total is None:
+                return self._selector_reply(
+                    request, session_id, t0, "NO_MATCH",
+                    f"NETIQ did not provide an authoritative total for {circle_code}; I will not estimate it "
+                    "from the single returned row. No overall total has been calculated.",
+                    report_id=report_id,
+                )
+            count_pairs.append((circle_code, total))
+            mode = page.source.mode.value
+            sources.append(SourceReference(
+                reportId=report_id, reportName=report_name, circle=circle_code,
+                domain=page.domain, dataVersion=page.source.dataVersion,
+                dataAsOf=page.source.dataAsOf, mode=page.source.mode.value,
+            ))
+
+        from src.tools.data_extraction.aggregation import sum_circle_counts
+        rows, overall = sum_circle_counts(count_pairs)
+        rows_for_display = rows if _CIRCLE_WISE_COUNT.search(request.query) and re.search(
+            r"circle[- ]wise|by\s+circle|per\s+circle", request.query, re.IGNORECASE) else [
+                {"circle": "All authorized circles", "recordCount": overall}
+            ]
+        columns = [ColumnMeta(field="circle", label="Circle"),
+                   ColumnMeta(field="recordCount", label="Total Records", type="integer")]
+        answer = (f"{report_name}: {overall:,} records across {len(circles)} authorized circles."
+                  if len(rows_for_display) == 1 and rows_for_display[0]["circle"] == "All authorized circles"
+                  else f"{report_name}: circle-wise totals are " + ", ".join(
+                      f"{r['circle']} {r['recordCount']:,}" for r in rows) +
+                      f". Overall total: {overall:,}.")
+        saved = default_result_store.save_result(
+            owner_username=user.username, report_id=report_id, report_name=report_name,
+            circle=None, domain=sources[0].domain if sources else None, columns=columns,
+            rows=rows_for_display, sources=sources,
+            applied_filters={**filters, "circles": circles}, data_version=None, data_as_of=None,
+            mode=mode, total_records=overall,
+        )
+        default_result_store.update_session(
+            session_id=session_id, owner_username=user.username, user_question=request.query,
+            assistant_answer=answer, report_id=report_id, report_name=report_name,
+            result_id=saved.result_id, filters={**filters, "circles": circles},
+        )
+        return ChatResponse(
+            request_id=request.request_id, session_id=session_id, result_id=saved.result_id,
+            status="SUCCESS", intent="REPORT", agent="REPORT_AGENT", answer=answer,
+            metrics=[MetricCard(label="Overall Total Records", value=overall),
+                     MetricCard(label="Circles Counted", value=len(circles))],
+            table=TablePayload(columns=columns, rows=rows_for_display,
+                pagination=ReportPagination(page=0, size=len(rows_for_display),
+                    returnedRecords=len(rows_for_display), totalRecords=len(rows_for_display), hasNext=False)),
+            sources=sources, export=ExportInfo(available=True, resultId=saved.result_id, formats=["XLSX"]),
+            report_id=report_id, applied_filters={**filters, "circles": circles},
+            mode=mode, structured_data=rows_for_display,
+            execution_time_ms=int((time.perf_counter() - t0) * 1000),
         )
 
     async def _handle_followup_filter(

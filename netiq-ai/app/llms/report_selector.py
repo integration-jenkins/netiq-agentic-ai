@@ -176,6 +176,13 @@ class ReportSelector:
 
         q = query.lower()
         wants_summary = bool(_SUMMARY_WORDS.search(q))
+        if re.search(r"\bduplicate\s+ip(?:\s+address)?\b", q) and "AUDIT_DUPLICATE_IP" in catalog:
+            rep = catalog["AUDIT_DUPLICATE_IP"]
+            return ReportSelectionResult(
+                status="MATCH", report_id="AUDIT_DUPLICATE_IP", report_name=rep.get("name"),
+                domain=rep.get("domain"), confidence=1.0, candidate_ids=["AUDIT_DUPLICATE_IP"],
+                supported_filters=["circle"], explanation="Matched the dedicated duplicate-IP audit.",
+            )
         # Link degradation over time and capacity span two reports: ask which one.
         if "degradation" in q and ("microwave" in q or "mw" in q) and not wants_summary and "trend" not in q:
             candidates = [c for c in ("MW_CAPACITY_HOP", "MW_TRANSMISSION_LINK_INVENTORY") if c in catalog]
