@@ -16,10 +16,12 @@ attrs==26.1.0
 bcrypt==5.0.0
 build==1.6.1
 certifi==2026.11.20
+cffi==2.1.1
 charset-normalizer==3.5.3
 chromadb==1.5.9
 click==8.5.1
 colorama==0.4.6
+cryptography==51.0.1
 durationpy==0.12
 et_xmlfile==2.0.0
 fastapi==0.165.0
@@ -61,6 +63,7 @@ opentelemetry-exporter-otlp-proto-grpc==1.45.2
 opentelemetry-proto==1.45.2
 opentelemetry-sdk==1.45.2
 opentelemetry-semantic-conventions==0.66b2
+oracledb==26.2.0
 orjson==3.13.0
 overrides==7.7.0
 packaging==26.4
@@ -70,6 +73,7 @@ propcache==0.5.4
 protobuf==7.36.2
 pyarrow==26.0.1
 pybase64==1.5.2
+pycparser==3.12
 pydantic==2.14.4
 pydantic-settings==2.16.3
 pydantic_core==2.50.5

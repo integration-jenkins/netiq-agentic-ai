@@ -17,3 +17,6 @@ limits:
   circle:
     enforce_circle_scope: true
     allow_cross_circle_without_override: false
+  sql: # the SQL Agent's read-only runs on Oracle
+    max_rows: 1000 # most rows one query may return; a bigger limit in the query is refused
+    timeout_seconds: 30 # longest one call to the database may take

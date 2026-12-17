@@ -1,1 +1,92 @@
-"""Read-only Oracle query execution adapter."""
+"""Read-only Oracle query execution adapter.
+
+Every query is checked by the SQL guard first, then runs only when LIVE_SQL_EXECUTION_ENABLED is on:
+in a read-only transaction, with a time limit and a row limit (configs/limits.yaml, sql:).
+Every query, run or refused, is written to the audit log (logs/audit.log) with who asked, the SQL and how
+long it took. blocked_reply() turns an error into the plain reply the user sees; the details stay in the log.
+"""
+
+import time
+from dataclasses import dataclass
+from typing import Any, Callable
+
+from src.adapters.oracle.connection import connect as oracle_connect
+from src.observability.audit import audit_log
+from src.schemas.user import UserContext
+from src.security.circle_access import UnauthorizedCircleError
+from src.security.sql_guard import OracleSQLGuard, SQLSecurityError
+from src.settings.env import settings
+from src.settings.loader import load_limits_config
+
+
+class LiveSQLDisabledError(Exception):
+    """Raised when a query would run on Oracle while LIVE_SQL_EXECUTION_ENABLED is off."""
+
+
+@dataclass(frozen=True)
+class SQLResult:
+    columns: list[str]
+    rows: list[tuple]
+    truncated: bool  # Oracle had more rows than the row limit
+    elapsed_ms: int
+
+
+def _ms(t0: float) -> int:
+    return int((time.perf_counter() - t0) * 1000)
+
+
+def run_read_only(
+    sql: str,
+    user: UserContext,
+    *,
+    max_rows: int | None = None,
+    connect: Callable[[], Any] = oracle_connect,
+) -> SQLResult:
+    """Check `sql`, then run it on Oracle read-only. Raises SQLSecurityError or
+    UnauthorizedCircleError for an unsafe query, LiveSQLDisabledError while live SQL is off."""
+    t0 = time.perf_counter()
+    who = {"user": user.username, "sql": sql}
+    try:
+        safe_sql = OracleSQLGuard.validate_query(sql, user=user, max_rows=max_rows)
+    except (SQLSecurityError, UnauthorizedCircleError) as err:
+        audit_log.warning("sql_blocked", extra={**who, "reason": str(err), "elapsed_ms": _ms(t0)})
+        raise
+    if not settings.live_sql_execution_enabled:
+        audit_log.info("sql_not_run", extra={**who, "sql": safe_sql, "reason": "LIVE_SQL_EXECUTION_ENABLED is off"})
+        raise LiveSQLDisabledError("Live SQL is switched off (LIVE_SQL_EXECUTION_ENABLED=false).")
+
+    limits = load_limits_config()["sql"]
+    cap = min(max_rows or limits["max_rows"], limits["max_rows"])
+    conn = connect()
+    try:
+        conn.call_timeout = int(limits["timeout_seconds"] * 1000)  # milliseconds, per call to the database
+        cursor = conn.cursor()
+        cursor.execute("SET TRANSACTION READ ONLY")  # Oracle itself refuses any write from here on
+        cursor.execute(safe_sql)
+        columns = [d[0] for d in cursor.description]
+        rows = cursor.fetchmany(cap + 1)
+    except Exception as err:
+        audit_log.warning("sql_failed", extra={**who, "error_type": type(err).__name__, "error": str(err),
+                                               "elapsed_ms": _ms(t0)})
+        raise
+    finally:
+        conn.close()  # closing ends the transaction; nothing is ever committed
+
+    elapsed_ms = _ms(t0)
+    result = SQLResult(columns, [tuple(r) for r in rows[:cap]], len(rows) > cap, elapsed_ms)
+    audit_log.info("sql_run", extra={**who, "sql": safe_sql, "rows": len(result.rows),
+                                     "truncated": result.truncated, "elapsed_ms": elapsed_ms})
+    return result
+
+
+def blocked_reply(err: Exception, user: UserContext) -> str:
+    """The plain reply the user sees when their question's SQL didn't run. No SQL or database codes in it."""
+    if isinstance(err, UnauthorizedCircleError):
+        return f"I can't show that: it asks for data outside your circles ({', '.join(user.permitted_circles)})."
+    if isinstance(err, SQLSecurityError):
+        return "I couldn't answer that safely from the database, so I didn't run it. Please ask it another way."
+    if isinstance(err, LiveSQLDisabledError):
+        return "Answers straight from the database are switched off for now. Please ask the NETIQ team if you need them."
+    if any(code in str(err) for code in ("DPY-4024", "DPI-1067")):  # oracledb's call timeout
+        return "The database took too long to answer. Please narrow the question, for example to one circle."
+    return "I couldn't get the data from the database right now. Please try again in a few minutes."

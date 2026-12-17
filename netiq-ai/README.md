@@ -820,6 +820,35 @@ The chatbot can now answer report questions with real data from NETIQ instead of
 
 Files: `src/adapters/netiq_http/client.py`, `src/adapters/netiq_http/response_adapters.py`, `src/security/authentication.py`, `app/orchestrator/chat_service.py`, new `scripts/verify_live_apis.py`, report setups in `configs/reports/`, `configs/allowed_apis.yaml`, `.env.example`, `deploy/SERVER_PREREQUISITES.md`, `tests/conftest.py`, `app/orchestrator/planner.py`, `src/security/sql_guard.py`, `src/security/circle_access.py`, `app/orchestrator/intent_understanding.py`, `app/agents/intent_classifier.py`, `app/agents/semantic_classifier.py`, `configs/models.yaml`, `src/settings/env.py`, `ui/streamlit/config.py`, `src/adapters/llm/provider.py`, `src/schemas/metadata.py`, `src/session/chat_summary.py`, `src/session/result_store.py`, `src/api/routes/conversations.py`, `src/api/routes/export.py`, `src/tools/export/excel.py`, `configs/limits.yaml`, `scripts/generate_report_metadata.py`, `app/knowledge/retrieval/reranker.py`, `app/knowledge/retrieval/retrieval_pipeline.py`, `tests/datasets/orchestrator_testset.jsonl`, `data/benchmarks/netiq_questions_dataset.json`, new `data/fixtures/ai_daily_change_summary.json`. New tests: `tests/unit/test_netiq_live_request.py`, `test_netiq_live_reply.py`, `test_verify_live_apis.py`, `test_circle_codes.py`, `tests/workflow/test_node_type_and_vendor_questions.py`, `tests/workflow/test_conversation_turns.py`, `tests/workflow/test_netiq_export.py`, `tests/workflow/test_api_first_routing.py`; updated: `tests/workflow/test_orchestrator_testset.py`, `tests/workflow/test_report_choice.py`, `tests/workflow/test_conversation_api.py`, `tests/unit/test_semantic_classifier.py`, `tests/unit/test_session_memory.py`, `tests/integration/test_chat_nlu_integration.py`, `tests/workflow/test_report_call_errors.py`, `tests/security/test_live_gate.py`, `tests/benchmark/test_netiq_benchmark_dataset.py`.
 
+## SQL Agent: Safety Check and Read-Only Run (row 5.5)
+
+Before any SQL from the SQL Agent can run, a safety check reads the query and refuses anything unsafe. Safe queries run on Oracle read-only, with a time limit and a row limit. Live SQL stays off by default (`LIVE_SQL_EXECUTION_ENABLED=false`).
+
+- **What the safety check refuses:**
+  - Anything but one SELECT: no INSERT, UPDATE, DELETE or DROP, no two queries in one, no `FOR UPDATE` (it locks rows), no `SELECT ... INTO`.
+  - Package calls such as `DBMS_LOCK.SLEEP` or `UTL_HTTP.REQUEST`, and functions Oracle does not ship (a home-made function can change data). Normal functions such as COUNT, NVL, TO_CHAR, TRUNC and UPPER are fine.
+  - Tables, columns or database links (`table@otherdb`) that are not on the approved list. A table in another schema (`SYS.RAN_CELLS`) is refused too, unless the list names it with that schema.
+  - A query without a row limit, or with a limit above 1,000 rows. The limit is read from the query itself (`FETCH FIRST n ROWS ONLY` or `ROWNUM <= n`), so the word "FETCH" inside a value no longer counts, and a PERCENT limit is refused.
+  - For a user who sees only some circles: a query with no filter on their own circles, a circle filter hidden inside an OR, any circle outside their login (Karnataka was not caught before), and in a join, a table without its own circle filter. Subqueries need their own circle filter too: before, a query filtered on Bihar could still read all of India through a query inside it, such as "the largest cell name". Admins and all-circle users need no circle filter.
+  - A query with no user: without one, the circles can't be checked.
+- **`ROWNUM <= n` now works.** It was refused as an unknown column before.
+- **The read-only run** (`src/adapters/oracle/read_only.py`): it checks the query first. Only when live SQL is switched on, it connects as the read-only user and starts a read-only transaction, so Oracle itself refuses any write. Each call to the database may take at most 30 seconds, and at most the row limit is read. The connection is always closed and nothing is ever committed.
+- **Every query goes in the audit log** (`logs/audit.log`): who asked, the SQL, how long it took, and whether it ran (with rows), was refused (with the reason), failed, or was not run because live SQL is off.
+- **A plain reply for the user** when a query didn't run (`blocked_reply`): "outside your circles (BR)", "I didn't run it", "switched off for now", "took too long" or "couldn't get the data right now". No SQL or database error codes are shown; the details stay in the audit log.
+- **The `oracledb` package is added** (version 26.2.0, no Oracle client software needed). Long text columns come back as plain text.
+- **Settings:**
+  - `configs/sql_allowlist.yaml`: the approved tables and columns. It holds made-up placeholder tables until the approved table list (row 5.3) arrives.
+  - `configs/limits.yaml`, `sql:`: the row cap (1,000) and the time limit (30 seconds).
+  - New `.env` settings `ORACLE_USER`, `ORACLE_PASSWORD` and `ORACLE_DSN` for the read-only Oracle user (row 5.4). The password is never logged or shown.
+- **Still open:**
+  - Put the approved table list (row 5.3) in `configs/sql_allowlist.yaml`.
+  - Test with the real read-only user (row 5.4).
+  - The SQL Agent itself (writing SQL from a question) is not connected to this yet.
+- **Server:** the server has no internet, so `oracledb` and the packages it needs (`cryptography`, `cffi`, `pycparser`) are in the offline install bundle as Linux files for Python 3.12. Install them there with `pip install --no-index --find-links=<bundle folder> oracledb==26.2.0`.
+- **Tests:** 38 safety-check tests and 13 read-only run tests, with a stand-in connection, so no database is needed.
+
+Files: `src/security/sql_guard.py`, `src/adapters/oracle/read_only.py`, `src/adapters/oracle/connection.py`, `src/settings/env.py`, `requirements.txt`, `constraints.txt`, new `configs/sql_allowlist.yaml`, `configs/limits.yaml`, `.env.example`, new `tests/security/test_sql_guard_rules.py`, new `tests/unit/test_oracle_read_only.py`.
+
 ## Chat Fixes From Server Testing (15 Dec)
 
 What we changed after the first tests on the server with live NETIQ data:

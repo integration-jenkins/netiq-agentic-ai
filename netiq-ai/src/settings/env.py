@@ -21,7 +21,7 @@ Key Settings:
 
 from enum import Enum
 from pathlib import Path
-from pydantic import Field
+from pydantic import Field, SecretStr
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
 
@@ -124,6 +124,15 @@ class Settings(BaseSettings):
         default=False,
         alias="LIVE_SQL_EXECUTION_ENABLED",
         description="Strict safety gate: Live SQL execution against database is disabled by default"
+    )
+    oracle_user: str | None = Field(
+        default=None, alias="ORACLE_USER", description="Read-only Oracle user the SQL Agent connects as"
+    )
+    oracle_password: SecretStr | None = Field(
+        default=None, alias="ORACLE_PASSWORD", description="Password of ORACLE_USER (never logged or shown)"
+    )
+    oracle_dsn: str | None = Field(
+        default=None, alias="ORACLE_DSN", description="Oracle address, for example dbhost:1521/ORCLPDB"
     )
     enable_hybrid_nlu: bool = Field(
         default=True,
