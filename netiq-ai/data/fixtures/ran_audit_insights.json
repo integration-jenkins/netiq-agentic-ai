@@ -1,0 +1,11 @@
+{
+  "success": true,
+  "summary": {},
+  "auditInsight": {
+    "Missing Class attribute": 12840,
+    "Nomenclature Issue": 3105,
+    "GPS issue": 412,
+    "Duplicate Node": 57,
+    "Duplicate IP": 0
+  }
+}

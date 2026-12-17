@@ -15,6 +15,7 @@ import yaml
 
 from src.session.identity import _ALIASES
 from src.settings.env import PROJECT_ROOT
+from src.settings.loader import load_report_catalog
 
 log = logging.getLogger(__name__)
 
@@ -27,7 +28,9 @@ _WORD = re.compile(r"(?<![\w@/\\.\-'])[A-Za-z0-9]+(?![\w@/\\\-']|\.\w)")
 def _lists() -> tuple[dict[str, str], frozenset[str], frozenset[str]]:
     data = yaml.safe_load((PROJECT_ROOT / "configs" / "slang.yaml").read_text(encoding="utf-8"))
     slang = {str(k).lower(): str(v) for k, v in data["slang"].items()}
-    vocabulary = frozenset(data["vocabulary"])
+    # Every word of a report name is a word typos are fixed to: "enoeb" -> "enodeb", "nomenclatre" -> "nomenclature"
+    names = " ".join(str(r.get("name", "")) for r in load_report_catalog().get("reports", []))
+    vocabulary = frozenset(data["vocabulary"]) | {w for w in re.findall(r"[a-z]+", names.lower()) if len(w) >= 4}
     known = set(data["never_change"]) | vocabulary
     known.update(w for name in _ALIASES for w in name.lower().split())
     for path in (PROJECT_ROOT / "knowledge_base").rglob("*.md"):  # words our own documents use
@@ -77,6 +80,17 @@ def _correct(word: str) -> str | None:
     if not scored or scored[0][0] > limit or (len(scored) > 1 and scored[1][0] == scored[0][0]):
         return None  # nothing close, or two equally close words: do not guess
     return scored[0][1]
+
+
+def close_words(word: str) -> list[str]:
+    """Report words an unknown word may stand for when it is too far off to fix by itself ("enob": "enodeb")."""
+    _, vocabulary, known = _lists()
+    english = _english()
+    word = word.lower()
+    if len(word) < 4 or not word.isalpha() or english is None or word in known or word in english:
+        return []
+    scored = sorted((_distance(word, v), v) for v in vocabulary if v[0] == word[0] and abs(len(v) - len(word)) <= 2)
+    return [v for d, v in scored if d <= 2][:3]
 
 
 def _word(match: re.Match, shouting: bool) -> str:

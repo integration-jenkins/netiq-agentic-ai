@@ -55,13 +55,48 @@ from src.settings.loader import load_limits_config, load_report_definition
 log = logging.getLogger(__name__)  # -> logs/tools.log
 
 
+def _mock_matches(row: dict[str, Any], cond: dict[str, Any]) -> bool:
+    """One column condition on one fixture row, the way NETIQ's buildRobustPredicate applies it: EQUALS letter for
+    letter (numbers as numbers, a date for its whole day), CONTAINS in any case, GREATER/LESS_THAN as numbers, AFTER
+    from the start of that day, BEFORE that day, BETWEEN both days included, IS_EMPTY also for "NA", "N/A", "null", "-"."""
+    have, want, op = row.get(cond.get("field") or cond["key"]), cond.get("value"), cond["operator"]
+    if op in ("IS_EMPTY", "IS_NOT_EMPTY"):
+        empty = have is None or str(have).strip().lower() in ("", "na", "n/a", "null", "-")
+        return empty == (op == "IS_EMPTY")
+    if have is None:
+        return False
+    day = str(have)[:10]
+    if op == "AFTER":
+        return day >= want
+    if op == "BEFORE":
+        return day < want
+    if op == "BETWEEN":
+        return cond["fromDate"] <= day <= cond["toDate"]
+    if op == "EQUALS" and cond.get("date"):
+        return day == want
+    try:
+        a, b = float(have), float(want)
+    except (TypeError, ValueError):
+        a, b = str(have), str(want)
+    return {"EQUALS": lambda: a == b, "NOT_EQUALS": lambda: a != b,
+            "CONTAINS": lambda: str(want).lower() in str(have).lower(),
+            "GREATER_THAN": lambda: a > b, "LESS_THAN": lambda: a < b}[op]()
+
+
+def _mock_column_filter(raw_json: dict[str, Any], conditions: list[dict[str, Any]]) -> dict[str, Any]:
+    """MOCK: the fixture rows that meet every condition, with their count as the total, as NETIQ would send it."""
+    rows = [r for r in raw_json["data"] if all(_mock_matches(r, c) for c in conditions)]
+    return {**raw_json, "data": rows,
+            "pagination": {**(raw_json.get("pagination") or {}), "totalRecords": len(rows), "hasNext": False}}
+
+
 def report_request_body(query: ReportQuery, api_meta: dict[str, Any], circle: str | None) -> dict[str, Any]:
     """The JSON body of a POST report call, as the Java report APIs read it (checked on the local NETIQ).
 
     The running NETIQ filters by `filters.circle` only (a top-level circle alone is ignored); like the NETIQ screen we
     send both, and only the checked `circle`. Vendor/technology/subCategory are read from `filters`. A null `columns`
     or `filters` gives a bare HTTP 500, and a null overrides Java's own defaults, so unset values are left out.
-    Java `columns` are column filters ({key, operator, value}), not column names: none are sent.
+    Java `columns` are column filters ({key, operator, value}), not column names: the question's column conditions.
     """
     filters = {k: v[0] if isinstance(v, list) and len(v) == 1 else v
                for k, v in query.filters.items() if v is not None and k != "circle"}
@@ -71,7 +106,8 @@ def report_request_body(query: ReportQuery, api_meta: dict[str, Any], circle: st
         "page": query.page,
         "size": query.size,
         "filters": filters,
-        "columns": [],
+        "columns": [{k: c[k] for k in ("key", "operator", "value", "fromDate", "toDate") if c.get(k) is not None}
+                    for c in query.column_filters],
         **{k: v for k, v in (("circle", circle), ("sortBy", query.sort_by),
                              ("sortDirection", query.sort_direction)) if v is not None},
     }
@@ -141,6 +177,11 @@ class BackendTimeoutError(NetIQClientError):
 class LookupNeedsAllCirclesError(NetIQClientError):
     """A look-up by ID (`api.id_param`) sends no circle, so NETIQ answers for a record in any circle: only a user who
     may see every circle ("*") gets it."""
+
+
+class NeedsRecheckError(NetIQClientError):
+    """A report switched on while NETIQ had nothing in any circle (verify_live_apis `checked_empty`) now sends records.
+    They were never checked (does NETIQ apply the circle? are the columns right?), so they are not shown."""
 
 
 class CircleRequiredError(NetIQClientError):
@@ -333,6 +374,8 @@ class NetIQHttpClient:
                     raw_json = json.load(f)
             except Exception as e:
                 raise MalformedResponseError(f"Failed to read synthetic fixture at {fixture_path}: {e}") from e
+            if query.column_filters and isinstance(raw_json.get("data"), list):
+                raw_json = _mock_column_filter(raw_json, query.column_filters)
 
             # Pass through the exact same response normalization adapter as LIVE
             adapter = ResponseAdapterRegistry.get_adapter(report_meta)
@@ -394,7 +437,7 @@ class NetIQHttpClient:
 
                 # Normalize response using adapter
                 adapter = ResponseAdapterRegistry.get_adapter(report_meta)
-                return adapter.adapt(
+                page = adapter.adapt(
                     raw_json=raw_json,
                     report_id=report_id,
                     domain=domain,
@@ -406,6 +449,10 @@ class NetIQHttpClient:
                     query_page=query.page,
                     query_size=query.size,
                 )
+                if api_meta.get("checked_empty") and any(
+                        v for row in page.data for v in (row.values() if isinstance(row, dict) else [row])):
+                    raise NeedsRecheckError(f"'{report_id}' was switched on with no records and now has some")
+                return page
 
             except httpx.TimeoutException as te:
                 last_error = BackendTimeoutError(f"Request timeout connecting to {path}: {te}")

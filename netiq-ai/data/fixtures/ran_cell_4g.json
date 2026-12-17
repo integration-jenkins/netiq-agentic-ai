@@ -2,7 +2,7 @@
   "_provenance": {
     "fixture_type": "SYNTHETIC",
     "verification_status": "UNVERIFIED",
-    "source_note": "Synthetic test fixture for RAN 4G Cells (4g). Demonstrates multi-page paginated response."
+    "source_note": "Synthetic test fixture for RAN 4G Cells (4g). Demonstrates multi-page paginated response. Rows also carry NETIQ's own field names (tacId, downlinkEarfcn, cellAdminStatus, createdDate, lastUpdatedDate, rruSerialNumber) for the column-condition tests."
   },
   "success": true,
   "message": "OK",
@@ -15,7 +15,13 @@
       "vendor": "ERICSSON",
       "earfcnDl": 1300,
       "tac": 41201,
-      "administrativeState": "UNLOCKED"
+      "administrativeState": "UNLOCKED",
+      "tacId": 41201,
+      "downlinkEarfcn": 1300,
+      "cellAdminStatus": "UNLOCKED",
+      "createdDate": "2025-11-20T10:00:00",
+      "lastUpdatedDate": "2025-12-10T08:00:00",
+      "rruSerialNumber": "RU-0001"
     },
     {
       "cellId": "CELL_4G_BR_002",
@@ -25,7 +31,13 @@
       "vendor": "ERICSSON",
       "earfcnDl": 1300,
       "tac": 41201,
-      "administrativeState": "UNLOCKED"
+      "administrativeState": "UNLOCKED",
+      "tacId": 41202,
+      "downlinkEarfcn": 3600,
+      "cellAdminStatus": "LOCKED",
+      "createdDate": "2025-12-05T09:30:00",
+      "lastUpdatedDate": "2025-12-12T08:00:00",
+      "rruSerialNumber": "NA"
     }
   ],
   "pagination": {

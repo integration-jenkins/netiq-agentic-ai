@@ -222,7 +222,8 @@ _ID_TOKEN = r"([A-Za-z0-9][A-Za-z0-9_-]*\d[A-Za-z0-9_-]*)"
 _SITE_ID_RE = re.compile(rf"\bsite(?:\s+id|\s*_\s*id)?\s*[:=#]?\s*{_ID_TOKEN}\b", re.IGNORECASE)
 _NODE_ID_RE = re.compile(rf"\bnode(?:\s+id|\s*_\s*id)?\s*[:=#]?\s*{_ID_TOKEN}\b", re.IGNORECASE)
 _CELL_ID_RE = re.compile(rf"\bcell(?:\s+id|\s*_\s*id)?\s*[:=#]?\s*{_ID_TOKEN}\b", re.IGNORECASE)
-_LINK_ID_RE = re.compile(rf"\blink(?:\s+id|\s*_\s*id)?\s*[:=#]?\s*{_ID_TOKEN}\b", re.IGNORECASE)
+# "hop BR-HOP-1001" names a link too; "hop 1+0" is a hop type, not an ID
+_LINK_ID_RE = re.compile(rf"\b(?:link|hop)(?:\s+id|\s*_\s*id)?\s*[:=#]?\s*{_ID_TOKEN}\b(?!\+)", re.IGNORECASE)
 
 _IPV4_RE = re.compile(
     r"\b(?:(?:25[0-5]|2[0-4]\d|1?\d?\d)\.){3}(?:25[0-5]|2[0-4]\d|1?\d?\d)\b"
@@ -629,7 +630,7 @@ def _extract_time_range(
             return tr
 
     last_days_re = re.search(
-        r"\blast\s+(\d+|one|two|three|four|five|six|seven|eight|nine|ten|fourteen|fifteen|twenty|thirty|sixty|ninety)\s+days?\b",
+        r"\blast\s+(\d+|one|two|three|four|five|six|seven|eight|nine|ten|fourteen|fifteen|twenty|thirty|sixty|ninety)\s*days?\b",  # "last 15days" too
         question,
         re.IGNORECASE,
     )

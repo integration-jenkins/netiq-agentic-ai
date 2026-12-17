@@ -4,7 +4,8 @@ import json
 import httpx
 import pytest
 
-from scripts.verify_live_apis import NO_SUCH_CIRCLE, check_report, reports_to_check, set_flags
+from scripts.verify_live_apis import (NO_ROWS, NO_SUCH_CIRCLE, ZEROS, check_report, empty_everywhere, report_flags,
+                                     reports_to_check, set_flags)
 from src.settings.loader import load_report_definition
 
 REPORT = load_report_definition("RAN_ENODEB")
@@ -23,7 +24,7 @@ def _check(status: int, reply: dict | None = None) -> dict:
 
     with httpx.Client(base_url="http://netiq", transport=httpx.MockTransport(netiq)) as http:
         result = check_report(http, REPORT, circle="BR")
-    assert sent[0]["size"] == 1 and sent[0]["filters"]["circle"] == "BR"  # the chatbot's own request, 1 row
+    assert sent[0]["size"] == 20 and sent[0]["filters"]["circle"] == "BR"  # the chatbot's own request, 20 rows
     assert sent[0]["nodeType"] == "ENODEB"
     return result
 
@@ -39,26 +40,54 @@ def test_verdict(status, reply, verdict):
     assert _check(status, reply)["verdict"] == verdict
 
 
+def test_a_column_left_out_of_one_row_but_sent_in_another_is_found():
+    # NETIQ leaves empty fields out of a row (MW board and transceiver replies, 16 Dec server): one row isn't enough
+    gone = next(iter(FULL_ROW))
+    first = {k: v for k, v in FULL_ROW.items() if k != gone}
+    assert _check(200, {"success": True, "data": [first, FULL_ROW], "total": 2})["verdict"] == "PASS"
+
+
+def test_mw_ip_inventory_reads_the_subnet_field_netiq_sends():
+    fields = [c["dto_accessor"] for c in load_report_definition("MW_UBR_IP_INVENTORY")["columns"]]
+    assert "subnetMask" in fields and "subnet" not in fields
+
+
 def test_pass_records_the_total():
     assert _check(200, {"success": True, "data": [FULL_ROW], "total": 3842})["total"] == 3842
 
 
-@pytest.mark.parametrize("vendor_reply, applied", [
-    ({"success": False, "message": "No Data Found!!", "data": [], "total": 0}, True),  # unknown vendor: no rows
-    ({"success": True, "data": [FULL_ROW], "total": 3842}, False),  # rows anyway: NETIQ ignores the vendor
-])
-def test_a_pass_also_checks_whether_netiq_applies_the_vendor(vendor_reply, applied):
-    replies, sent = iter([{"success": True, "data": [FULL_ROW], "total": 3842}, vendor_reply, NO_DATA]), []
+ROWS = {"success": True, "data": [FULL_ROW], "total": 3842}
+
+
+def _vendor_check(made_up_vendor_rows: bool, real_vendor_rows: bool) -> tuple[dict, list[dict]]:
+    sent = []
 
     def netiq(request: httpx.Request) -> httpx.Response:
         sent.append(json.loads(request.content))
-        return httpx.Response(200, json=next(replies))
+        vendor, circle = sent[-1]["filters"].get("vendor"), sent[-1]["filters"].get("circle")
+        if circle == NO_SUCH_CIRCLE:
+            return httpx.Response(200, json=NO_DATA)
+        if vendor == "NO_SUCH_VENDOR_CHECK":
+            return httpx.Response(200, json=ROWS if made_up_vendor_rows else NO_DATA)
+        if vendor:
+            return httpx.Response(200, json=ROWS if real_vendor_rows and vendor == "Ericsson" else NO_DATA)
+        return httpx.Response(200, json=ROWS)
 
     with httpx.Client(base_url="http://netiq", transport=httpx.MockTransport(netiq)) as http:
-        result = check_report(http, REPORT, circle="BR")
+        return check_report(http, REPORT, circle="BR"), sent
+
+
+@pytest.mark.parametrize("made_up_vendor_rows, real_vendor_rows, applied", [
+    (False, True, True),  # no rows for a made-up vendor, rows for a real one: NETIQ applies the vendor
+    (True, True, False),  # rows anyway: NETIQ ignores the vendor
+    # 16 Dec server: NETIQ's 4G cell report sent no rows for a made-up vendor, and none for Nokia either
+    (False, False, False),
+])
+def test_a_pass_also_checks_whether_netiq_applies_the_vendor(made_up_vendor_rows, real_vendor_rows, applied):
+    result, sent = _vendor_check(made_up_vendor_rows, real_vendor_rows)
     assert result["verdict"] == "PASS" and result["vendor_filter"] is applied
     assert sent[1]["filters"] == {"vendor": "NO_SUCH_VENDOR_CHECK", "circle": "BR"}
-    assert sent[2]["filters"] == {"circle": NO_SUCH_CIRCLE}  # then a circle no network has
+    assert sent[-1]["filters"] == {"circle": NO_SUCH_CIRCLE}  # last, a circle no network has
 
 
 def test_a_report_that_ignores_the_circle_fails():
@@ -119,3 +148,42 @@ def test_marking_an_allowed_api_changes_only_that_entry():
     out = set_flags(ALLOWED, "- id: netiq_audit_reports", {"contract_status": "VERIFIED"})  # not the _txn entry
     assert out == ALLOWED.replace("netiq_audit_reports\n  contract_status: UNVERIFIED",
                                   "netiq_audit_reports\n  contract_status: VERIFIED")
+
+
+# 16 Dec server: NETIQ said 0 cells are missing LAC, so the report stayed off and the chat said "not checked".
+# Checked for every circle, NETIQ's "none" is true for every user, whatever NETIQ does with the circle.
+LAC = load_report_definition("DASH_CELLS_MISSING_LAC")
+LOOKUP = load_report_definition("SITE_TOPOLOGY")  # finds one record by its ID
+
+
+def _empty(report_id="DASH_CELLS_MISSING_LAC", **changes):
+    return {"report_id": report_id, "verdict": "NO_DATA", "note": NO_ROWS, "total": 0, "api_id": "netiq_post_api_kpis_type",
+            **changes}
+
+
+@pytest.mark.parametrize("result", [_empty(), _empty("AI_BASELINE_AUDIT_SUMMARY", note=ZEROS, total=None)])
+def test_a_report_with_nothing_in_any_circle_goes_on(result):
+    assert empty_everywhere(result, LAC, circle=None)
+
+
+@pytest.mark.parametrize("result, report, circle", [
+    (_empty(), LAC, "BR"),  # checked for one circle only: other circles may have records
+    (_empty(total=None), LAC, None),  # NETIQ didn't say 0 itself
+    (_empty(), LOOKUP, None),  # a look-up by ID: empty only for the sample ID
+    (_empty(verdict="FAIL", note="HTTP 500"), LAC, None),
+])
+def test_other_reports_without_records_stay_off(result, report, circle):
+    assert not empty_everywhere(result, report, circle)
+
+
+def test_a_report_switched_on_while_empty_is_marked_so():
+    assert report_flags(_empty(verdict="PASS", checked_empty=True), "api:\n  verification_status: UNVERIFIED\n") \
+        == {"checked_empty": "true"}
+
+
+@pytest.mark.parametrize("yaml_text, flags", [
+    ("api:\n  checked_empty: true\n", {"checked_empty": "false"}),  # it had rows this time: a full pass
+    ("api:\n  verification_status: UNVERIFIED\n", {}),  # no new line in files that never had it
+])
+def test_a_full_pass_clears_the_empty_mark(yaml_text, flags):
+    assert report_flags({"verdict": "PASS", "note": "all 3 columns found"}, yaml_text) == flags

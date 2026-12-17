@@ -1,5 +1,5 @@
 metadata_version: 1.0.0
-total_reports: 144
+total_reports: 146
 source_derived_date: '2026-11-20'
 reports:
 - id: AI_MISSING_PARAMETER_PREDICTIONS
@@ -159,7 +159,7 @@ reports:
   folder: mw
   file_path: configs/reports/mw/ubr_transmission_link_audit.yaml
   columns_count: 30
-  api_endpoint: POST /api/v1/audit/reports/TXN/ubr-tr-audit
+  api_endpoint: POST /api/v1/audit/reports/ubr-tr-audit
   production_eligible: false
   verification_status: SOURCE_DERIVED
 - id: MW_PLANNED_VS_CONFIGURED
@@ -169,7 +169,7 @@ reports:
   folder: mw
   file_path: configs/reports/mw/mw_planned_vs_configured.yaml
   columns_count: 29
-  api_endpoint: POST /api/v1/audit/reports/TXN/planned-vs-configured-audit
+  api_endpoint: POST /api/v1/audit/reports/planned-vs-configured-audit
   production_eligible: false
   verification_status: SOURCE_DERIVED
 - id: MW_DUPLICATE_NODE_AUDIT
@@ -189,7 +189,7 @@ reports:
   folder: mw
   file_path: configs/reports/mw/mw_link_audit.yaml
   columns_count: 29
-  api_endpoint: POST /api/v1/audit/reports/TXN/mw-tr-link-audit
+  api_endpoint: POST /api/v1/audit/reports/mw-tr-link-audit
   production_eligible: false
   verification_status: SOURCE_DERIVED
 - id: MW_ORPHAN_RAN_SITE_AUDIT
@@ -559,7 +559,7 @@ reports:
   folder: ai
   file_path: configs/reports/ai/ai_cell_to_ru_link_audit.yaml
   columns_count: 32
-  api_endpoint: POST /api/nodes/reports/cell-to-ru
+  api_endpoint: POST /api/v1/ai/cell-to-ru/report
   production_eligible: false
   verification_status: SOURCE_DERIVED
 - id: AI_RAN_UPGRADE_AND_LOCATION_INTELLIGENCE
@@ -569,7 +569,7 @@ reports:
   folder: ai
   file_path: configs/reports/ai/ai_ran_upgrade_and_location_intelligence.yaml
   columns_count: 26
-  api_endpoint: POST /api/nodes/reports/ran-upgrade
+  api_endpoint: POST /api/v1/ai/ran-upgrade/report
   production_eligible: false
   verification_status: SOURCE_DERIVED
 - id: AI_RAN_GPS_IMPUTATION
@@ -605,6 +605,31 @@ reports:
     to 36 hours, so they can differ a little from a report's live total. The dashboard counts rows, not distinct
     Site IDs.
   api_endpoint: GET /api/dashboard/RAN
+  production_eligible: false
+  verification_status: SOURCE_DERIVED
+- id: RAN_AUDIT_INSIGHTS
+  name: RAN - Audit Insights
+  domain: RAN
+  report_code: audit-insights
+  folder: ran
+  file_path: configs/reports/ran/ran_audit_insights.yaml
+  columns_count: 2
+  answer_note: These are NETIQ's top audit issues from its dashboard, the same list as "Critical anomalies impacting
+    10+ sites" on NETIQ's home screen. Each count is the number of records with that issue, and NETIQ marks a count
+    over 10,000 as Critical, over 1,000 as High and over 100 as Medium.
+  api_endpoint: GET /api/dashboard/RAN
+  production_eligible: false
+  verification_status: SOURCE_DERIVED
+- id: MW_AUDIT_INSIGHTS
+  name: MW - Audit Insights
+  domain: MW
+  report_code: audit-insights-txn
+  folder: mw
+  file_path: configs/reports/mw/mw_audit_insights.yaml
+  columns_count: 2
+  answer_note: These are NETIQ's top microwave (Txn) audit issues from its MW dashboard. Each count is the number of
+    records with that issue.
+  api_endpoint: GET /api/dashboard/Txn
   production_eligible: false
   verification_status: SOURCE_DERIVED
 - id: MW_TXN_DASHBOARD
@@ -1404,6 +1429,8 @@ reports:
   file_path: configs/reports/dashboard/dash_cells_missing_lac.yaml
   columns_count: 0
   phrase_only: true
+  answer_says: LAC is a 2G value, so NETIQ lists only 2G cells here. 4G and 5G cells use TAC instead; ask for
+    "cells missing TAC" to see those.
   api_endpoint: POST /api/kpis/missing-lac
   production_eligible: false
   verification_status: SOURCE_DERIVED

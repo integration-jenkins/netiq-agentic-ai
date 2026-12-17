@@ -30,6 +30,36 @@ api:
   production_eligible: false
   verification_status: UNVERIFIED
   controller: ReportController.java
+  # The columns NETIQ's own column filter reads for this report (from NETIQ's code, 17 Dec): a question can
+  # ask for them ("where Site ID is X"). Used only once the live check proves NETIQ applies them all
+  # (column_filter: true, written by scripts/verify_live_apis.py). Dates: NETIQ's own Timestamp columns.
+  column_filters:
+    - nodeId
+    - nodeName
+    - enodebId
+    - enodebName
+    - cellId
+    - cellName
+    - cellDuplexingMode
+    - downlinkEarfcn
+    - uplinkEarfcn
+    - downlinkBandwidths
+    - uplinkBandwidths
+    - cellAdminStatus
+    - tacId
+    - cgi
+    - rruSerialNumber
+    - rruName
+    - siteId
+    - locationSource
+    - latitude
+    - longitude
+    - nmsIp
+    - nmsName
+    - mcc
+    - mnc
+    - createdDate
+    - lastUpdatedDate
 columns:
 - ui_column_id: Circle
   ui_header: Circle
@@ -191,13 +221,13 @@ columns:
   ui_header: Created Date
   dto_accessor: createdDate
   db_column_name: null
-  data_type: null
+  data_type: TIMESTAMP
   verification_status: SOURCE_DERIVED
 - ui_column_id: lastUpdatedDate
   ui_header: Last Updated
   dto_accessor: lastUpdatedDate
   db_column_name: null
-  data_type: null
+  data_type: TIMESTAMP
   verification_status: SOURCE_DERIVED
 filters:
 - name: circle

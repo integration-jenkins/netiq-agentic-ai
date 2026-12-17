@@ -18,14 +18,25 @@ import logging
 import re
 import time
 import uuid
+from types import SimpleNamespace
 from typing import Any
 
-from app.agents.intent_classifier import ConversationContextHint, offered_report_named
+from app.agents.intent_classifier import (
+    _GREETING_PREFIX_RE, _HELP_ONLY_RE, ConversationContextHint, is_yes, offered_report_named)
+from app.llms.column_conditions import (DATE_OPS, ColumnCondition, all_column_names, all_date_names, as_filter,
+                                       describe, find_conditions, is_date, report_column, without)
 from app.llms.knowledge_agent import KnowledgeDocument, default_knowledge_agent
-from app.llms.report_selector import default_report_selector, names_summary_report, says_report_name, vs_in_report_name
+from app.llms.report_selector import (
+    ReportSelectionResult,
+    default_report_selector,
+    names_summary_report,
+    says_report_name,
+    vs_in_report_name,
+)
+from app.orchestrator.entities import _CANONICAL_VENDORS
 from app.orchestrator.intent_understanding import IntentUnderstandingService
 from app.orchestrator.planner import PlanValidationError, default_orchestration_planner, unavailable_reason
-from app.orchestrator.query_normalizer import normalize_query
+from app.orchestrator.query_normalizer import close_words, normalize_query
 from app.orchestrator.verify import ResponseVerifier
 from src.adapters.netiq_http.allowed_api import SecurityViolationError, UnverifiedContractError
 from src.adapters.netiq_http.client import (
@@ -33,6 +44,7 @@ from src.adapters.netiq_http.client import (
     BackendUnavailableError,
     CircleRequiredError,
     LookupNeedsAllCirclesError,
+    NeedsRecheckError,
     NetIQClientError,
 )
 from src.adapters.netiq_http.response_adapters import MalformedResponseError, NetiqReportError
@@ -64,6 +76,7 @@ from src.schemas.user import UserContext
 from src.security.authorization import AuthorizationError, AuthorizationService
 from src.security.circle_access import UnauthorizedCircleError
 from src.security.netiq_login import SESSION_IDLE_TIMEOUT
+from src.session.history_policy import NO_HISTORY, history_for_question
 from src.session.identity import circle_name, normalize_circle, circles_in_text
 from src.session.result_store import (
     ResultAccessDeniedError,
@@ -99,11 +112,15 @@ _REPORT_ERRORS: list[tuple[type[Exception], ErrorCode, str]] = [
      "Which circle do you want for '{name}'? Add it to your question, for example 'in Delhi'."),
     (LookupNeedsAllCirclesError, ErrorCode.INVALID_QUERY,
      "'{name}' finds a record by its ID in any circle, so it is only for users who may see every circle."),
+    (NeedsRecheckError, ErrorCode.UNVERIFIED_CONTRACT,
+     "NETIQ now has records in '{name}', but they haven't been checked yet, so I can't show them. "
+     "Please ask the NETIQ team to rerun the live check for it."),
     (NetIQClientError, ErrorCode.UNSUPPORTED_OPERATION, "I couldn't get '{name}' from NETIQ: the report call failed."),
 ]
 _REPORT_ERROR_TYPES = tuple(cls for cls, _, _ in _REPORT_ERRORS)
-# Keys in the request's filters that choose the report: they are not NETIQ filters, so they are never sent.
-_ROUTING_KEYS = {"report_id", "domain"}
+# Keys in the request's filters that choose the report, or carry its column conditions ("next page"): they are not
+# NETIQ filters, so they are never sent as filters (the conditions go in NETIQ's own `columns`).
+_ROUTING_KEYS = {"report_id", "domain", "columns"}
 _PARTIAL_NOTE = ("Only part of the result is shown: the safety limit on rows was reached. "
                  "Export the result, or narrow the question (circle, vendor, date).")
 
@@ -256,8 +273,8 @@ _REPORT_VERBS = re.compile(
     re.I,
 )
 _REPORT_DATA_REQUEST = re.compile(
-    r"^\s*which\b.{0,25}\b(sites?|cells?|nodes?|links?|records?|elements?|services?|circuits?|duplicates?|hardware|boards?)\b"
-    r"|^\s*what\s+(?:(?:are|is)\s+)?(?:the\s+)?(sites|cells|nodes|links|records)\b",
+    r"^\s*which\b.{0,25}\b(sites?|cells?|nodes?|links?|hops?|records?|elements?|services?|circuits?|duplicates?|hardware|boards?)\b"
+    r"|^\s*what\s+(?:(?:are|is)\s+)?(?:the\s+)?(sites|cells|nodes|links|hops|records)\b",
     re.I,
 )
 _DEICTIC_DATA_REQUEST = re.compile(
@@ -265,6 +282,7 @@ _DEICTIC_DATA_REQUEST = re.compile(
     r"record|records|value|values|number|figure|computed|calculated)\b|\bhow was this\b",
     re.I,
 )
+_NUMBER = re.compile(r"-?\d+(?:\.\d+)?")
 _HAS_RECORD_ID = re.compile(r"\b[A-Za-z]{1,6}[-_]?\d{3,}\b|\b\d{3,}\b")
 # "how many nodes in bihar", Hinglish "kitne ghost nodes hai": the answer leads with the total
 _ASKS_HOW_MANY = re.compile(r"\b(?:how\s+many|number\s+of|count|kitne|kitni|kitna|total)\b", re.IGNORECASE)
@@ -274,6 +292,18 @@ _ASKS_COLUMN_NAMES = re.compile(
 _CIRCLE_WISE_COUNT = re.compile(
     r"\b(?:circle[- ]wise|by\s+circle|per\s+circle|across\s+all\s+circles)\b",
     re.IGNORECASE)
+# "How many circles are present in NETIQ?" and only that: "how many circles have ghost nodes" asks for data
+_ASKS_CIRCLE_COUNT = re.compile(
+    r"^\s*(?:how\s+many|number\s+of|total)\s+circles?\s+(?:are\s+)?(?:there\s+)?(?:present\s+|available\s+|defined\s+)?"
+    r"(?:in|on|does)\s+netiq(?:\s+have)?\s*[?.!]*\s*$", re.IGNORECASE)
+# "List the circles in NETIQ" and only that: "list circles with ghost nodes" asks for data
+_ASKS_CIRCLE_NAMES = re.compile(
+    r"^\s*(?:(?:list|name|show)(?:\s+all)?(?:\s+the)?|what\s+are(?:\s+all)?\s+the|which)\s+circles?\s+"
+    r"(?:are\s+)?(?:there\s+)?(?:present\s+|available\s+|defined\s+)?(?:in|on)\s+netiq\s*[?.!]*\s*$", re.IGNORECASE)
+# "Name them" right after the circle answer
+_NAME_THEM = re.compile(
+    r"^\s*(?:please\s+)?(?:(?:name|list|show)\s+(?:them|those)|(?:which|what)\s+are\s+(?:they|those))"
+    r"(?:\s+please)?\s*[?.!]*\s*$", re.IGNORECASE)
 _MW_ONLY_SITE_REQUEST = re.compile(r"\bMW\s+Site\s+Reports?\b", re.IGNORECASE)
 _COLUMN_COUNT_REQUEST = re.compile(
     r"\b(?:column[- ]wise|column\s+counts?|count\s+(?:of\s+)?(?:each|all)\s+columns)\b",
@@ -283,8 +313,19 @@ _COUNT_FOLLOWUP = re.compile(
     r"^(?:(?:so|and|ok|okay)\s+)?(?:how\s+many(?:\s+(?:records|rows|results|entries|items|of\s+them|are\s+there|"
     r"there\s+are|in\s+total|total|in\s+all))*|(?:(?:show|give|tell)\s+(?:me\s+)?|what\s+is\s+|what's\s+)?"
     r"(?:the\s+)?total(?:\s+(?:count|number|records))?|count\s+(?:them|it|the\s+records)"
-    r"|(?:total\s+|kul\s+)?kitne\s+(?:hain|hai|he)(?:\s+total)?)\s*[?.!]*$",  # Hinglish "total kitne hain?"
+    r"|(?:total\s+|kul\s+)?kitne\s+(?:hain|hai|he)(?:\s+total)?"  # Hinglish "total kitne hain?"
+    r"|(?:(?:give|show|tell)\s+(?:me\s+)?)?(?:the\s+)?(?:count|total|number)\s+only"  # "count only", "give me count only"
+    r"|(?:only|just)\s+(?:the\s+)?(?:count|total|number))\s*[?.!]*$",
     re.IGNORECASE)
+# "How many types of boards": the different values of a column. The record count is not that number.
+_ASKS_TYPES = re.compile(
+    r"\b(?:how\s+many|number\s+of|count\s+of|kitne|kitni)\s+(?:(?:different|distinct|unique)\s+)?"
+    r"(?:types?|kinds?|categories|varieties|models?)\b|\b(?:how\s+many|number\s+of)\s+(?:different|distinct|unique)\b",
+    re.IGNORECASE)
+# "the count of X report": records are asked for, so no report for X is said plainly (not a document search)
+_ASKS_FOR_A_REPORT = re.compile(r"\b(?:count|number|total)\s+of\b.{0,40}\breports?\b", re.IGNORECASE)
+# The answer to "RAN, MW/UBR, or both?" that wants both
+_WANTS_BOTH = re.compile(r"\b(?:both|dono|ran\s+and\s+mw|mw\s+and\s+ran)\b", re.IGNORECASE)
 # "Explain that" right after a report answer: what that answer is (report, circle, filters, totals)
 _EXPLAIN_LAST = re.compile(
     r"^(?:(?:please|can\s+you|could\s+you)\s+)?(?:explain|describe)\s+(?:that|this|it|the\s+(?:result|answer|table|"
@@ -511,7 +552,25 @@ def _asks_for_data(query: str, circles: Any) -> bool:
     """The question asks for records (a report verb, a circle, a record ID, 'which sites...', 'report'), not for a meaning."""
     return bool(circles or _REPORT_VERBS.match(query) or _HAS_RECORD_ID.search(query) or _REPORT_DATA_REQUEST.search(query)
                 or _DEICTIC_DATA_REQUEST.search(query)
-                or re.search(r"\breports?\b|\bhow many\b|\bnumber of\b|\btotal\b|\bcount\b", query, re.I))
+                or re.search(r"\breports?\b|\bhow many\b|\bnumber of\b|\btotal\b|\bcount\b", query, re.I)
+                or _ASKS_IF_ANY.search(query))
+
+
+# "are there any ghost nodes?", "do we have any sites without gps?": asking whether records exist asks for them
+_ASKS_IF_ANY = re.compile(r"\b(?:are|is)\s+there\s+(?:any|some)\b|^\s*are\s+there\b|\bdo\s+(?:we|you|i)\s+have\s+(?:any|some)\b",
+                          re.I)  # "are there duplicate node IDs?" too
+
+
+def _only_zeros(rows: list[dict]) -> bool:
+    """One summary row whose every number is 0 (NETIQ has no data behind it), not a row of real values."""
+    values = [v for row in rows for v in row.values() if v not in (None, "")]
+    return len(rows) == 1 and bool(values) and all(isinstance(v, (int, float)) and v == 0 for v in values)
+
+
+def _asks_about_netiq(query: str, circles: Any) -> bool:
+    """A question about NETIQ or a meaning ("does netiq replace nms, ems or oss?"), not a request for records: the
+    documents answer it. Report words don't decide it: "NMS" also names the NMS servers report."""
+    return bool(_ASKS_ABOUT.search(query)) and not _asks_for_data(query, circles)
 
 
 def _short_definition(query: str) -> bool:
@@ -519,11 +578,47 @@ def _short_definition(query: str) -> bool:
     return len(query.split()) <= 5 and bool(_KNOWLEDGE_QUESTION.match(query)) and not _asks_for_data(query, None)
 
 
+# A question about something, not a request for records: "what...", "how do...", "can I...", "tell me about..."
+_ASKS_ABOUT = re.compile(
+    r"^\s*(?:what|why|how|when|where|who|is|are|does|do|can|could|should|would|tell|define|explain|describe|meaning)\b"
+    r"|\b(?:logic|kya|matlab|meaning|means|definition|defined|concept|purpose|criteria|calculated|algorithm|methodology)\b",
+    re.IGNORECASE)
+
+
 def _rules_pick_report(query: str, circles: Any) -> bool:
-    """API first without the AI model: exactly one report fits and the question asks for records, not a meaning."""
+    """API first without the AI model: exactly one report fits (or RAN and MW/UBR both do: we ask which), and the
+    question asks for records, not a meaning. Report words alone ("orphan txn links", "nms servers") ask for records."""
     if _KNOWLEDGE_QUESTION.search(query) and not _REPORT_DATA_REQUEST.search(query):
         return False
-    return _asks_for_data(query, circles) and default_report_selector.select_report(query).status == "MATCH"
+    sel = default_report_selector.select_report(query)
+    asks_which = sel.status == "AMBIGUOUS" and len(sel.candidate_ids) > 1  # several reports fit: we ask which one
+    return (sel.status == "MATCH" or sel.domain_choice or asks_which) and (
+        _asks_for_data(query, circles) or not _ASKS_ABOUT.search(query))
+
+
+def _did_you_mean(query: str) -> tuple[str, list[str]] | None:
+    """A word we don't know and the reports it may stand for ("enob": RAN - eNodeB), or None."""
+    if default_report_selector.select_report(query).status != "NO_MATCH":
+        return None  # the question already names a report
+    for word in dict.fromkeys(re.findall(r"[A-Za-z]+", query)):
+        reports: list[str] = []
+        for close in close_words(word):
+            sel = default_report_selector.select_report(re.sub(rf"\b{word}\b", close, query))
+            if sel.status == "MATCH" and sel.report_id not in reports:
+                reports.append(sel.report_id)
+        if reports:
+            return word, reports[:3]
+    return None
+
+
+def _can_fetch(report_id: str) -> bool:
+    """The assistant can get this report now: it has a NETIQ API, and in LIVE mode its API passed the live check."""
+    defn = load_report_definition(report_id) or {}
+    if unavailable_reason(report_id):
+        return False
+    api = defn.get("api") or {}
+    return settings.netiq_api_mode.value == "MOCK" or (
+        api.get("verification_status") == "VERIFIED" and api.get("production_eligible") is True)
 
 
 _PAGE_MOVE = re.compile(r"^\s*(?:(?:show|go to|open)\s+)?(?:the\s+)?(?:(next|previous|prev|last)\s+page|page\s+(\d{1,4}))\s*[.?!]*\s*$",
@@ -538,6 +633,53 @@ def _asked_page(query: str, last_page: int) -> int | None:
     if m.group(2):
         return max(int(m.group(2)) - 1, 0)  # people count pages from 1
     return last_page + 1 if m.group(1).lower() == "next" else max(last_page - 1, 0)
+
+
+def _condition_filters(report_id: str, report_name: str, conds: list[ColumnCondition],
+                       question: str) -> tuple[list[dict[str, Any]], str | None]:
+    """The question's column conditions as NETIQ's column filters for this report (NETIQ applies them all together),
+    or why one of them can't be applied: then none is sent, and no total is given.
+
+    NETIQ skips a column key it doesn't know and sends the unfiltered total, so only the report's listed columns
+    (`api.column_filters`) are sent, and only once the live check proved NETIQ applies them (`api.column_filter`).
+    """
+    definition = load_report_definition(report_id) or {}
+    if _CIRCLE_WISE_COUNT.search(question) or _COLUMN_COUNT_REQUEST.search(question):
+        return [], ("I can't give circle-wise or column-wise counts with a column condition yet. Please ask for one "
+                    "circle at a time.")
+    filters = []
+    for cond in conds:
+        f, refusal = _condition_filter(definition, report_name, cond)
+        if refusal:
+            return [], refusal
+        filters.append(f)
+    return filters, None
+
+
+def _condition_filter(definition: dict[str, Any], report_name: str,
+                      cond: ColumnCondition) -> tuple[dict[str, Any] | None, str | None]:
+    """One column condition as NETIQ's column filter for this report, or why it can't be applied."""
+    col = report_column(definition, cond)
+    if col is None:
+        return None, (f"'{report_name}' has no column called '{cond.said}', so I haven't counted anything. "
+                      f"Ask for the column names of {report_name} to see what it has.")
+    field, header, dated = col["dto_accessor"], col.get("ui_header") or col["dto_accessor"], is_date(col)
+    if cond.operator == "BAD_DATE":
+        return None, f"I couldn't read the date '{cond.value}'. Please write it like 2025-12-01 or 1 Dec 2025."
+    if cond.operator in DATE_OPS and not dated:
+        return None, f"{header} in '{report_name}' is not a date, so I can't compare it with a date."
+    if dated and cond.operator not in DATE_OPS | {"IS_EMPTY", "IS_NOT_EMPTY"} \
+            and not re.fullmatch(r"\d{4}-\d{2}-\d{2}", cond.value or ""):  # NETIQ fails (HTTP 500) on a word
+        return None, (f"{header} is a date: please give a date, for example 'created after 1 Dec 2025' or "
+                      "'created between 1 Nov 2025 and 30 Nov 2025'.")
+    api = definition.get("api") or {}
+    not_counted = f"so I haven't counted: the total would include every record, whatever its {header}."
+    if field not in (api.get("column_filters") or []):
+        return None, f"NETIQ can't filter '{report_name}' by {header} yet, {not_counted}"
+    if api.get("column_filter") is not True:
+        return None, (f"I can't filter '{report_name}' by {header} yet: NETIQ's column filter for this report "
+                      f"hasn't been checked on NETIQ itself, {not_counted}")
+    return as_filter(cond, field, header, dated), None
 
 
 def _filter_refusal(report_id: str, name: str, ent: ExtractedEntities | None) -> str | None:
@@ -575,6 +717,12 @@ _LOOKUP_ID = re.compile(r"\b(?:of|for)\s+([A-Za-z0-9][A-Za-z0-9_-]*\d[A-Za-z0-9_
 _THANKS = re.compile(r"^\s*(?:thanks?|thank\s+you|thanks\s+a\s+lot|shukriya|dhanyavaa?d)\b[\s\w,.!]*$", re.IGNORECASE)
 
 
+def _is_small_talk(text: str) -> bool:
+    """A greeting, a thank-you or "what can you do", by the rules' own test (the model may call any short reply that)."""
+    rest = _GREETING_PREFIX_RE.sub("", text).strip()
+    return not rest or bool(_HELP_ONLY_RE.match(rest)) or bool(_THANKS.match(text))
+
+
 _OP_WORDS = {
     RequestedOperation.COUNT: "counts across several reports", RequestedOperation.GROUP_BY: "grouping",
     RequestedOperation.COMPARE: "comparisons", RequestedOperation.TOP_N: "top-N rankings",
@@ -593,6 +741,27 @@ def _not_built_yet(ops: set) -> str:
     """What the chatbot can't do yet, in words: "grouping and trends over time"; no operation = a filter it can't apply."""
     words = sorted(_OP_WORDS.get(o, "that kind of filtering") for o in ops) or ["that kind of filtering"]
     return " and ".join(dict.fromkeys(words))
+
+
+# Checks worked out across records that no NETIQ report gives (the NETIQ team's stitching questionnaire, 17 Dec).
+# A report found by one word in them ("hop", "node") would show its whole list as if it were the answer.
+_CALCULATIONS = (
+    (r"\bcan\s+be\s+upgraded\b|\bupgrade\s+eligib", "upgrade checks"),
+    (r"\bfree\s+(?:slots?|ports?)\b|\b(?:slots?|ports?)\s+(?:are|is)\s+free\b", "free slot and port checks"),
+    (r"\b(?:same|adjacent)\s+channel|\bkm\s+radius\b|\bwithin\s+\d+(?:\.\d+)?\s*km\b", "nearby channel checks"),
+    (r"\bhigh\s*-?\s*low\s+violat", "high-low frequency checks"),
+    (r"\balternate\s+path|\bmapped\s+path|\bwithout\s+leaving\b", "path checks"),
+    (r"\band\s+which\s+(?:do|does|are|is|have|has)\s*(?:not|n't)\b|\band\s+which\s+don'?t\b", "'with and without' lists"),
+    (r"[+-]\s*\d+(?:\.\d+)?\s*dbm\b", "RSL change checks"),
+    (r"\bincomplete\s+(?:\w+\s+)?records?\b", "incomplete record checks"),
+    (r"\bband\s+\d{3,5}\b|\b\d{3,5}\s*mhz\s+band\b", "filtering by band"),
+)
+
+
+def _calculation_asked(question: str) -> str | None:
+    """The checks a question asks for that no NETIQ report gives, in words ("upgrade checks"), else None."""
+    words = [w for pat, w in _CALCULATIONS if re.search(pat, question, re.IGNORECASE)]
+    return " and ".join(words) or None
 
 
 def _lookup_filter(candidates: list[str]) -> str | None:
@@ -615,6 +784,8 @@ def _requery_report(last_report_id: str | None, intent_res: IntentResult) -> str
     if "vendors" in said and len(ent.vendors) == 1 and last_report_id \
             and ((load_report_definition(last_report_id) or {}).get("api") or {}).get("vendor_filter") is True:
         return last_report_id  # NETIQ applies the vendor filter itself
+    if "circles" in said and len(ent.circles) == 1 and last_report_id:
+        return last_report_id  # "only Bihar": NETIQ filters by circle itself, so ask it again
     return None
 
 
@@ -692,6 +863,26 @@ class ChatService:
             self._nlu_contexts[(username, session_id)] = (saved[0], saved[1].model_copy(
                 update={"pending_clarification_question": asked, "pending_original_question": question}))
 
+    def _ask_did_you_mean(self, request: ChatRequest, user: UserContext, session_id: str, t0: float, question: str,
+                          guess: tuple[str, list[str]], intent_res: IntentResult | None) -> ChatResponse:
+        """'The word "enob" is new to me. Did you mean 'RAN - eNodeB'?' The next reply ("yes", "the second") answers it."""
+        word, ids = guess
+        names = [f"'{self._get_report_meta(i).get('name') or i}'" for i in ids]
+        options = names[0] if len(names) == 1 else f"{', '.join(names[:-1])} or {names[-1]}"
+        reply = self._selector_reply(request, session_id, t0, "AMBIGUOUS",
+                                     f'The word "{word}" is new to me. Did you mean {options}?')
+        key = (user.username, session_id)
+        saved = self._nlu_contexts.get(key)
+        hint = saved[1] if saved else ConversationContextHint(
+            previous_operations=list(intent_res.operations) if intent_res else [],
+            previous_entities=intent_res.entities if intent_res else None)
+        self._nlu_contexts[key] = (time.monotonic(), hint.model_copy(update={
+            "previous_intent": IntentCategory.REPORT, "context_fresh": True,
+            "pending_clarification_question": reply.answer, "pending_original_question": question}))
+        default_result_store.update_session(session_id=session_id, owner_username=user.username,
+                                            user_question=request.query, assistant_answer=reply.answer)
+        return reply
+
     def _count_reply(self, request: ChatRequest, user: UserContext, session_id: str, last_result_id: str,
                      permitted_circles: list[str], t0: float) -> ChatResponse:
         """'How many are there?' after a report answer: the total NETIQ gave for it. No new NETIQ call."""
@@ -704,6 +895,8 @@ class ChatService:
         circle = f" in {circle_name(prev.circle)}" if prev.circle else ""
         vendor = (prev.applied_filters or {}).get("vendor")
         circle += f" (only {vendor})" if isinstance(vendor, str) else ""
+        term = (prev.applied_filters or {}).get("followup_filter")
+        circle += f" (only rows containing '{term}')" if term else ""
         if prev.total_records is not None:
             total, answer = prev.total_records, f"{name}{circle} has {prev.total_records:,} records in all."
         else:
@@ -758,13 +951,14 @@ class ChatService:
     def _picked_report(self, prior_ctx: Any, answer: str) -> str | None:
         """The answer to "Which one do you mean?" names one of the reports we offered: use it, don't guess again."""
         name = offered_report_named(answer, prior_ctx.pending_clarification_question)
-        sel = default_report_selector.select_report(prior_ctx.pending_original_question) if name else None
-        if sel is None or sel.status != "AMBIGUOUS":
-            return None
-        return next((c for c in sel.candidate_ids if self._get_report_meta(c).get("name") == name), None)
+        catalog = default_report_selector.get_catalog() if name else {}
+        return next((rid for rid, rep in catalog.items() if rep.get("name") == name), None)
 
     def _no_single_report(self, request: ChatRequest, session_id: str, t0: float, sel: Any) -> ChatResponse:
         """No report fits (NO_MATCH), or several fit equally (AMBIGUOUS: ask which one)."""
+        if sel.domain_choice:
+            first, second = (f"'{self._get_report_meta(c).get('name') or c}'" for c in sel.candidate_ids)
+            return self._selector_reply(request, session_id, t0, "AMBIGUOUS", f"Do you want {first}, {second}, or both?")
         if sel.status == "AMBIGUOUS" and sel.candidate_ids:
             names = ", ".join(f"'{self._get_report_meta(c).get('name') or c}'" for c in sel.candidate_ids)
             return self._selector_reply(request, session_id, t0, "AMBIGUOUS",
@@ -900,12 +1094,26 @@ class ChatService:
             query = request.query
             q_lower = query.lower()
         session_state.last_answer_result_id = None  # set again only when this answer shows a result
+        # A column condition ("where EARFCN DL is 1300") filters the report: its words are not a circle ("DL"), a
+        # report or an ID, so every step below reads the question without them
+        conds = find_conditions(query, all_column_names(), all_date_names())
+        if any(c.operator == "IS_EMPTY" for c in conds) and (
+                (sel := default_report_selector.select_report(query)).status == "MATCH"
+                and sel.report_id in default_report_selector.missing_value_reports()):
+            # "nodes without name": NETIQ's own report for it, not a condition on all nodes
+            conds = [c for c in conds if c.operator != "IS_EMPTY"]
+        if conds:
+            query = without(query, conds)
+            q_lower = query.lower()
 
-        # The Java Circle enum is the authoritative source for the number of NETIQ circles.
-        if re.search(r"\bhow\s+many\s+circles?\b.*\b(?:netiq|present|available)\b|"
-                     r"\bnumber\s+of\s+circles?\b.*\bnetiq\b", query, re.IGNORECASE):
-            circle_total = len(CANONICAL_GEOGRAPHIC_CIRCLES)
-            answer = f"NETIQ defines {circle_total} geographic circles."
+        # The Java Circle enum is the authoritative source for NETIQ's circles: how many, and their names.
+        circle_total = len(CANONICAL_GEOGRAPHIC_CIRCLES)
+        circles_said = f"NETIQ defines {circle_total} geographic circles"
+        last_answer = session_state.messages[-1]["content"] if session_state.messages else ""
+        if (_ASKS_CIRCLE_COUNT.match(query) or _ASKS_CIRCLE_NAMES.match(query)
+                or (_NAME_THEM.match(query) and last_answer.startswith(circles_said))):
+            names = ", ".join(f"{circle_name(c)} ({c})" for c in sorted(CANONICAL_GEOGRAPHIC_CIRCLES, key=circle_name))
+            answer = f"{circles_said}: {names}."
             default_result_store.update_session(
                 session_id=session_id, owner_username=user.username,
                 user_question=request.query, assistant_answer=answer)
@@ -943,6 +1151,8 @@ class ChatService:
                 and default_report_selector.select_report(query).status != "MATCH"):
             followup_report = session_state.last_report_id
         report_question = query  # the words the report is chosen from
+        # NETIQ column conditions kept from the last answer: "next page" brings them in the request's filters
+        carried = list((request.filters or {}).get("columns") or [])
 
         # 0b. Unified WBS 3.3 Hybrid NLU Pipeline (invoked once per request, including explicit report_id)
         if self.enable_hybrid_nlu:
@@ -973,6 +1183,16 @@ class ChatService:
                         "previous_report_id": explicit_report_id or session_state.last_report_id or prior_ctx.previous_report_id,
                     }
                 )
+
+            # A bare "yes": to "Do you mean A or B?" it doesn't say which, so ask again; with nothing asked, it answers
+            # nothing (the documents answered "Yes, the login screen requires...")
+            asked = prior_ctx.pending_clarification_question if prior_ctx else None
+            if is_yes(query) and not (asked and offered_report_named(query, asked)):
+                again = (f"Please tell me which one you mean. {asked}" if asked else
+                         "What would you like to see? For example 'ghost nodes in Bihar' or 'What is a ghost node?'.")
+                default_result_store.update_session(session_id=session_id, owner_username=user.username,
+                                                    user_question=request.query, assistant_answer=again)
+                return self._selector_reply(request, session_id, t0, "AMBIGUOUS", again)
 
             # Preserve UI-navigation & platform-rule questions (no data anchors/circles/IDs) -> KnowledgeAgent
             if (
@@ -1009,6 +1229,34 @@ class ChatService:
                 intent_res = nlu_intent_res = intent_res.model_copy(update={
                     "intent": IntentCategory.REPORT, "extraction_status": ExtractionStatus.SUCCESS,
                     "needs_clarification": False, "clarification_question": None})
+
+            # API first, likewise, when the model sent report words to the documents: "ghost nodes" got "I couldn't find
+            # an answer" (16 Dec server). Meaning questions ("what is a ghost node") stay there.
+            if (intent_res.intent == IntentCategory.KNOWLEDGE
+                    and intent_res.extraction_source != ExtractionSource.DETERMINISTIC
+                    and _rules_pick_report(query, requested_circle or extracted_circles)):
+                intent_res = nlu_intent_res = intent_res.model_copy(update={"intent": IntentCategory.REPORT})
+
+            # The AI model asked something general, but one word is close to a report's words: ask about that word
+            if (intent_res.extraction_status == ExtractionStatus.NEEDS_CLARIFICATION
+                    and intent_res.extraction_source != ExtractionSource.DETERMINISTIC
+                    and (_asks_for_data(query, requested_circle or extracted_circles) or not _ASKS_ABOUT.search(query))):
+                guess = _did_you_mean(query)
+                if guess:
+                    return self._ask_did_you_mean(request, user, session_id, t0, query, guess, intent_res)
+
+            # The AI model asked "Are you asking whether NETIQ replaces NMS ...? Please clarify." about a plain question
+            # on NETIQ itself (16 Dec server): the documents answer it, and their relevance check refuses what they can't
+            if (intent_res.extraction_status == ExtractionStatus.NEEDS_CLARIFICATION
+                    and intent_res.extraction_source != ExtractionSource.DETERMINISTIC
+                    and _asks_about_netiq(query, requested_circle or extracted_circles)):
+                return await self._handle_knowledge(request, user, session_id, t0)
+
+            # The model took a short follow-up ("about tool" after a document answer) for small talk, and the welcome
+            # came back (16 Dec feedback): a reply that is no greeting, thanks or help request goes to the documents
+            if (intent_res.intent == IntentCategory.GREETING_OR_HELP and request.history
+                    and intent_res.extraction_source != ExtractionSource.DETERMINISTIC and not _is_small_talk(query)):
+                return await self._handle_knowledge(request, user, session_id, t0)
 
             if _THANKS.match(query):  # a thank-you is small talk, with the model or without it
                 intent_res = nlu_intent_res = intent_res.model_copy(update={
@@ -1074,6 +1322,12 @@ class ChatService:
                     update={"intent": IntentCategory.REPORT, "extraction_status": ExtractionStatus.SUCCESS})
 
             if intent_res.extraction_status == ExtractionStatus.FAILED:
+                guess = _did_you_mean(query) if (_asks_for_data(query, requested_circle or extracted_circles)
+                                                 or not _ASKS_ABOUT.search(query)) else None
+                if guess:  # the rules found no report because of one word we don't know
+                    return self._ask_did_you_mean(request, user, session_id, t0, query, guess, intent_res)
+                if _ASKS_FOR_A_REPORT.search(query) and default_report_selector.select_report(query).status == "NO_MATCH":
+                    return self._selector_reply(request, session_id, t0, "NO_MATCH", _MSG_NO_REPORT)
                 if (
                     len(query.split()) <= 5
                     and not extracted_circles
@@ -1081,7 +1335,7 @@ class ChatService:
                     and not _HAS_RECORD_ID.search(query)
                     and not _REPORT_VERBS.match(query)
                     and not _REPORT_DATA_REQUEST.search(query)
-                ):
+                ) or _asks_about_netiq(query, requested_circle or extracted_circles):
                     return await self._handle_knowledge(request, user, session_id, t0)
                 err_answer = "I could not reliably understand your request right now. Please rephrase and try again."
                 default_result_store.update_session(
@@ -1175,10 +1429,8 @@ class ChatService:
 
             if intent_res.intent == IntentCategory.COMBINED:
                 know_resp = await self._handle_knowledge(request, user, session_id, t0)
-                report_note = (
-                    "Note: Your combined report/data requirement was preserved in structured NLU "
-                    f"(sub_requests={len(intent_res.sub_requests)}), pending WBS 3.4 multi-step execution."
-                )
+                report_note = ("The data part of your question wasn't fetched: I can't answer a document question "
+                               "and a report question together yet. Please ask for the report on its own.")
                 return know_resp.model_copy(
                     update={"limitations": [*know_resp.limitations, report_note]}
                 )
@@ -1228,8 +1480,9 @@ class ChatService:
                     intent="COMPARISON",
                     agent="NLU_PIPELINE",
                     answer=(
-                        "Your comparison request and independent operands were preserved in structured NLU, "
-                        "but heterogeneous or unmatched multi-operand comparisons require WBS 3.4 routing."
+                        f"I understood the question, but I can't do {_not_built_yet({RequestedOperation.COMPARE})} "
+                        "on NETIQ data yet, so I haven't shown any records: they wouldn't match what you asked. Ask for "
+                        "the report itself, like 'MW capacity hops in Bihar', and use the filter box above the table."
                     ),
                     limitations=["Comparison was not executed against an unverified single-report fallback."],
                     warnings=list(intent_res.warnings),
@@ -1319,8 +1572,15 @@ class ChatService:
                 unimplemented_ops.discard(RequestedOperation.GROUP_BY)
             if RequestedOperation.SUMMARY in unimplemented_ops and names_summary_report(query):
                 unimplemented_ops.discard(RequestedOperation.SUMMARY)  # NETIQ has this summary ready-made
-            if (RequestedOperation.COUNT in intent_res.operations
-                    and len(ent.report_candidates) != 1 and not explicit_report_id
+            asked_domain = bool(prior_ctx and prior_ctx.pending_original_question and intent_res.followup_context.is_followup
+                                and default_report_selector.select_report(prior_ctx.pending_original_question).domain_choice)
+            # Several reports for one count: say so. None at all: the report step below says that, or asks "did you mean".
+            # A follow-up keeps its earlier report, so its count is not refused.
+            if (RequestedOperation.COUNT in intent_res.operations and len(ent.report_candidates) > 1
+                    and not explicit_report_id and not asked_domain and not picks_report
+                    and not default_report_selector.select_report(query).domain_choice
+                    and default_report_selector.select_report(query).report_id
+                    not in default_report_selector.missing_value_reports()  # "cells where no EARFCN": NETIQ's own report
                     and not followup_report
                     and not (intent_res.followup_context.is_followup and session_state.last_report_id and ent.circles)):
                 unimplemented_ops.add(RequestedOperation.COUNT)
@@ -1333,7 +1593,7 @@ class ChatService:
                 or ent.cell_ids
                 or (ent.link_ids and lookup != "link_ids")
                 or ent.ip_addresses
-                or ent.technology_conjunction == TechnologyConjunction.AND
+                or (ent.technology_conjunction == TechnologyConjunction.AND and not asked_domain)  # "both": RAN and MW
                 or any(f.field == "missing_concept" for f in ent.filters)
                 or (ent.requested_circle_scope == RequestedCircleScope.ALL and not user.is_admin
                     and len(permitted_circles) > 1 and not (_CIRCLE_WISE_COUNT.search(query) and _ASKS_HOW_MANY.search(query)))
@@ -1465,6 +1725,9 @@ class ChatService:
         except AuthorizationError as err:
             raise PermissionError(str(err)) from err
 
+        if not conds and not carried and followup_report and followup_report == session_state.last_report_id:
+            carried = list(session_state.last_filters.get("columns") or [])  # "now for Delhi": the same condition
+
         # 6. Resolve Report ID (explicit filter > ReportSelector). No default report: if none fits, say so.
         explicit_report_id = (request.filters or {}).get("report_id")
         if explicit_report_id:
@@ -1477,6 +1740,14 @@ class ChatService:
             report_id = followup_report
             rep_meta = self._get_report_meta(report_id)
         else:
+            calc = _calculation_asked(report_question)
+            if calc:  # "hops that can be upgraded": a report's whole list is not the answer
+                return self._selector_reply(
+                    request, session_id, t0, "NO_MATCH",
+                    f"I understood the question, but I can't do {calc} on NETIQ data yet, so I haven't shown any "
+                    "records: they wouldn't match what you asked. Ask for the report itself, like 'MW capacity hops "
+                    "in Bihar', and use the filter box above the table to narrow it down.",
+                    filters={"circle": authorized_circle} if authorized_circle else None)
             site = _SITE_ID.search(report_question)
             if site:  # reports can't be filtered by Site ID yet: never answer with a list of other sites
                 return self._selector_reply(
@@ -1485,6 +1756,22 @@ class ChatService:
                     "records. Please check this site on the NETIQ screen for now.",
                     filters={"circle": authorized_circle} if authorized_circle else None)
             sel = default_report_selector.select_report(report_question)
+            if sel.domain_choice:
+                ready = [c for c in sel.candidate_ids if _can_fetch(c)]
+                if not ready:  # neither can be fetched: asking "which one?" would only lead to a refusal
+                    names = " or ".join(f"'{self._get_report_meta(c).get('name') or c}'" for c in sel.candidate_ids)
+                    return self._selector_reply(
+                        request, session_id, t0, "NO_MATCH",
+                        f"I can't show {names} yet: they aren't switched on in the assistant, because NETIQ's data "
+                        "for them hasn't been checked. Please ask the NETIQ team if you need them.",
+                        filters={"circle": authorized_circle} if authorized_circle else None)
+                if len(ready) == 1:  # only one of RAN and MW/UBR can be fetched: no question to ask
+                    sel = ReportSelectionResult(status="MATCH", report_id=ready[0], candidate_ids=ready)
+                elif _WANTS_BOTH.search(report_question):
+                    return await self._counts_for_each(
+                        request, user, session_id, t0, sel.candidate_ids, authorized_circle, permitted_circles, roles,
+                        report_question, prior_ctx.pending_original_question
+                        if self.enable_hybrid_nlu and prior_ctx and prior_ctx.pending_original_question else report_question)
             report_id = sel.report_id
             rep_meta = self._get_report_meta(report_id) if report_id else {}
             # No report can be fetched for it and it doesn't ask for records: document retrieval answers, and its
@@ -1495,9 +1782,16 @@ class ChatService:
                 asks_for_data = True
             elif sel.status == "NO_MATCH":
                 asks_for_data = bool(_REPORT_DATA_REQUEST.search(report_question)
-                                     or _DEICTIC_DATA_REQUEST.search(report_question))
-            else:
-                asks_for_data = _asks_for_data(report_question, requested_circle or extracted_circles)
+                                     or _DEICTIC_DATA_REQUEST.search(report_question)
+                                     or _ASKS_FOR_A_REPORT.search(report_question))
+            else:  # report words alone ("site inventory") ask for records too, when we ask RAN or MW/UBR
+                asks_for_data = _asks_for_data(report_question, requested_circle or extracted_circles) or (
+                    sel.domain_choice and not _ASKS_ABOUT.search(report_question))
+            guess = _did_you_mean(report_question) if sel.status == "NO_MATCH" and followup_report is None and (
+                _asks_for_data(report_question, requested_circle or extracted_circles)
+                or not _ASKS_ABOUT.search(report_question)) else None
+            if guess:  # "what is the count of enob report": a word we don't know, close to a report's words
+                return self._ask_did_you_mean(request, user, session_id, t0, report_question, guess, nlu_intent_res)
             if (sel.status != "MATCH" or _unavailable_reason(report_id, rep_meta)) and not asks_for_data:
                 return await self._handle_knowledge(request, user, session_id, t0)
             refusal = _rule_refusal(report_question)  # a business word NETIQ can't give: never answer with another report
@@ -1531,7 +1825,7 @@ class ChatService:
             )
 
         # Column names are report metadata, not a request for the first page of live data.
-        if _ASKS_COLUMN_NAMES.search(report_question):
+        if _ASKS_COLUMN_NAMES.search(report_question) and not _COLUMN_COUNT_REQUEST.search(report_question):
             try:
                 definition = load_report_definition(report_id)
                 configured = definition.get("columns", [])
@@ -1581,6 +1875,12 @@ class ChatService:
 
         # 7. Plan the call, check the plan, then make exactly the call that was checked
         report_name = rep_meta.get("name") or report_id
+        column_filters = carried
+        if conds:
+            column_filters, refusal = _condition_filters(report_id, report_name, conds, report_question)
+            if refusal:
+                return self._selector_reply(request, session_id, t0, "NO_MATCH", refusal, report_id=report_id,
+                                            filters={"circle": authorized_circle} if authorized_circle else None)
         # NLU filters first, so the request's own filters win; the plan check drops any the report does not support
         filters = {k: v for k, v in {**nlu_filters, **(request.filters or {})}.items() if k not in _ROUTING_KEYS}
         if authorized_circle:
@@ -1588,13 +1888,14 @@ class ChatService:
 
         # Circle-wise / all-authorized-circle totals are calculated from one NETIQ total per
         # circle. A page's row count is never substituted for the backend total.
-        if _CIRCLE_WISE_COUNT.search(report_question) and _ASKS_HOW_MANY.search(report_question):
+        if _CIRCLE_WISE_COUNT.search(report_question) and _ASKS_HOW_MANY.search(report_question) \
+                and not column_filters:
             return await self._circle_count_reply(
                 request=request, user=user, session_id=session_id, report_id=report_id,
                 report_name=report_name, filters=filters, permitted_circles=permitted_circles,
                 roles=roles, t0=t0,
             )
-        if _COLUMN_COUNT_REQUEST.search(report_question):
+        if _COLUMN_COUNT_REQUEST.search(report_question) and not column_filters:
             return await self._column_count_reply(
                 request=request, user=user, session_id=session_id, report_id=report_id,
                 report_name=report_name, circle=authorized_circle, filters=filters,
@@ -1615,7 +1916,10 @@ class ChatService:
                 filters=applied_filters,
                 page=page_num,
                 size=page_size,
+                column_filters=column_filters,
             )
+            if column_filters:  # kept with the answer: "next page" and "now for Delhi" ask with them again
+                applied_filters = {**applied_filters, "columns": column_filters}
             page_result = await self.retrieval.get_single_page(
                 query=report_query,
                 user_permitted_circles=permitted_circles,
@@ -1677,20 +1981,36 @@ class ChatService:
         where = f" in {circle_name(source_ref.circle)}" if source_ref.circle else ""
         vendor = applied_filters.get("vendor") if isinstance(applied_filters.get("vendor"), str) else None
         only = f" (only {vendor})" if vendor else ""
+        if column_filters:
+            only += " where " + " and ".join(describe(f) for f in column_filters)
         n = total_records if total_records is not None else len(rows)
         shown = _shown_rows(page_num, page_size, len(rows))
+        typed = [f for f in column_filters
+                 if f["operator"] == "EQUALS" and not f.get("date") and not _NUMBER.fullmatch(str(f["value"]))]
         if not rows:
             answer = (f"I found no records in {report_name}{where}{only}. "
-                      + ("Try it without the vendor, or for another circle." if vendor else "Try another circle or a related report."))
+                      + (f"NETIQ matches {typed[0]['header']} letter for letter: check the spelling and the capital "
+                         "letters as NETIQ shows them." if typed else
+                         "Try a wider date range." if any(f.get("date") for f in column_filters) else
+                         "Try it without the vendor, or for another circle." if vendor else
+                         "Try another circle or a related report."))
         elif total_records is not None and _ASKS_HOW_MANY.search(report_question):
             answer = (f"There are {total_records:,} records in {report_name}{where}{only}. "
                       + (f"Here are {shown}." if total_records > len(rows) else "Here they are."))
         elif n > len(rows):
             answer = f"Here's {report_name}{where}{only}: {n:,} records in total. Showing {shown} below."
+        elif _only_zeros(rows):  # 16 Dec server: the daily change summary was all zeros, shown as if it were data
+            answer = (f"Every number in {report_name}{where}{only} is 0: NETIQ has no data for it yet. "
+                      "Please check on the NETIQ screen, or ask the NETIQ team when it will be filled.")
         elif n == 1:  # a summary, a site map: one row needs no count
             answer = f"Here's {report_name}{where}{only}."
         else:
             answer = f"Here's {report_name}{where}{only}: {n:,} record{'' if n == 1 else 's'}."
+        if rows and _ASKS_TYPES.search(report_question):  # the record count is not the number of types
+            answer = (f"I can't count the different types yet. {report_name}{where}{only} has {n:,} records; "
+                      f"here are {shown}.")
+        if rep_meta.get("answer_says"):  # said in the answer itself, e.g. "LAC is a 2G value" (catalog.yaml)
+            answer = f"{answer} {rep_meta['answer_says']}"
 
         warnings: list[str] = list(plan.warnings)  # e.g. a filter this report does not support
         if source_ref.mode == "MOCK":
@@ -1757,6 +2077,60 @@ class ChatService:
             limitations=warnings,
         )
 
+    async def _counts_for_each(
+        self, request: ChatRequest, user: UserContext, session_id: str, t0: float, report_ids: list[str],
+        circle: str | None, permitted_circles: list[str], roles: list[str], report_question: str, asked_question: str,
+    ) -> ChatResponse:
+        """'Both' to "RAN, MW/UBR, or both?": each report's total from NETIQ and their sum. One page of each.
+        Lists of name and count (audit insights) are shown together instead: a sum of their rows means nothing."""
+        lists = all(((load_report_definition(r) or {}).get("response_mapping") or {}).get("entry_columns")
+                    for r in report_ids)
+        parts, metrics, total, rows = [], [], 0, []
+        for rid in report_ids:
+            name = self._get_report_meta(rid).get("name") or rid
+            step = ExecutionStep(step_id="step_1", tool="report_retrieval", report_id=rid, parameters={
+                "circle": circle, "filters": {"circle": circle} if circle else {},
+                "page": 0, "size": self.retrieval.default_page_size})
+            try:
+                params = self._checked_plan(PlanIntent.REPORT_QUERY, circle, [step], user, permitted_circles,
+                                            roles).steps[0].parameters
+                page = await self.retrieval.get_single_page(
+                    query=ReportQuery(report_id=rid, circle=circle, filters=params["filters"], page=0, size=params["size"]),
+                    user_permitted_circles=permitted_circles, correlation_id=request.request_id)
+            except CircleRequiredError as err:  # the next short reply ("bihar") answers it, still for both
+                reply = self._report_error(err, request, session_id, rid, name, t0)
+                self._remember_question_asked(user.username, session_id, report_question, reply.answer)
+                return reply
+            except _REPORT_ERROR_TYPES as err:
+                log.warning("report_call_failed", extra={"report_id": rid, "error_type": type(err).__name__,
+                                                         "request_id": request.request_id})
+                parts.append(f"'{name}': I couldn't get it right now.")
+                continue
+            if lists:
+                rows += [{"domain": self._get_report_meta(rid).get("domain") or rid, **row} for row in page.data]
+                continue
+            n = page.pagination.totalRecords if page.pagination.totalRecords is not None else len(page.data)
+            total += n
+            parts.append(f"'{name}': {n:,} record{'' if n == 1 else 's'}.")
+            metrics.append(MetricCard(label=name, value=n))
+        where = f" in {circle_name(circle)}" if circle else ""
+        if lists:
+            names = " and ".join(f"'{self._get_report_meta(r).get('name') or r}'" for r in report_ids)
+            answer = " ".join([f"Here are {names}{where} together.", *parts])
+        else:
+            metrics.append(MetricCard(label="Total", value=total))
+            answer = ("I can't count the different types yet. " if _ASKS_TYPES.search(report_question) else "") \
+                + f"Records{where}: " + " ".join(parts) + f" Total: {total:,} records. Name one of them to see its records."
+        default_result_store.update_session(session_id=session_id, owner_username=user.username,
+                                            user_question=request.query, assistant_answer=answer)
+        self._remember_question_asked(user.username, session_id, asked_question, answer)  # "mw" then opens that one
+        return ChatResponse(
+            request_id=request.request_id, session_id=session_id, status="SUCCESS", intent="REPORT",
+            agent="REPORT_AGENT", answer=answer, metrics=metrics, applied_filters={"circle": circle} if circle else {},
+            table=TablePayload(columns=_build_columns(rows), rows=rows) if rows else None, structured_data=rows or None,
+            mode=settings.netiq_api_mode.value, execution_time_ms=int((time.perf_counter() - t0) * 1000),
+        )
+
     async def _handle_knowledge(
         self,
         request: ChatRequest,
@@ -1764,17 +2138,12 @@ class ChatService:
         session_id: str,
         t0: float,
     ) -> ChatResponse:
-        history = request.history or None  # explicit UI history has priority
-        if not history:
-            try:
-                prior_state = default_result_store.get_or_create_session(session_id, user.username)
-                prior_messages = prior_state.messages[-8:]
-                if prior_messages:
-                    history = "\\n".join(
-                        f"{m.get('role', 'user')}: {m.get('content', '')}" for m in prior_messages
-                    )
-            except Exception:
-                log.debug("knowledge_history_unavailable", exc_info=True)
+        history = request.history or None  # the chat route sends it for a follow-up only (session history policy)
+        if not history:  # a caller that sends none (/v1/chat): the same follow-up rule, on this chat's own turns
+            turns = [SimpleNamespace(role=m.get("role", "user"), content=m.get("content", ""), meta={})
+                     for m in default_result_store.get_or_create_session(session_id, user.username).messages]
+            followup = history_for_question(request.query, turns)
+            history = followup if followup != NO_HISTORY else None
         try:
             # The search is CPU work (embedding, reranker); in a worker thread it no longer blocks the server
             # for everyone else while it runs.
@@ -2079,6 +2448,16 @@ class ChatService:
             r for r in prev.rows
             if any(filter_term in str(v).lower() for v in r.values() if v is not None)
         ]
+
+        # "only Nokia" on records that hold no vendor (16 Dec server: 4G cells): searching them can only find 0
+        if not filtered_rows and filter_term in _CANONICAL_VENDORS and not any(
+                v for r in prev.rows for k, v in r.items() if "vendor" in k.lower()):
+            answer = (f"The records of '{prev.report_name}' don't say which vendor they belong to, and NETIQ can't "
+                      f"filter them by vendor yet, so I can't show only {_CANONICAL_VENDORS[filter_term]}.")
+            default_result_store.update_session(session_id=session_id, owner_username=user.username,
+                                                user_question=request.query, assistant_answer=answer)
+            return self._selector_reply(request, session_id, t0, "NO_MATCH", answer, report_id=prev.report_id,
+                                        filters=prev.applied_filters)
 
         new_filters = dict(prev.applied_filters)
         new_filters["followup_filter"] = filter_term

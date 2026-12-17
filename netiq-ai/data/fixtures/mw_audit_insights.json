@@ -1,0 +1,11 @@
+{
+  "success": true,
+  "summary": {},
+  "auditInsight": {
+    "Orphan Nodes": 940,
+    "Non-Matched Freq. HOP": 315,
+    "Missing Txn Links": 122,
+    "Duplicate Node": 18,
+    "Orphan Tnx Links": 0
+  }
+}

@@ -55,6 +55,33 @@ async def test_a_new_circle_for_the_same_report_in_other_words(follow_up, circle
     assert reply.status == "SUCCESS" and reply.report_id == "RAN_ENODEB" and reply.applied_filters.get("circle") == circle
 
 
+# Server, 17 Dec: "now give for only bihar circle" after the eNodeB count went to the help documents
+@pytest.mark.anyio
+@pytest.mark.parametrize("follow_up", [
+    "now give for only bihar circle", "now give for bihar", "only bihar", "now only bihar circle", "just bihar",
+    "give me only bihar", "bihar only", "sirf bihar", "now give me for bihar circle data", "show only bihar circle",
+])
+async def test_a_circle_with_everyday_words_asks_netiq_again_for_the_last_report(follow_up):
+    _, _, (first, reply) = await _chat("give me the count of enodeb RAN site report", follow_up)
+    assert first.status == "SUCCESS" and first.report_id == "RAN_ENODEB"
+    assert reply.status == "SUCCESS" and reply.report_id == "RAN_ENODEB"
+    assert reply.applied_filters.get("circle") == "BR" and "followup_filter" not in reply.applied_filters
+
+
+@pytest.mark.anyio
+async def test_only_a_circle_outside_the_users_login_is_refused():
+    service, session, (first,) = await _chat("Show eNodeB in BR circle", user=MULTI)
+    assert first.status == "SUCCESS"
+    with pytest.raises(PermissionError, match="circle 'MH'"):
+        await service.process_chat(ChatRequest(query="only MH", session_id=session), MULTI)
+
+
+@pytest.mark.anyio
+async def test_a_new_report_with_a_circle_after_an_answer_is_a_new_question():
+    _, _, (_, reply) = await _chat("give me the count of enodeb RAN site report", "give me ghost nodes in bihar")
+    assert reply.report_id == "RAN_GHOST_NODE" and reply.applied_filters.get("circle") == "BR"
+
+
 @pytest.mark.anyio
 @pytest.mark.parametrize("count_question", ["how many are there", "how many records?", "show total count", "what is the total?"])
 async def test_how_many_after_an_answer_gives_its_total_without_a_new_call(count_question):

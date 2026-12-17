@@ -1,0 +1,65 @@
+id: MW_AUDIT_INSIGHTS
+name: MW - Audit Insights
+description: NETIQ's top microwave (Txn) audit issues and how many records each one hits (duplicate nodes, orphan RAN sites, orphan links or nodes, missing links, frequency or channel mismatches) - the MW side of "Critical anomalies".
+domain: MW
+report_code: audit-insights-txn
+file_path: configs/reports/mw/mw_audit_insights.yaml
+source_provenance:
+  worksheet: null
+  row_number: null
+  source_evidence: MwDashboardService.getTop5Insights(auditSummary) -> DashboardVo.auditInsight (NETIQ Java, 20 Nov build)
+  notes: Same call as the MW Txn dashboard (GET /api/dashboard/Txn); only its auditInsight part, an object of issue name to count. On the local NETIQ a Redis miss took minutes.
+verification:
+  report_identity: SOURCE_DERIVED
+  api_method_path: SOURCE_DERIVED
+  field_mapping: SOURCE_DERIVED
+  request_parameters: SOURCE_DERIVED
+  response_schema: UNVERIFIED
+  pagination: UNVERIFIED
+  business_rules: UNVERIFIED
+  authorization: UNVERIFIED
+api:
+  method: GET
+  path: /api/dashboard/Txn
+  path_template: /api/dashboard/Txn
+  request_dto: Query parameters circle, vendor (domain, project, subcategory not used)
+  paged: false
+  page_size: 50
+  read_only: true
+  production_eligible: false
+  verification_status: UNVERIFIED
+  controller: DashboardController.java
+columns:
+- ui_column_id: issue
+  ui_header: Audit Issue
+  dto_accessor: issue
+  db_column_name: null
+  data_type: null
+  verification_status: SOURCE_DERIVED
+- ui_column_id: count
+  ui_header: Records
+  dto_accessor: count
+  db_column_name: null
+  data_type: null
+  verification_status: SOURCE_DERIVED
+filters:
+- name: circle
+  type: string
+  required: false
+  guidance: Server-side circle scope
+response_mapping:
+  # auditInsight is one object {"Duplicate Node": 15, "Orphan Nodes": 240, ...}: each key becomes one row (issue, count)
+  rows_path: auditInsight
+  entry_columns: [issue, count]
+  total_path: pagination.totalRecords
+  page_path: pagination.page
+  size_path: pagination.size
+  has_next_path: hasNext
+  status_path: success
+  error_path: message
+  data_version_path: null
+  data_as_of_path: null
+  field_aliases: {}
+  only_listed_columns: true
+circle_scope: server_side
+empty_result_message: No Data Found!!

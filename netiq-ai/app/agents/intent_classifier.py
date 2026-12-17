@@ -211,10 +211,13 @@ _CIRCLE_ANSWER_RE = re.compile(r"^(?:in\s+|for\s+)?(.+?)(?:\s+circles?)?\s*[.?!]
 _LIST_SPLIT_RE = re.compile(r"\s*(?:,|&|\band\b)\s*", re.IGNORECASE)
 # A new circle for the last report: "and for MH", "now UP East", "DL too", "MH"
 # "now delhi", "show delhi too", Hinglish "ab delhi ke dikhao" (ab = now, ke = of, dikhao = show)
-_CIRCLE_FOLLOWUP_RE = re.compile(r"^(?:(?:and|now|also|then|show|ab|aur)\s+)*(.+?)"
-                                 r"(?:\s+(?:too|also|as\s+well|ke|ka|ki|ka\s+bhi|ke\s+bhi|bhi|dikhao|dikha\s+do))*\s*[.?!]*$",
+# "now give for only bihar circle", "just bihar", "bihar only", "sirf bihar" (sirf, bas = only)
+_CIRCLE_FOLLOWUP_RE = re.compile(r"^(?:(?:and|now|also|then|show|give|get|me|for|in|only|just|ab|aur|sirf|bas)\s+)*(.+?)"
+                                 r"(?:\s+(?:too|also|as\s+well|only|data|records?|report|ke|ka|ki|ka\s+bhi|ke\s+bhi|bhi"
+                                 r"|dikhao|dikha\s+do))*\s*[.?!]*$",
                                  re.IGNORECASE)
 _ORDINALS = {"first": 0, "1st": 0, "1": 0, "second": 1, "2nd": 1, "2": 1, "third": 2, "3rd": 2, "3": 2, "last": -1}
+_YES = {"yes", "y", "yeah", "yep", "ya", "haan", "han", "ha", "ji", "haan ji", "correct", "right", "sure", "yes please"}
 
 
 def _is_circle(text: str) -> bool:
@@ -234,11 +237,18 @@ def _is_circle_followup(text: str) -> bool:
     return bool(m) and _is_circle_answer(m.group(1))
 
 
+def is_yes(text: str) -> bool:
+    """A bare "yes" / "haan" / "Yes." and nothing else."""
+    return " ".join(text.lower().strip(" .?!").split()) in _YES
+
+
 def offered_report_named(text: str, asked: str | None) -> str | None:
     """The report, quoted in our "Which one do you mean?" question, that a reply names: 'Capacity hop', 'the 4G one', 'second'."""
     names = re.findall(r"'([^']+)'", asked or "")
     reply = re.sub(r"^(?:the|option|number|no\.?)\s+|\s+(?:one|report|option)$", "",
                    " ".join(text.lower().strip(" .?!").split()))
+    if reply in _YES and len(names) == 1:  # "Did you mean 'RAN - eNodeB'?" "yes"
+        return names[0]
     if reply in _ORDINALS and len(names) > 1:
         i = _ORDINALS[reply]
         return names[i] if i < len(names) else None

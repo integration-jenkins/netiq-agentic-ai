@@ -20,7 +20,7 @@ USER = UserContext(username="real_qs", permitted_circles=["*"])
     ("frequency mismatch hops in bihar", "MW_NON_MATCHED_FREQUENCY"),
     ("hop type mismatch in bihar", "MW_NON_MATCHED_HOP_TYPE"),
     ("need the 4G eNodeB list of BR", "RAN_ENODEB"),
-    ("how many nodes are there in bihar", "RAN_NODE_INVENTORY"),
+    ("how many ran nodes are there in bihar", "RAN_NODE_INVENTORY"),  # no domain named: asked (test_domain_choice)
     ("nodes without cells in bihar", "NH_NODES_NO_CELL"),
     ("which nodes were updated in bihar", "DASH_UPDATED_NODES"),
     ("mapping rule check results bihar", "AUDIT_MAPPING_RULES"),
@@ -35,8 +35,8 @@ USER = UserContext(username="real_qs", permitted_circles=["*"])
     ("4g enodeb cells in bihar", "RAN_CELL_4G"),
     ("show updated cells in bihar", "DASH_UPDATED_CELLS"),
     ("show ran node inventory", "RAN_NODE_INVENTORY"),
-    ("ip inventory bihar", "RAN_IP_INVENTORY"),
-    ("site inventory bihar", "RAN_SITE_INVENTORY"),
+    ("ran ip inventory bihar", "RAN_IP_INVENTORY"),
+    ("ran site inventory bihar", "RAN_SITE_INVENTORY"),
 ])
 def test_everyday_words_pick_the_right_report(q, report):
     assert default_report_selector.select_report(q).report_id == report
@@ -135,7 +135,7 @@ async def test_dependent_sites_asks_for_a_node_id_when_given_a_site_id():
 @pytest.mark.anyio
 async def test_how_many_leads_with_the_total_and_keeps_the_table():
     svc = chat_service_without_model()
-    count = await _ask(svc, "s-real-count", "how many nodes are there in bihar")
+    count = await _ask(svc, "s-real-count", "how many ran nodes are there in bihar")
     assert count.answer.startswith("There are ") and "records in RAN - Node Inventory in Bihar" in count.answer
     assert count.table and count.table.rows
     hinglish = await _ask(svc, "s-real-count2", "bihar mein kitne ghost nodes hai")

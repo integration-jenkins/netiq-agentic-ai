@@ -13,8 +13,11 @@ from src.settings.loader import load_catalog_config, load_report_definition
 
 
 def _request_key(report_id):
-    api = load_report_definition(report_id)["api"]
-    return api["method"], api["path"], api.get("node_type"), json.dumps(api.get("body_extra") or {}, sort_keys=True)
+    report = load_report_definition(report_id)
+    api = report["api"]
+    # The same call may serve two reports that read different parts of NETIQ's reply (dashboard tiles, audit insights)
+    rows_path = (report.get("response_mapping") or {}).get("rows_path")
+    return api["method"], api["path"], api.get("node_type"), json.dumps(api.get("body_extra") or {}, sort_keys=True), rows_path
 
 
 def test_no_two_callable_reports_send_the_same_request():
@@ -60,3 +63,43 @@ async def test_node_report_sends_the_node_type_at_the_top_of_the_body(monkeypatc
     await client.close()
     assert sent[0].get("nodeType") == node_type
     assert "nodeType" not in sent[0]["filters"]
+
+
+# A report switched on while NETIQ had nothing in any circle (verify_live_apis `checked_empty`) may say "none";
+# records NETIQ sends later were never checked (circle, columns), so they are not shown.
+@pytest.mark.anyio
+@pytest.mark.parametrize("rows, shown", [
+    ([], True),
+    ([{"total": 0, "missing": 0}], True),  # a summary of zeros
+    ([{"nodeId": "N1", "circle": "DL"}], False),
+])
+async def test_a_report_switched_on_while_empty_never_shows_unchecked_records(monkeypatch, rows, shown):
+    from src.adapters.netiq_http.client import NeedsRecheckError
+
+    def switched_on_while_empty(rid):
+        report = load_report_definition(rid)
+        return {**report, "api": {**report["api"], "verification_status": "VERIFIED", "production_eligible": True,
+                                  "checked_empty": True}}
+    monkeypatch.setattr(client_mod, "load_report_definition", switched_on_while_empty)
+
+    def netiq(request):
+        return httpx.Response(200, json={"success": True, "data": rows, "total": len(rows)})
+
+    client = NetIQHttpClient(mode=ApiMode.LIVE, transport=httpx.MockTransport(netiq))
+    client.allowlist_policy.evaluate = lambda method, path, mode: {"read_only": True}
+    try:
+        if shown:
+            page = await client.execute_report_query(ReportQuery(report_id="DASH_CELLS_MISSING_LAC", circle="DL"))
+            assert page.data == rows
+        else:
+            with pytest.raises(NeedsRecheckError):
+                await client.execute_report_query(ReportQuery(report_id="DASH_CELLS_MISSING_LAC", circle="DL"))
+    finally:
+        await client.close()
+
+
+def test_unchecked_records_get_a_plain_reply_asking_for_a_fresh_check():
+    from app.orchestrator.chat_service import _REPORT_ERRORS
+    from src.adapters.netiq_http.client import NeedsRecheckError
+    text = next(t for cls, _, t in _REPORT_ERRORS if isinstance(NeedsRecheckError("x"), cls))
+    assert "live check" in text and "{name}" in text

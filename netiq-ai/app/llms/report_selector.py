@@ -30,6 +30,7 @@ class ReportSelectionResult(BaseModel):
     candidate_ids: list[str] = Field(default_factory=list)
     supported_filters: list[str] = Field(default_factory=list)
     explanation: str = ""
+    domain_choice: bool = False  # the same data in RAN and MW/UBR, and the question names neither: ask which (or both)
 
 
 # Same meaning, one spelling.
@@ -37,6 +38,10 @@ _ALIASES = {
     "microwave": "mw", "enb": "enodeb", "gnb": "gnodeb", "lte": "4g", "gsm": "2g", "ips": "ip",
     "imputed": "imputation", "latlong": "gps", "gw": "gateway",
     "stitch": "stitching", "stitched": "stitching", "unstitched": "stitching",
+    "mplane": "m plane", "cplane": "c plane", "uplane": "u plane",  # "M-Plane" written without the hyphen
+    # NETIQ's screen names: "TXN Node Validator", "Non-Matched Freq. HOP", "Non-Matched Channel BW. HOP", "Orphan Tnx Links"
+    "validator": "validation", "freq": "frequency", "bw": "bandwidth", "tnx": "txn",
+    "erfcn": "earfcn",  # a common misspelling (the NETIQ team's questionnaire)
 }
 # Words that never decide the report.
 _GENERIC = {
@@ -59,13 +64,15 @@ _EXTRA_WORDS: dict[str, tuple[str, ...]] = {
     "AI_RAN_GPS_IMPUTATION": ("lat long", "missing gps"),
     "NETWORK_CHANGE_DETAILS": ("changed", "added", "removed", "name change"),
     "MW_CONFIGURATION_VALIDATION": ("modulation", "channel spacing"),
+    "MW_PLANNED_VS_CONFIGURED": ("w r t planned", "wrt planned", "against planned", "than planned", "from planned",
+                                 "compared to planned"),  # "hops running on low capacity w.r.t planned"
     "MW_TXN_DASHBOARD": ("transmission dashboard",),
     "AUDIT_HARDWARE_HEALTH": ("hardware health",),  # "health" alone is not a network word
-    "MW_TXN_ORPHAN_NODES": ("mw orphan node", "txn orphan node"),
+    "MW_TXN_ORPHAN_NODES": ("mw orphan node", "txn orphan node", "txn orphan"),  # "txn orphan": beats "orphan node"
     "MW_NON_MATCHED_CHANNEL_BANDWIDTH": ("non matched channel bandwidth", "bandwidth mismatch", "mismatched bandwidth"),  # without "hop" too
     "NH_NODES_MISSING_NAME": ("no name", "without name", "without a name", "unnamed node", "name missing", "missing name"),  # "orphan nodes" alone: the RAN ghost nodes
     "MW_NON_MATCHED_FREQUENCY": ("frequency mismatch", "mismatched frequency"),
-    "MW_NON_MATCHED_HOP_TYPE": ("hop type mismatch", "mismatched hop type"),
+    "MW_NON_MATCHED_HOP_TYPE": ("hop type mismatch", "mismatched hop type", "non matched hop"),  # "TXN Non Matched Hop"
     "NH_NODES_NO_CELL": ("without cell", "without any cell", "no cell"),
     "DASH_UPDATED_NODES": ("node were updated", "node got updated", "node updated"),
     "AUDIT_MAPPING_RULES": ("mapping rule",),
@@ -77,7 +84,8 @@ _EXTRA_WORDS: dict[str, tuple[str, ...]] = {
     "DASH_UPDATED_CELLS": ("updated 2g cell", "updated 4g cell", "updated 5g cell"),
     "DASH_REMOVED_CELLS": ("removed 2g cell", "removed 4g cell", "removed 5g cell"),
     # Everyday wordings of report names ("IPs without gateway", "4G duplicate cells", no "audit")
-    "NH_DEGRADED_RSL_LINKS": ("degraded rsl", "rsl degraded", "low rsl"),
+    "NH_DEGRADED_RSL_LINKS": ("degraded rsl", "rsl degraded", "low rsl", "bad rsl", "poor rsl", "weak rsl"),
+    "AUDIT_DUPLICATE_IP": ("duplicate ip", "ip duplicate"),
     "NH_IP_MISSING_GATEWAY": ("without gateway", "no gateway"),
     "NH_IP_MISSING_VLAN": ("without vlan", "no vlan"),
     "DASH_STANDALONE_SITES": ("standalone site",),
@@ -87,11 +95,33 @@ _EXTRA_WORDS: dict[str, tuple[str, ...]] = {
     "AUDIT_DUPLICATE_2G_CELL": ("2g duplicate cell", "duplicate 2g cell"),
     "AUDIT_DUPLICATE_4G_CELL": ("4g duplicate cell", "duplicate 4g cell"),
     "AUDIT_DUPLICATE_5G_CELL": ("5g duplicate cell", "duplicate 5g cell"),
+    # NETIQ's own smart shortcuts on its home screen, worded as NETIQ words them
+    "RAN_AUDIT_INSIGHTS": ("critical anomalies", "anomalies", "anomaly", "audit insight", "top audit issue"),
+    "MW_AUDIT_INSIGHTS": ("critical anomalies", "anomalies", "anomaly", "audit insight", "top audit issue"),
+    "AUDIT_GPS_ACCURACY": ("missing gps coordinate", "gps coordinate"),
+    "AUDIT_DUPLICATE_NODE": ("duplicate node id", "duplicate node ids", "ran duplicate node"),
+    # NETIQ's own names for a report, from its screens and its RAN data description, where they differ from ours
+    "MW_UBR_NODE_INVENTORY": ("transmission node",),  # "Transmission Node Report"
+    "AUDIT_MISSING_REMARKS": ("missing remark",),  # "Missing Remarks Report"
+    "AUDIT_MISSING_FIELDS": ("missing field detector",),  # NETIQ's name only: "missing fields" alone is in other questions
+    "AUDIT_IP_VALIDATION": ("ip address validation",),  # "IP Address Validator"
 }
 _DEFAULT_DOMAIN_WORD = "ran"  # a question that names no domain means RAN, so "ran" missing from it is no penalty
+# ...except for data both RAN and MW/UBR hold: then the question that names neither domain asks "RAN, MW/UBR or both?"
+_RAN_AND_MW = {
+    "RAN_NODE_INVENTORY": "MW_UBR_NODE_INVENTORY", "RAN_BOARD_HARDWARE": "MW_UBR_BOARD_HARDWARE",
+    "RAN_IP_INVENTORY": "MW_UBR_IP_INVENTORY", "RAN_SITE_INVENTORY": "MW_UBR_SITE_INVENTORY",
+    "AUDIT_DUPLICATE_NODE": "MW_DUPLICATE_NODE_AUDIT", "RAN_AUDIT_INSIGHTS": "MW_AUDIT_INSIGHTS",
+}
+_MW_AND_RAN = {mw: ran for ran, mw in _RAN_AND_MW.items()}  # "duplicate nodes" alone lands on the MW one
+_NAMES_A_DOMAIN = {"ran", "mw", "ubr", "txn", "transmission", "link", "hop", "2g", "3g", "4g", "5g", "enodeb", "gnodeb",
+                   "bts", "nodeb", "sran", "cell", "ftth", "wireline", "olt", "ont"}
+# "Cells Missing LAC" matches only as that phrase: "cells ARE missing lac", "cells without lac" name it too
+_MISSING_FIELD = re.compile(r"^(?:cell|node|ip|hardware) missing (.+)$")
 # A summary-only report (catalog `summary_only: true`) answers only questions that ask for a summary.
 _SUMMARY_WORDS = re.compile(r"\b(summary|summaries|overview|overall|stats?|statistics|kpis?)\b")
 _MIN_SCORE = 2.0  # below this the best report is a guess, not a match
+_NON_MATCHED = ("MW_NON_MATCHED_FREQUENCY", "MW_NON_MATCHED_HOP_TYPE", "MW_NON_MATCHED_CHANNEL_BANDWIDTH")
 # Word weights use the catalog size they were tuned on, not the current one: a bigger catalog would make every word
 # heavier and push one-word questions ("show nodes") over _MIN_SCORE. New reports still make the words they share lighter.
 _WEIGHT_BASE = 61
@@ -150,6 +180,11 @@ class ReportSelector:
                 phrase = " ".join(_words(catalog[rep_id].get("name", "").split(" - ", 1)[-1]))
                 name_words[rep_id] = {phrase}
                 keys[rep_id] = {phrase} | {" ".join(_words(e)) for e in _EXTRA_WORDS.get(rep_id, ())}
+                field = _MISSING_FIELD.match(phrase)
+                if field:
+                    keys[rep_id] |= {f"missing {field[1]}", f"without {field[1]}", f"no {field[1]}"}
+                if " with no " in phrase:  # "Sites With No GPS": "sites without gps" too
+                    keys[rep_id].add(phrase.replace(" with no ", " without "))
                 phrases.add(phrase)  # its _EXTRA_WORDS hints keep the usual weight
             # Summary-only and phrase-only reports don't make other reports' words rarer: they count only for words
             # no other report has.
@@ -167,6 +202,12 @@ class ReportSelector:
                 weight[p] = sum(weight.get(w, math.log(_WEIGHT_BASE)) for w in p.split())
             self._index = (name_words, keys, weight)
         return self._index
+
+    def missing_value_reports(self) -> set[str]:
+        """NETIQ's reports about missing values ("nodes without name", "cells missing TAC"): a question that picks one
+        asks for that report, not for an "is empty" condition on another report."""
+        _, keys, _ = self._get_index()
+        return {rep for rep, k in keys.items() if any(re.search(r"\b(?:missing|without|no)\b", w) for w in k)}
 
     def select_report(self, query: str) -> ReportSelectionResult:
         """Deterministically match user query to verified report in catalog."""
@@ -190,6 +231,15 @@ class ReportSelector:
                 status="AMBIGUOUS", candidate_ids=candidates,
                 explanation=f"The question fits several reports: {candidates}.",
             )
+
+        # Settings that differ between a hop's two ends: NETIQ checks frequency, hop type and channel bandwidth in
+        # three reports. A question naming several of them (or none) asks which one.
+        if re.search(r"\bmismatch|\bnon[\s-]?matched\b", q) and re.search(r"\b(?:a\s*(?:and|&|/)\s*z|both)\s+ends?\b", q):
+            kinds = [r"\bfrequenc", r"\bhop\s+type\b", r"\bchannel\s+(?:width|bandwidth|bw|spacing)\b|\bbandwidth\b"]
+            if sum(bool(re.search(k, q)) for k in kinds) != 1:
+                candidates = [c for c in _NON_MATCHED if c in catalog]
+                return ReportSelectionResult(status="AMBIGUOUS", candidate_ids=candidates,
+                                             explanation=f"The question fits several reports: {candidates}.")
 
         name_words, keys, weight = self._get_index()
         q_words = _words(re.sub(r"\bend[\s-]*to[\s-]*end\b", "e2e", q))  # "end" and "to" alone are filler words
@@ -228,6 +278,14 @@ class ReportSelector:
             return ReportSelectionResult(
                 status="AMBIGUOUS", candidate_ids=tied,
                 explanation=f"The question fits several reports equally: {tied}.",
+            )
+
+        pair = _RAN_AND_MW.get(top_id) or _MW_AND_RAN.get(top_id)
+        if pair in catalog and not q_set & _NAMES_A_DOMAIN:
+            ran_mw = [top_id, pair] if top_id in _RAN_AND_MW else [pair, top_id]
+            return ReportSelectionResult(
+                status="AMBIGUOUS", candidate_ids=ran_mw, domain_choice=True,
+                explanation=f"RAN and MW/UBR both hold this and the question names neither: {ran_mw}.",
             )
 
         matched_rep = catalog[top_id]

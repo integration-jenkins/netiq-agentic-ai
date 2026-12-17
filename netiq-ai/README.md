@@ -819,3 +819,163 @@ The chatbot can now answer report questions with real data from NETIQ instead of
   - For the Java team: the daily change summary's dates, day-on-day changes and date filter are not built yet in NETIQ.
 
 Files: `src/adapters/netiq_http/client.py`, `src/adapters/netiq_http/response_adapters.py`, `src/security/authentication.py`, `app/orchestrator/chat_service.py`, new `scripts/verify_live_apis.py`, report setups in `configs/reports/`, `configs/allowed_apis.yaml`, `.env.example`, `deploy/SERVER_PREREQUISITES.md`, `tests/conftest.py`, `app/orchestrator/planner.py`, `src/security/sql_guard.py`, `src/security/circle_access.py`, `app/orchestrator/intent_understanding.py`, `app/agents/intent_classifier.py`, `app/agents/semantic_classifier.py`, `configs/models.yaml`, `src/settings/env.py`, `ui/streamlit/config.py`, `src/adapters/llm/provider.py`, `src/schemas/metadata.py`, `src/session/chat_summary.py`, `src/session/result_store.py`, `src/api/routes/conversations.py`, `src/api/routes/export.py`, `src/tools/export/excel.py`, `configs/limits.yaml`, `scripts/generate_report_metadata.py`, `app/knowledge/retrieval/reranker.py`, `app/knowledge/retrieval/retrieval_pipeline.py`, `tests/datasets/orchestrator_testset.jsonl`, `data/benchmarks/netiq_questions_dataset.json`, new `data/fixtures/ai_daily_change_summary.json`. New tests: `tests/unit/test_netiq_live_request.py`, `test_netiq_live_reply.py`, `test_verify_live_apis.py`, `test_circle_codes.py`, `tests/workflow/test_node_type_and_vendor_questions.py`, `tests/workflow/test_conversation_turns.py`, `tests/workflow/test_netiq_export.py`, `tests/workflow/test_api_first_routing.py`; updated: `tests/workflow/test_orchestrator_testset.py`, `tests/workflow/test_report_choice.py`, `tests/workflow/test_conversation_api.py`, `tests/unit/test_semantic_classifier.py`, `tests/unit/test_session_memory.py`, `tests/integration/test_chat_nlu_integration.py`, `tests/workflow/test_report_call_errors.py`, `tests/security/test_live_gate.py`, `tests/benchmark/test_netiq_benchmark_dataset.py`.
+
+## Chat Fixes From Server Testing (15 Dec)
+
+What we changed after the first tests on the server with live NETIQ data:
+
+- **"RAN, MW/UBR, or both?"** Nodes, boards, IPs and sites exist in both RAN and MW/UBR. A question that names neither, such as "what is the count of total nodes" or "show boards", used to answer with RAN only. Now the chatbot asks: *"Do you want 'RAN - Node Inventory', 'MW / UBR - Node Inventory', or both?"*
+  - Reply **RAN** or **MW**: that report opens.
+  - Reply **both**: each count and the total, for example "'RAN - Node Inventory': 1,200 records. 'MW / UBR - Node Inventory': 300 records. Total: 1,500 records." (made-up numbers) Then name one of them to see its records.
+  - If the login covers several circles, it asks for the circle next and still gives both counts.
+  - A question that names a domain ("ran nodes", "mw nodes in bihar", "4G cells") is not asked again.
+  - If only one of the two can be fetched (in LIVE mode, the other has not passed the live check yet), it opens that one without asking.
+  - If neither can be fetched yet, it says so straight away instead of asking (server test: it asked about boards, then refused MW/UBR because that report has not passed the live check).
+- **"How many types of boards?"** The chatbot can't count the different types yet. It now says so plainly and shows the board records, instead of giving the record count as if it were the number of types.
+- **Everyday wording now finds the right report:**
+  - "duplicate ip" opens the RAN Duplicate IP Audit (it opened an MW report before).
+  - "bad rsl", "poor rsl" and "weak rsl" open MW Degraded RSL Links.
+  - "which cells are missing lac", "cells without earfcn", "sites without gps": a word in the middle or "without" no longer breaks the match.
+  - "mplane", "cplane" and "uplane" without the hyphen are understood.
+  - "5G sites with missing gateway IP" now opens the IPs Missing Gateway report instead of the full IP list.
+- **Report words alone get the report.** Without the AI model, "orphan txn links", "nms servers" or "links with no traffic" got a definition from the documents. Now they get the report. Questions about meaning ("what is a ghost node", "ghost node detection logic", "ghost nodes kya hote hai") still go to the documents.
+- **"count only" after a filter** ("show 4g cells" → "only nokia" → "count only") gives the count of the filtered rows. Before, it said it could not understand.
+- **Tests:** 48 new tests. Some older tests expected RAN when no domain was named; they now name RAN, and the questions without a domain moved to the new tests.
+
+Files: `app/llms/report_selector.py`, `app/orchestrator/chat_service.py`, new `tests/workflow/test_domain_choice.py`, new `tests/workflow/test_server_questions_15dec.py`, and updated `tests/unit/test_report_selector_catalog.py`, `tests/workflow/test_dashboard_reports.py`, `tests/workflow/test_realistic_questions.py`, `tests/workflow/test_report_choice.py`.
+
+## Typos in Network Words and "Did You Mean...?" (15 Dec)
+
+From server testing: "what is the count of enoeb report" got "I can't do counts across several reports", although the user meant eNodeB.
+
+- **Typos in report words are fixed.** The spelling fixer could only fix typos into a short word list, and 68 of the 95 words in our report names were missing from it (eNodeB, gNodeB, EARFCN, nomenclature, transceiver...). It now learns every report-name word from the report list by itself, so new reports are covered too. "enoeb" becomes eNodeB, "gnodb" gNodeB, "hardwre" hardware, "cabinate" cabinet. Hinglish words and place names (kitne, dikhao, patna) are left alone.
+- **When the chatbot is not sure, it asks.** A word it doesn't know that is close to report words gets: *'The word "enob" is new to me. Did you mean 'RAN - eNodeB'?'* With several options it lists them.
+  - Reply **yes** or **haan** (when there is one option), the report name, or **first / second**: that report opens, and the original question still counts ("There are N records in RAN - eNodeB").
+  - This works with and without the AI model. When the model asks something general ("Which data would you like?"), the more specific "did you mean" question wins.
+- **The wrong message is gone.** "I can't do counts across several reports" now appears only when several reports really match. A count of something no report has gets: "I couldn't find a NETIQ report for this question...".
+- **Tests:** 16 new tests in `tests/workflow/test_typos_did_you_mean.py`.
+
+Files: `app/orchestrator/query_normalizer.py`, `app/orchestrator/chat_service.py`, `app/agents/intent_classifier.py`, new `tests/workflow/test_typos_did_you_mean.py`.
+
+## Chat Fixes From Server Testing (16 Dec)
+
+Testers on the server found five problems. What we changed:
+
+- **"Are there any sites without GPS?"** went to the AI model's own question ("GPS coordinates or GPS accuracy?") instead of the report. Questions like "are there any...", "is there any..." and "do we have any..." now count as asking for records, so a clear report question goes straight to its report even when the model wants to ask something.
+- **"yes" to an either/or question** got the welcome message. A bare "yes" to "Do you mean A or B?" now gets "Please tell me which one you mean", followed by the same question. A "yes" when nothing was asked gets "What would you like to see?" instead of an answer from the help documents.
+- **"only Nokia" showed no records**, although the records were Nokia's. NETIQ's 4G and 5G cell reports match the vendor letter for letter, and in our local NETIQ copy the RAN nodes behind the cells hold no vendor at all, so any vendor gives nothing. The live check (`scripts/verify_live_apis.py`) used to mark a report's vendor filter as working when a made-up vendor gave no rows. Now a real vendor must also give rows. When the shown records hold no vendor at all, the chat says it can't filter them by vendor, instead of "0 matching records".
+- **The daily network change summary showed a row of zeros** as if it were real data. When every number in a summary is 0, the chat now says NETIQ has no data for it yet.
+- **Karnataka gave no records.** This is NETIQ's data, not the chat: Karnataka is sent with NETIQ's own code (KK), and NETIQ holds no Karnataka records. Nothing changed.
+- **"Which cells are missing LAC?"** picked the wrong report on the server. The current code picks "RAN - Cells Missing LAC", so the server needs the latest files.
+- **"Does NETIQ replace NMS, EMS or OSS?"** got the AI model's "Are you asking whether... Please clarify." A plain question about NETIQ itself, one that asks for no records, now goes to the NETIQ documents, which have the answer. Without the model, a long question like this got "I could not reliably understand"; it now goes to the documents too.
+- The live check also runs on Python 3.12 now: it used a file-reading option that only exists from Python 3.13.
+- **NETIQ's five smart shortcuts** on its home screen now work in the chat:
+  - "Critical anomalies impacting 10+ sites" asks "RAN, MW, or both?". It shows two new reports: **RAN - Audit Insights** and **MW - Audit Insights**, NETIQ's top audit issues and how many records each one hits. They use the same NETIQ calls as the RAN and MW dashboards. "Both" shows the two lists in one table with a Domain column, not a sum.
+  - "Find duplicate Node IDs in network" (and "show duplicate nodes") asks "RAN, MW, or both?" too, like sites and nodes do. "Both" gives each count and the total. Before, it quietly picked the MW report, even for "ran duplicate nodes".
+  - "Show sites missing GPS coordinates" now opens the GPS Audit. "List cells missing EARFCN" and "Show ghost or legacy nodes" already worked. NETIQ has these three for RAN only, so they don't ask.
+  - The question is asked only when both reports are switched on. If only one is, the chat opens that one; if neither, it says so.
+  - The playful "Smart Filter" ideas ("a node that won't leave" and the like) are left out on purpose: they are too vague to point at one report.
+- **"Which cells are missing LAC?"** said the report "isn't switched on" on the server. The live check had found that NETIQ holds no cells missing LAC, so it couldn't check the report and left it off. Two changes:
+  - The answer now says that LAC is a 2G value, so NETIQ lists only 2G cells, and that 4G and 5G cells use TAC instead ("cells missing TAC"). A report can now carry a sentence like this in its catalog entry (`answer_says`), and the chat says it in the answer itself, not only in the sources panel.
+  - The live check now also switches on a report when, checked for every circle, NETIQ itself says it has nothing: 0 records, or a summary of only zeros. "None" is then true for every user, whatever NETIQ does with the circle. Such a report gets `checked_empty: true` in its file. If NETIQ later sends records for it, the chat doesn't show them, because nobody has checked yet that NETIQ applies the circle or that the columns are right. It says "NETIQ now has records in it, but they haven't been checked yet" and asks for the live check to be run again, which then checks it fully and clears the mark. The same goes for every report that was off only because NETIQ had nothing in it.
+- **With the AI model on, "ghost nodes" went to the help documents** and got no answer. When the model sends a question to the documents but the question plainly names a report, the report now answers. Questions about meaning ("What is a ghost node?") still go to the documents.
+- **Five reports went to the wrong NETIQ address**, so NETIQ answered with an error and the live check kept them off. UBR Transmission Link Audit, MW Planned vs Configured and MW Link Audit were sent to NETIQ's TXN audit address, which serves only the TXN audits. Cell-to-RU Link Audit and RAN Upgrade & Location were sent to the node report address, which doesn't know them. Each now calls the address NETIQ serves it on, and NETIQ answers all five (checked on the local NETIQ, which holds no records for them). The live check on the server switches them on.
+- **RAN IP Inventory and the Missing Remarks audit fail only on the local NETIQ**: its database is older than its NETIQ build and lacks a column NETIQ reads. On the server, RAN IP Inventory gave records all day (16 Dec logs). Nothing changed for these.
+- **Four fixes to the tester-feedback changes** (the nine items in "NETIQ AI Chat boat Issue and Feedback"):
+  - "Column wise count of RAN site report" listed the column names instead of counting them. A column-wise count now counts.
+  - "How many circles have ghost nodes present" got "NETIQ defines 23 geographic circles". That answer is now kept for questions that ask only how many circles NETIQ has.
+  - Every question for the help documents was sent the last 8 messages of the chat, even a new question, while the screen said no history was sent. Now a question gets the chat history only when it is a follow-up, by the same rule the chat uses everywhere else.
+  - With the AI model on, a short follow-up such as "about tool" got the welcome message, because the model took it for small talk. Now only a real greeting, a thank-you or "what can you do" gets the welcome; other short follow-ups are answered from the documents.
+- **The live check on the server failed four MW / UBR reports for columns they do have.** NETIQ leaves an empty field out of a row, and the check read just one row, so an empty Hardware Version looked like a missing column. The check now reads 20 rows and counts a column as sent when any of them has it. Separately, MW / UBR IP Inventory read its subnet mask from a field called `subnet`; NETIQ calls it `subnetMask`, so the column was always blank. It now reads `subnetMask`.
+- **"How many circles are present in NETIQ" gave only the number, and "name them" then got "I couldn't find an answer"**, because the NETIQ documents don't list the circles. The answer now names all 23 circles from NETIQ's own circle list, such as "Bihar (BR)". Right after it, "name them", "list them" or "which are they" gives the list again, and "list the circles in NETIQ" or "what are the circles in NETIQ" gets the same list. "List them" after a report and "list circles with ghost nodes" are not answered with the list.
+
+Tests: 55 new chat and live-check tests in `tests/workflow/test_server_questions_16dec.py` and `tests/unit/test_verify_live_apis.py`, 12 more in `tests/workflow/test_server_questions_16dec.py` for the four fixes above, 6 in `tests/unit/test_report_addresses.py`, and 2 more live-check tests (a column sent in a later row, the subnet mask field) (no report may send a non-TXN code to the TXN audit address; the five reports call the right address and read the reply's total where NETIQ puts it). The check that no two reports send NETIQ the same request now also looks at which part of the reply each report reads, since each Audit Insights report shares one call with its dashboard. One older test now asks "show mw duplicate nodes", because "show duplicate nodes" asks RAN, MW or both. 11 more in `tests/workflow/test_server_questions_16dec.py` for the circle names, and the four circle-count tests now check that the answer names every circle.
+
+Files: `app/orchestrator/chat_service.py`, `app/agents/intent_classifier.py`, `app/llms/report_selector.py`, `scripts/verify_live_apis.py`, `src/adapters/netiq_http/response_adapters.py` (a NETIQ reply that is one object of name and count becomes one row per name), `src/adapters/netiq_http/client.py` (records from a `checked_empty` report are not shown), the new `configs/reports/ran/ran_audit_insights.yaml` and `configs/reports/mw/mw_audit_insights.yaml` with their entries in `configs/reports/catalog.yaml`, and their test data in `data/fixtures/`. For the five addresses: their report YAMLs in `configs/reports/mw/` and `configs/reports/ai/`, their lines in `configs/reports/catalog.yaml`, and one sentence in `configs/business_rules.yaml`.
+
+## Chat Fixes From Server Testing (17 Dec)
+
+- **"Now give for only bihar circle" after the eNodeB count got "I couldn't find an answer in the NETIQ documents".** The chat still had the eNodeB report in mind, but it didn't see the question as a follow-up. Its quick check for "a new circle for the last report" knew only a few lead-in words ("and", "now", "also", "show", "for"), so "give" and "only" made it give up. The AI model then sent the question to the help documents. Now:
+  - The quick check also allows "give", "give me", "get", "only", "just", "sirf", "bas" and "data" / "report" at the end, so "now give for bihar", "just bihar", "bihar only", "sirf bihar" and "now give me for bihar circle data" ask NETIQ for the last report in that circle. It still needs nothing but a circle to be left once these words are removed, so "give me ghost nodes in bihar" is a new question.
+  - "Only bihar" and "show only bihar circle" used to search just the rows on screen for the word "bihar" and found 0. A circle is a filter NETIQ applies itself, so these now ask NETIQ again, like "only Nokia" does for reports NETIQ can filter by vendor. A circle outside the user's login is still refused.
+  - The AI model's instructions now include a circle follow-up example ("Now give it for only Bihar circle"), not only a vendor one, for wordings the quick check doesn't know.
+
+Tests: 12 new in `tests/workflow/test_conversation_turns.py`: ten wordings that must ask NETIQ for the last report in Bihar, one that a new report with a circle stays a new question, and one that "only MH" is refused when the login doesn't cover MH.
+
+Files: `app/agents/intent_classifier.py`, `app/orchestrator/chat_service.py`, `app/llms/prompts.py`.
+
+## Report Names and Columns From NETIQ's Own Sources (17 Dec)
+
+We compared the chatbot's report files with NETIQ's API list, its column mapping, its RAN data description and its code. Two kinds of gaps were fixed:
+
+- **NETIQ's own report names now reach the report.** NETIQ's screens shorten words ("TXN Node Validator", "Non-Matched Freq. HOP", "Non-Matched Channel BW. HOP", "Orphan Tnx Links"), so the chat now reads "validator" as "validation", "freq" as "frequency", "bw" as "bandwidth" and "tnx" as "txn". Names that differ from ours were added to their reports: "Transmission Node Report", "Missing Remarks Report", "Missing Field Detector", "IP Address Validator", "TXN Non Matched Hop" and "TXN Orphan Nodes". "Orphan Nodes" alone still means the RAN ghost nodes. Three names are used by more than one report in NETIQ itself, so they are left to ask which one: "Port Report" (MW, FTTH and Wireline), "Transmission Link Reports" (three MW link reports) and "Cell to RU Link Audit" (an audit and an AI report).
+- **15 report files now list the columns NETIQ sends (160 columns).** A column was added only when NETIQ's reply has the field and NETIQ's screen or its RAN data description lists it:
+  - Not added after all: the frequency band and bandwidth fields on the five node reports (all nodes, eNodeB, gNodeB, BTS, SRAN). They are in NETIQ's newer code, but the local NETIQ sent none of them. A listed column NETIQ doesn't send fails the live check, and `--write` would then switch the node report off. The chat still shows them if a NETIQ sends them.
+  - 5G Cells gained the frequency band, and RAN IP Inventory gained MAC address, connected port, RAN port speed and connected board.
+  - 13 RAN audits had no column list, so the chat showed whatever NETIQ sent. They now list NETIQ's columns with its headers, for example "Attribute" for `duplicateReason` and "Count" for `duplicateCount` in the duplicate audits.
+  - The chat still shows every field NETIQ sends. The lists let "column names of X" and column-wise counts use NETIQ's names, and let the live check confirm that NETIQ sends each column.
+  - Left out on purpose: columns only in NETIQ's export file and not on its screen (the MW planned-versus-configured views, MW port MAC addresses), the three MW TXN audits (NETIQ builds their reply from views our code copy doesn't show), and the daily network change summary (its column mapping describes the detail table, but the chat calls the summary).
+
+Before switching anything on: run the live check on the server **without `--write` first**. If NETIQ's newer build no longer sends one of these columns, that report shows FAIL with the column's name. Remove that column from its file before running with `--write`, or the report is switched off.
+
+Tests: 35 in the new `tests/workflow/test_report_names_and_columns.py`: the 12 names, "Orphan Nodes" still being ghost nodes, "identify missing fields" in a Wireline VLAN question keeping its report, no band fields on the node reports, one column per audit, and "column names of RAN eNodeB" listing what NETIQ sends.
+
+Files: `app/llms/report_selector.py` and 15 report files: `configs/reports/ran/` (Cell 5G, IP inventory) and `configs/reports/audit/` (13 audits).
+
+## Counting Records Where a Column Has a Value (17 Dec)
+
+The chat can now answer questions about one column's value, with NETIQ's exact total:
+
+- "How many 4G cells in Bihar where TAC ID is 41201?"
+- "eNodeBs in Bihar with site id 12345", "nodes where node name contains PAT", "cells where admin status is not LOCKED", "cells with EARFCN DL above 1000"
+- "Count of site id column of the eNodeB report in Bihar": the records that have a value in that column.
+- Dates: "nodes created after 1 Dec 2025", "since 2025-12-01", "before 01/12/2025" (day first), "between 1 Nov 2025 and 30 Nov 2025", "in November", "in the last 7 days", "today", "yesterday", "where last updated date is 5 Dec 2025". "Created" and "added" mean the created date; "updated", "modified" and "changed" mean the last updated date. A date without a year means the last such day.
+- Two or more conditions: "4G cells in Bihar where TAC ID is 41201 and admin status is LOCKED", "eNodeBs created after 1 Dec 2025 and without site id". "And" or a comma starts the next condition. NETIQ applies them all together (checked on the local NETIQ: "site id empty and node id has a value" gave 14 eNodeBs, not 18,572). If the report can't apply one of them, the chat says which and gives no total.
+- Empty values: "eNodeBs in Bihar without site id", "with no site id", "where site id is empty / blank / not filled", and the opposite, "where site id is not empty / filled". NETIQ counts "NA", "N/A", "null" and "-" as empty too.
+
+How it works:
+
+- The chat finds the column, the comparison (is, is not, contains, more than, less than) and the value. It sends them to NETIQ as NETIQ's own column filter, the one NETIQ's screen uses. NETIQ filters all its records and sends the total, so the count is never taken from the rows on screen.
+- The condition's words no longer choose the report or a circle. "EARFCN DL" is not the Delhi circle, and "freq band" no longer sends an eNodeB question to the MW frequency report.
+- "Next page" and a follow-up on the same report ("now for Delhi") keep the condition.
+- NETIQ matches text letter for letter, capitals included. When nothing matches a text value, the chat says so.
+- NETIQ's "after a date" starts at the beginning of that day, so "after 1 Dec" is sent as "from 2 Dec", and the answer says "on or after 2 Dec 2025". "Between" includes both days.
+- A date the chat can't read ("31 Feb 2025") is refused with an example. A word on a date column ("where created date is abc") is never sent: NETIQ fails (HTTP 500) on it.
+- NETIQ's own missing-value reports keep their questions: "hardware with no serial number" still goes to the missing serial number report, and "nodes without name" to the nodes missing name report. Only a question that doesn't pick one of these reports becomes an "is empty" condition.
+
+Safety: NETIQ ignores a column it doesn't know, without saying so, and then sends the total of every record. So:
+
+- Each report lists the columns NETIQ's filter reads (`column_filters` in its file, taken from NETIQ's code). This starts with 8 reports: 2G, 4G and 5G cells and the five node reports (all nodes, eNodeB, gNodeB, BTS, SRAN). Their created date and last updated date are marked `data_type: TIMESTAMP`, NETIQ's own type for them.
+- A report uses its list only after the live check proves that NETIQ applies every column on it:
+  - once per column, a value no record has (1900-01-01): NETIQ must send no rows;
+  - "is empty" plus "has a value" on one column must add up to the report's total;
+  - per date column, after 2100, before 1900 and between two days of 1900 must each send no rows.
+
+  With `--write` this sets `column_filter: true` in the report's file. Until then, the chat says "I can't filter X by Y yet" and gives no total.
+- A column the report doesn't have: the chat says so and gives no total. Before, "4G cells in Bihar where PCI is 100" gave the total of all 4G cells.
+- Not yet: circle-wise or column-wise counts with a condition (the chat says it can't).
+
+Checked on the local NETIQ (17 Dec, without `--write`): all five node reports pass every part of the check. For example, 14 eNodeBs have no Site ID and 18,558 have one: 18,572 in all. The 2G, 4G and 5G cell reports have no local data, so only the server can check them.
+
+To switch it on, on the server:
+
+1. Run `python -m scripts.verify_live_apis --ids RAN_ENODEB RAN_NODE_INVENTORY RAN_GNODEB RAN_BTS RAN_SRAN RAN_CELL_2G RAN_CELL_4G RAN_CELL_5G` without `--write`. Each report shows "column filters work" or "column filters IGNORED: <what NETIQ didn't apply>".
+2. If a column is ignored, remove it from that report's `column_filters` list. If "IS_EMPTY/IS_NOT_EMPTY" or a date range is named, that NETIQ build doesn't know the operator: send the line to me before going on.
+3. Run it again with `--write`, then restart the backend.
+
+Tests: 45 in the new `tests/workflow/test_column_conditions.py` (reading the condition, plain questions that have none, the request NETIQ gets, exact totals from the sample data, the refusals, "next page" and "now for Delhi" keeping the condition, the live check) and 52 in `tests/workflow/test_column_dates_and_empty.py` (every date and empty-value wording, the from/to dates NETIQ gets, totals from the sample data, the refused dates, the missing-value reports keeping their questions, and the live check's empty and date tests), and 13 in `tests/workflow/test_two_column_conditions.py` (finding each condition, the rest of the question, both sent to NETIQ, one bad condition refusing the question). The 730 test-bank questions give the same results with and without this change (449 pass both ways).
+
+Files: `app/llms/column_conditions.py` (new), `app/orchestrator/chat_service.py`, `src/schemas/reports.py`, `src/adapters/netiq_http/client.py`, `app/llms/report_selector.py` (the missing-value reports), `scripts/verify_live_apis.py`, 8 report files in `configs/reports/ran/` (cell 2G, 4G, 5G, node inventory, eNodeB, gNodeB, BTS, SRAN), `data/fixtures/ran_cell_4g.json`, and the test files above.
+
+## Questions No NETIQ Report Answers (17 Dec)
+
+We ran the NETIQ team's stitching questionnaire (55 questions) through the chat. Many of its questions ask for a check that no NETIQ report gives, like which hops can be upgraded, free ports, hops sharing a channel nearby, or the sites that depend on one hop. Before, the chat found a report by one word ("hop", "node") and showed its whole list as if it were the answer. Now:
+
+- A question asking for one of these checks gets "I understood the question, but I can't do ... yet" and no records: upgrade checks, free slot and port checks, nearby channel checks, high-low frequency checks, path checks (alternate or mapped path), "which have X and which do not", RSL change in dBm, incomplete records, and filtering by band ("band 1800").
+- A hop ID ("hop BR-HOP-1001") is read as a link ID, so the chat says it can't look up one hop instead of showing every hop. "hop 1+0" is a hop type, not an ID.
+- "last 15days" (no space) is read as a date range.
+- Comparisons the chat can't do yet ("more than 4 dependent sites") get a plain reply instead of an internal technical message.
+- NETIQ's own report where one fits: "hops on low capacity w.r.t planned" goes to MW Planned vs Configured; "cells where no Erfcn is defined" goes to Cells Missing EARFCN ("Erfcn" is a common misspelling); settings mismatched between a hop's A and Z ends asks which of NETIQ's three Non-Matched hop reports you want (frequency, hop type, channel bandwidth), and naming one kind goes straight to its report.
+- "Are there duplicate node IDs...?" and "Which hops...?" count as asking for records.
+
+Files: `app/orchestrator/chat_service.py`, `app/orchestrator/entities.py`, `app/llms/report_selector.py`, `app/llms/column_conditions.py`. New tests: `tests/workflow/test_stitching_questionnaire.py` (27 tests). The 730 test-bank questions: 456 pass (449 before), and none that passed before fails.

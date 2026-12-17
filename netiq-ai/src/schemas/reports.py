@@ -59,6 +59,9 @@ class ReportQuery(BaseModel):
     size: int = Field(default=50, gt=0, le=1000, description="Requested page size limit (positive integer)")
     filters: dict[str, Any] = Field(default_factory=dict, description="Report-specific filter criteria")
     columns: list[str] = Field(default_factory=list, description="Requested column projection")
+    column_filters: list[dict[str, Any]] = Field(
+        default_factory=list,
+        description="NETIQ column conditions: {key (NETIQ's filter key), operator, value, field (the reply field)}")
     sort_by: str | None = Field(default=None, description="Sort field name")
     sort_direction: str | None = Field(default=None, description="Sort direction ('ASC' or 'DESC')")
 

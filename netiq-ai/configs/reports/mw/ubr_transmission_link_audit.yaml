@@ -8,7 +8,7 @@ source_provenance:
   worksheet: 57 UI Reports
   row_number: 20
   source_evidence: AuditReportType enum + AuditReportController
-  notes: TXN specific DataRequest body
+  notes: NETIQ serves this at POST /api/v1/audit/reports/{type} (AuditReportRequest); its TXN address serves only txn-* codes
 verification:
   report_identity: SOURCE_DERIVED
   api_method_path: SOURCE_DERIVED
@@ -20,9 +20,9 @@ verification:
   authorization: UNVERIFIED
 api:
   method: POST
-  path: /api/v1/audit/reports/TXN/ubr-tr-audit
-  path_template: /api/v1/audit/reports/TXN/{type}
-  request_dto: DataRequest
+  path: /api/v1/audit/reports/ubr-tr-audit
+  path_template: /api/v1/audit/reports/{type}
+  request_dto: AuditReportRequest
   paged: true
   page_size: 50
   read_only: true
@@ -229,9 +229,9 @@ filters:
   guidance: Date filter where applicable
 response_mapping:
   rows_path: data
-  total_path: pagination.totalRecords
-  page_path: pagination.page
-  size_path: pagination.size
+  total_path: total
+  page_path: page
+  size_path: pageSize
   has_next_path: hasNext
   status_path: success
   error_path: message

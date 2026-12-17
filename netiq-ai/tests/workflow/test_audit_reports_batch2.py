@@ -21,7 +21,7 @@ from src.schemas.user import UserContext
     ("mw orphan nodes bihar", "MW_TXN_ORPHAN_NODES"),
     ("missing txn links", "MW_MISSING_TXN_LINKS"),
     ("site id integrity check", "AUDIT_SITE_ID_INTEGRITY"),
-    ("show duplicate nodes", "MW_DUPLICATE_NODE_AUDIT"),  # common words alone: the report it got before
+    ("show mw duplicate nodes", "MW_DUPLICATE_NODE_AUDIT"),  # without "mw" it asks RAN, MW or both (16 Dec)
     ("show 4g cells in bihar", "RAN_CELL_4G"),
     ("orphan nodes in bihar", "RAN_GHOST_NODE"),
 ])

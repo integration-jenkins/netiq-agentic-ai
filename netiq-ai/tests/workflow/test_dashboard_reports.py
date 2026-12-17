@@ -53,7 +53,7 @@ def test_a_dashboard_without_tiles_is_empty_not_an_error():
     ("txn dashboard punjab", "MW_TXN_DASHBOARD"),
     ("microwave dashboard for delhi", "MW_TXN_DASHBOARD"),
     ("transmission dashboard UP East", "MW_TXN_DASHBOARD"),
-    ("total sites in bihar", "RAN_SITE_INVENTORY"),          # no "dashboard": the site report, as before
+    ("total ran sites in bihar", "RAN_SITE_INVENTORY"),      # no "dashboard": the site report, as before
 ])
 def test_dashboard_questions_pick_the_dashboard_report(question, report):
     assert default_report_selector.select_report(question).report_id == report

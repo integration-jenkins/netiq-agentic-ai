@@ -1330,7 +1330,7 @@ business_rules:
     count / all planned links x 100.'
   netiq_report: 'POST /api/plannedVsConfigured/{type}: Total Planned, Deployed & Matched, Deployed & Unmatched, PLANNED_NOT_DEPLOYED,
     UNMATCHED (deployed not planned); column Deployed HOP NMS STATUS [plannedHopNmsStatus]. Totals: GET /api/dashboard/planned-vs-configured/mw.
-    Allowed way: POST /api/v1/audit/reports/TXN/planned-vs-configured-audit.'
+    Allowed way: POST /api/v1/audit/reports/planned-vs-configured-audit.'
   fetch_status: partly
   based_on: NETIQ code (Planned vs Configured deployment status); Solution Document (validation rules)
   gap: NETIQ does this for MW links only, not for site counts as the earlier sheet asks.

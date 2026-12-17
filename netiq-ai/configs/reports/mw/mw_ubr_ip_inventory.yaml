@@ -81,7 +81,7 @@ columns:
   verification_status: SOURCE_DERIVED
 - ui_column_id: Subnet
   ui_header: SUBNET MASK
-  dto_accessor: subnet
+  dto_accessor: subnetMask
   db_column_name: null
   data_type: null
   verification_status: SOURCE_DERIVED

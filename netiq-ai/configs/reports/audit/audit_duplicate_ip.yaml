@@ -8,7 +8,7 @@ source_provenance:
   worksheet: null
   row_number: null
   source_evidence: POST /api/v1/audit/reports/duplicate-ip-data-audit-report (AuditReportController, NETIQ Java 20 Nov build)
-  notes: "No local data on 11 Dec, so no fixed column list: the chat shows the fields NETIQ sends."
+  notes: "Columns from NETIQ's export code (20 Nov) and its RAN data description (11 Dec), 17 Dec. The chat still shows every field NETIQ sends."
 verification:
   report_identity: SOURCE_DERIVED
   api_method_path: SOURCE_DERIVED
@@ -29,7 +29,79 @@ api:
   production_eligible: false
   verification_status: UNVERIFIED
   controller: AuditReportController.java
-columns: []
+columns:
+- ui_column_id: circle
+  ui_header: Circle
+  dto_accessor: circle
+  db_column_name: null
+  data_type: null
+  verification_status: SOURCE_DERIVED
+- ui_column_id: nodeId
+  ui_header: Node ID
+  dto_accessor: nodeId
+  db_column_name: null
+  data_type: null
+  verification_status: SOURCE_DERIVED
+- ui_column_id: nodeName
+  ui_header: Node Name
+  dto_accessor: nodeName
+  db_column_name: null
+  data_type: null
+  verification_status: SOURCE_DERIVED
+- ui_column_id: ipAddress
+  ui_header: IP Address
+  dto_accessor: ipAddress
+  db_column_name: null
+  data_type: null
+  verification_status: SOURCE_DERIVED
+- ui_column_id: ipType
+  ui_header: IP Type
+  dto_accessor: ipType
+  db_column_name: null
+  data_type: null
+  verification_status: SOURCE_DERIVED
+- ui_column_id: planeType
+  ui_header: Plane Type
+  dto_accessor: planeType
+  db_column_name: null
+  data_type: null
+  verification_status: SOURCE_DERIVED
+- ui_column_id: siteId
+  ui_header: Site ID
+  dto_accessor: siteId
+  db_column_name: null
+  data_type: null
+  verification_status: SOURCE_DERIVED
+- ui_column_id: frequency
+  ui_header: Count
+  dto_accessor: frequency
+  db_column_name: null
+  data_type: null
+  verification_status: SOURCE_DERIVED
+- ui_column_id: nmsIp
+  ui_header: EMS IP
+  dto_accessor: nmsIp
+  db_column_name: null
+  data_type: null
+  verification_status: SOURCE_DERIVED
+- ui_column_id: nmsName
+  ui_header: EMS Name
+  dto_accessor: nmsName
+  db_column_name: null
+  data_type: null
+  verification_status: SOURCE_DERIVED
+- ui_column_id: insertDate
+  ui_header: Insert Date
+  dto_accessor: insertDate
+  db_column_name: null
+  data_type: null
+  verification_status: SOURCE_DERIVED
+- ui_column_id: updateDate
+  ui_header: Update Date
+  dto_accessor: updateDate
+  db_column_name: null
+  data_type: null
+  verification_status: SOURCE_DERIVED
 filters:
 - name: circle
   type: string

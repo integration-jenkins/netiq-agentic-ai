@@ -151,6 +151,30 @@ columns:
   db_column_name: null
   data_type: null
   verification_status: SOURCE_DERIVED
+- ui_column_id: macAddress
+  ui_header: MAC Address
+  dto_accessor: macAddress
+  db_column_name: null
+  data_type: null
+  verification_status: SOURCE_DERIVED
+- ui_column_id: connectedPort
+  ui_header: Connected Port
+  dto_accessor: connectedPort
+  db_column_name: null
+  data_type: null
+  verification_status: SOURCE_DERIVED
+- ui_column_id: ranPortSpeed
+  ui_header: RAN Port Speed
+  dto_accessor: ranPortSpeed
+  db_column_name: null
+  data_type: null
+  verification_status: SOURCE_DERIVED
+- ui_column_id: connectedBoard
+  ui_header: Connected Board
+  dto_accessor: connectedBoard
+  db_column_name: null
+  data_type: null
+  verification_status: SOURCE_DERIVED
 filters:
 - name: circle
   type: string

@@ -70,10 +70,10 @@ def test_selected_report_id_exists_in_catalog():
     ("ftth links", "FTTH_LINK_INVENTORY"),
     ("enodeb list", "RAN_ENODEB"),
     ("Show the gNodeB list for Mumbai", "RAN_GNODEB"),
-    ("Show 5G sites in BR with missing gateway IP", "RAN_IP_INVENTORY"),
+    ("Show 5G sites in BR with missing gateway IP", "NH_IP_MISSING_GATEWAY"),  # the IPs Missing Gateway report
     ("Show BR 5G stitching issues", "STITCHING_END_TO_END_SERVICE_REPORT"),
-    ("site DL1234 detail give", "RAN_SITE_INVENTORY"),  # a site is a RAN site unless MW / UBR is said
-    ("Are there any sites mapped to multiple nodes?", "RAN_NODE_INVENTORY"),  # nodes at a site: the node list
+    ("ran site DL1234 detail give", "RAN_SITE_INVENTORY"),  # no domain named: RAN or MW/UBR? (test_domain_choice)
+    ("Are there any sites mapped to multiple RAN nodes?", "RAN_NODE_INVENTORY"),  # nodes at a site: the node list
     ("Show orphan RAN sites in Delhi", "MW_ORPHAN_RAN_SITE_AUDIT"),
     ("Show microwave links in Delhi", "MW_TRANSMISSION_LINK_INVENTORY"),  # on a tie the plain inventory beats the audit
     ("Show MW link audit for MH", "MW_LINK_AUDIT"),

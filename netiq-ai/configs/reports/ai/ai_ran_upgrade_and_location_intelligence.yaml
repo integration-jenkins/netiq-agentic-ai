@@ -8,7 +8,7 @@ source_provenance:
   worksheet: 57 UI Reports
   row_number: 59
   source_evidence: ReportRequestType enum + ReportController
-  notes: GET and POST /api/v1/ai/ran-upgrade/report also exist
+  notes: Served at POST /api/v1/ai/ran-upgrade/report (RanUpgradeController); /api/nodes/reports/ran-upgrade answers HTTP 400
 verification:
   report_identity: SOURCE_DERIVED
   api_method_path: SOURCE_DERIVED
@@ -20,15 +20,15 @@ verification:
   authorization: UNVERIFIED
 api:
   method: POST
-  path: /api/nodes/reports/ran-upgrade
-  path_template: /api/nodes/reports/{reportType}
-  request_dto: ReportRequest
+  path: /api/v1/ai/ran-upgrade/report
+  path_template: /api/v1/ai/ran-upgrade/report
+  request_dto: AuditReportRequest
   paged: true
   page_size: 50
   read_only: true
   production_eligible: false
   verification_status: UNVERIFIED
-  controller: ReportController.java
+  controller: RanUpgradeController.java
 columns:
 - ui_column_id: circle
   ui_header: Circle
@@ -205,9 +205,9 @@ filters:
   guidance: Date filter where applicable
 response_mapping:
   rows_path: data
-  total_path: pagination.totalRecords
-  page_path: pagination.page
-  size_path: pagination.size
+  total_path: total
+  page_path: page
+  size_path: pageSize
   has_next_path: hasNext
   status_path: success
   error_path: message

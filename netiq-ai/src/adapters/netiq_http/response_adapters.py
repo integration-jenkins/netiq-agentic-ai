@@ -225,7 +225,10 @@ class PaginatedInventoryResponseAdapter(BaseResponseAdapter):
             raw_rows = _group_rows(raw_json, rows_path, self.mapping.get("group_field") or "group")
         else:
             raw_rows = extract_dotted_path(raw_json, rows_path)
-            if isinstance(raw_rows, dict):  # the path points at one object (a summary's "counts"): one row
+            entry_columns = self.mapping.get("entry_columns")  # [name, value]: each key of the object is one row
+            if isinstance(raw_rows, dict) and entry_columns:  # NETIQ's audit insights {"Duplicate Node": 15, ...}
+                raw_rows = [{entry_columns[0]: k, entry_columns[1]: v} for k, v in raw_rows.items()]
+            elif isinstance(raw_rows, dict):  # the path points at one object (a summary's "counts"): one row
                 raw_rows = [raw_rows]
 
         if raw_rows is None:
