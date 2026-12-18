@@ -304,6 +304,47 @@ _ASKS_CIRCLE_NAMES = re.compile(
 _NAME_THEM = re.compile(
     r"^\s*(?:please\s+)?(?:(?:name|list|show)\s+(?:them|those)|(?:which|what)\s+are\s+(?:they|those))"
     r"(?:\s+please)?\s*[?.!]*\s*$", re.IGNORECASE)
+# --- Circle overview questions: "how many circles", in ANY wording --------------------------------------------
+# The user may ask in many ways ("how many circles are there?", "total circles?", "kitne circles hai netiq me",
+# "tell me the number of circles", "which circles do you cover", "circle list"). So nothing here is a fixed
+# sentence: a question is a circle OVERVIEW question when it (1) talks about circles in general, (2) asks for
+# a count or a list, and (3) carries nothing that turns it into a data question or a question about the
+# user's own access. "how many circles have ghost nodes" or "nodes circle wise" are data questions: they
+# have a data word, so they go on to the report path as before.
+_CIRCLE_NOUN = re.compile(r"\bcircles?\b", re.IGNORECASE)
+_CIRCLE_OVERVIEW_ASK = re.compile(
+    r"\b(?:how\s+many|number|no\.?\s+of|count|counts|total|totals|kitne|kitni|kitna|sankhya|"
+    r"list|lists|name|names|naam|show|display|enumerate|which|what|tell|give|batao|bataiye|bataye|dikhao|"
+    r"dikhaiye|all|saare|sabhi|sab|cover|covers|covered|support|supports|supported|have|has|there|present|"
+    r"available|exist|exists|defined|operate|operates)\b", re.IGNORECASE)
+_CIRCLE_COUNT_OR_LIST = re.compile(
+    r"\b(?:how\s+many|number|no\.?\s+of|count|counts|total|totals|kitne|kitni|kitna|sankhya|"
+    r"list|lists|name|names|naam|enumerate|which|what|batao|bataiye|bataye|dikhao|dikhaiye|show|display|"
+    r"tell|give|all|saare|sabhi|sab)\b", re.IGNORECASE)
+# Words that make the question about data, about one report, or about the user's own login: not an overview
+_CIRCLE_NOT_OVERVIEW = re.compile(
+    r"\b(?:nodes?|cells?|sites?|ghost|alarms?|reports?|vendors?|ericsson|nokia|huawei|zte|samsung|technolog\w*|"
+    r"[2-5]g|lte|nr|mw|links?|kpis?|audit|stitch\w*|inventory|records?|rows?|data|status|pci|earfcn|bands?|"
+    r"with|without|having|where|wise|by|per|each|across|compare|comparison|vs|versus|between|"
+    r"my|mine|permitted|authori[sz]ed|assigned|access|login|logged|hidden|visible|"
+    r"can\s+i|do\s+i|am\s+i|export|excel|xlsx|page|pagination|top|highest|lowest|most|least|"
+    r"more|less|than|greater|fewer|today|yesterday|week|month|date)\b", re.IGNORECASE)
+
+
+def _asks_circle_overview(query: str) -> bool:
+    """True when the question asks how many circles NETIQ has, or which ones, however it is worded."""
+    if _ASKS_CIRCLE_COUNT.match(query) or _ASKS_CIRCLE_NAMES.match(query):
+        return True  # the old fixed forms still match
+    q = query.strip()
+    if not q or len(q.split()) > 18 or not _CIRCLE_NOUN.search(q):
+        return False
+    if _CIRCLE_NOT_OVERVIEW.search(q) or _HAS_RECORD_ID.search(q) or _NUMBER.search(q):
+        return False  # a data question, an ID, a number, or the user's own access
+    if _extract_circles_from_text(q):
+        return False  # a named circle ("circles near Delhi") is not about all circles
+    return bool(_CIRCLE_OVERVIEW_ASK.search(q) and _CIRCLE_COUNT_OR_LIST.search(q))
+
+
 _MW_ONLY_SITE_REQUEST = re.compile(r"\bMW\s+Site\s+Reports?\b", re.IGNORECASE)
 _COLUMN_COUNT_REQUEST = re.compile(
     r"\b(?:column[- ]wise|column\s+counts?|count\s+(?:of\s+)?(?:each|all)\s+columns)\b",
@@ -1110,7 +1151,7 @@ class ChatService:
         circle_total = len(CANONICAL_GEOGRAPHIC_CIRCLES)
         circles_said = f"NETIQ defines {circle_total} geographic circles"
         last_answer = session_state.messages[-1]["content"] if session_state.messages else ""
-        if (_ASKS_CIRCLE_COUNT.match(query) or _ASKS_CIRCLE_NAMES.match(query)
+        if (_asks_circle_overview(query)
                 or (_NAME_THEM.match(query) and last_answer.startswith(circles_said))):
             names = ", ".join(f"{circle_name(c)} ({c})" for c in sorted(CANONICAL_GEOGRAPHIC_CIRCLES, key=circle_name))
             answer = f"{circles_said}: {names}."
