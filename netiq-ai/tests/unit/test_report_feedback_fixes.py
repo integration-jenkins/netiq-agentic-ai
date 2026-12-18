@@ -2,7 +2,7 @@
 import pytest
 
 from app.llms.report_selector import default_report_selector
-from app.orchestrator.chat_service import _ASKS_COLUMN_NAMES, _CIRCLE_WISE_COUNT, _MW_ONLY_SITE_REQUEST
+from app.orchestrator.chat_service import _ASKS_COLUMN_NAMES, _CIRCLE_WISE_COUNT
 from src.schemas.intent import CANONICAL_GEOGRAPHIC_CIRCLES
 from src.tools.data_extraction.aggregation import count_by_field, count_non_null_by_column, sum_circle_counts
 from src.tools.data_extraction.duplicate_analysis import find_duplicate_values
@@ -19,10 +19,6 @@ def test_column_name_question_is_recognized_without_running_a_report():
 def test_circle_wise_count_question_is_recognized():
     assert _CIRCLE_WISE_COUNT.search("RAN node inventory count by circle")
     assert _CIRCLE_WISE_COUNT.search("overall total count across all circles")
-
-
-def test_mw_only_site_request_is_distinguished_from_combined_mw_ubr_report():
-    assert _MW_ONLY_SITE_REQUEST.search("total count of MW Site Reports")
 
 
 def test_duplicate_ip_question_selects_duplicate_audit_not_ip_inventory():

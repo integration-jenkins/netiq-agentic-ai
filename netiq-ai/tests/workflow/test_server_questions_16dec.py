@@ -300,6 +300,20 @@ async def test_a_data_question_about_circles_is_not_answered_with_the_circle_lis
     assert "23 geographic circles" not in reply.answer
 
 
+# 18 Dec (Khushi 62e8b76): "how many circles" in any wording gets NETIQ's circle list, but not a question about the
+# user's own circles ("available to me") or one that names a circle by its code ("count of AS circle", a follow-up)
+@pytest.mark.parametrize("question, overview", [
+    ("how many circles are there", True), ("tell me the number of circles", True),
+    ("give me the list of circles", True), ("which circles do you cover", True), ("kitne circles hai netiq me", True),
+    ("total circles?", True), ("list all circles", True), ("circle list", True), ("what are the circles in netiq", True),
+    ("how many circles are available to me", False), ("which circles can I see", False),
+    ("now give me the count of AS circle", False), ("how many circles have ghost nodes present", False),
+])
+def test_circle_overview_questions(question, overview):
+    from app.orchestrator.chat_service import _asks_circle_overview
+    assert _asks_circle_overview(question) is overview
+
+
 def _capture_knowledge_history(monkeypatch):
     from app.llms.knowledge_agent import KnowledgeAnswer, KnowledgeDocument
     from app.orchestrator import chat_service

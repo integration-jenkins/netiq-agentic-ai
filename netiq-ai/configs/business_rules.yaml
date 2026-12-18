@@ -1047,10 +1047,10 @@ business_rules:
     Summary: GET /api/v1/stitching/summary.'
   fetch_status: partly
   based_on: Solution Document (stitching status by confidence score)
-  gap: NETIQ has the stitching report API (on our allowed list), but our report setup for it is unfinished.
+  gap: Unstitched is read as NETIQ's status Unresolved; Partial and Suggested paths are not fully stitched either.
   gap_types:
-  - agent_cannot_fetch_yet
-  ai_does_for_now: Until our stitching report setup is finished, say stitching answers are not available yet.
+  - two_meanings
+  ai_does_for_now: Show the stitching report with NETIQ's own status filter Unresolved, and say so in the answer.
   who_can_close: our_team
   questions: []
   examples:
@@ -1188,10 +1188,10 @@ business_rules:
     Aggr Router [aggrRouterSiteId].'
   fetch_status: partly
   based_on: Solution Document (stitching)
-  gap: NETIQ has the stitching report API (on our allowed list), but our report setup for it is unfinished.
+  gap: The stitching report gives each service's path hop by hop; only one site ID per question goes to NETIQ.
   gap_types:
-  - agent_cannot_fetch_yet
-  ai_does_for_now: Until our stitching report setup is finished, say stitching answers are not available yet.
+  - two_meanings
+  ai_does_for_now: Show the stitching report; one site ID in the question goes to NETIQ's site search.
   who_can_close: our_team
   questions: []
   examples:
@@ -1212,12 +1212,10 @@ business_rules:
     Z-End Site [zendSiteId], Aggr Router [aggrRouterSiteId].'
   fetch_status: partly
   based_on: Proposed by us (from the stitching report)
-  gap: NETIQ has no hub or dependent-site count. The stitching report API is on our allowed list, but our report setup
-    for it is unfinished.
+  gap: NETIQ has no hub or dependent-site count; its stitching report finds the paths that pass through a site.
   gap_types:
-  - agent_cannot_fetch_yet
   - missing_in_netiq
-  ai_does_for_now: Until our stitching report setup is finished, say stitching answers are not available yet.
+  ai_does_for_now: Show the stitching report for that site (NETIQ's site search covers the RAN, A-end and Z-end site).
   who_can_close: our_team
   questions: []
   examples:
@@ -1235,11 +1233,11 @@ business_rules:
     Z Node ID [zendNodeId], RAN Site ID [ranSiteId].'
   fetch_status: partly
   based_on: Proposed by us (from the stitching report)
-  gap: NETIQ has no rule for this. The stitching report API is on our allowed list, but our report setup for it is unfinished.
+  gap: NETIQ has no rule or view for what a link or node failure would affect.
   gap_types:
   - agent_cannot_fetch_yet
   - missing_in_netiq
-  ai_does_for_now: Until our stitching report setup is finished, say stitching answers are not available yet.
+  ai_does_for_now: Say NETIQ can't work out what a failure would affect; point to the dependent sites of a node and a site's topology.
   who_can_close: our_team
   questions: []
   examples:
@@ -1257,12 +1255,10 @@ business_rules:
   netiq_report: 'Stitching report: POST /api/v1/stitching/report, column Status [stitchingStatus]; summary: GET /api/v1/stitching/summary.'
   fetch_status: partly
   based_on: Solution Document (Stitch %, confidence score)
-  gap: The stitching report gives a Status per service but no confidence score. Our report setup for it is unfinished.
+  gap: The stitching summary gives stitched, partial and unresolved counts, but no Stitch % figure.
   gap_types:
-  - agent_cannot_fetch_yet
   - missing_in_netiq
-  ai_does_for_now: Until our stitching report setup is finished, say stitching answers are not available yet. Once ready,
-    use the Status column; NETIQ gives no confidence score here.
+  ai_does_for_now: Show NETIQ's stitching summary for the circle (stitched, partial, unresolved, total sites).
   who_can_close: our_team
   questions: []
   examples:
@@ -1466,7 +1462,7 @@ business_rules:
   counting_rule: Not counted; shown next to each AI result. The earlier sheet's '0.90 = apply automatically' is not a
     NETIQ rule, and the assistant never changes the network.
   netiq_report: 'RAN Duplicate AI report: column Confidence [confidence], POST /api/v1/ai/ran-duplicate/report. The stitching
-    report has no confidence column.'
+    report has its own confidence score (0-100), which the assistant filters.'
   fetch_status: api_not_allowed
   based_on: Solution Document (Confidence Score); NETIQ code (AI duplicate confidence)
   gap: Different AI modules use different scales. The RAN Duplicate AI API, which has the score, is not on our allowed

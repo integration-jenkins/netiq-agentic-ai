@@ -23,7 +23,8 @@ api:
   method: POST
   path: /api/v1/stitching/report
   path_template: /api/v1/stitching/report
-  request_dto: Specialized stitching request (inspect contract)
+  request_dto: StitchingFilterRequest (circles, stitchingStatus, page, size)
+  body_style: stitching
   paged: true
   page_size: 50
   read_only: true
@@ -31,9 +32,9 @@ api:
   verification_status: UNVERIFIED
   controller: StitchingController.java
 columns:
-- ui_column_id: circleCode
+- ui_column_id: circle
   ui_header: Circle
-  dto_accessor: circleCode
+  dto_accessor: circle
   db_column_name: null
   data_type: null
   verification_status: SOURCE_DERIVED
@@ -242,6 +243,26 @@ columns:
   data_type: null
   verification_status: SOURCE_DERIVED
 filters:
+- name: stitchingStatus
+  type: string
+  required: false
+  guidance: NETIQ stitching status (STITCHED, PARTIAL, UNRESOLVED, SUGGESTED, ERROR); "unstitched" = UNRESOLVED
+- name: minConfidenceScore
+  type: integer
+  required: false
+  guidance: NETIQ confidence score, lowest (0-100)
+- name: maxConfidenceScore
+  type: integer
+  required: false
+  guidance: NETIQ confidence score, highest (0-100)
+- name: planeType
+  type: string
+  required: false
+  guidance: NETIQ plane (UPLANE, CPLANE, MPLANE, ABIS)
+- name: site_ids
+  type: string
+  required: false
+  guidance: One site ID, sent as NETIQ's siteSearch
 - name: circle
   type: string
   required: false
@@ -260,9 +281,9 @@ filters:
   guidance: Date filter where applicable
 response_mapping:
   rows_path: data
-  total_path: pagination.totalRecords
-  page_path: pagination.page
-  size_path: pagination.size
+  total_path: total  # common ApiResponse: success, message, data, page, pageSize, total, hasNext
+  page_path: page
+  size_path: pageSize
   has_next_path: hasNext
   status_path: success
   error_path: message

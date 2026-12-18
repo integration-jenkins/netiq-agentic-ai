@@ -32,7 +32,9 @@ def test_no_two_callable_reports_send_the_same_request():
     "MW_CONFIGURATION_VALIDATION", "MW_PLANNED_VS_CONFIGURED_ALL_VALIDATION", "MW_MIDS_VALIDATION",
 ])
 def test_mw_views_served_by_another_netiq_api_are_not_available_yet(report_id):
-    assert "not on the assistant's allowed list" in unavailable_reason(report_id)
+    # Their NETIQ API is on the allowed list (read-only); what's missing is the request values for each view
+    reason = unavailable_reason(report_id)
+    assert "setup for it is not finished" in reason and "allowed list" not in reason
 
 
 def test_the_real_planned_vs_configured_report_stays_available():

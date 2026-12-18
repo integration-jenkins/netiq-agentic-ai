@@ -30,6 +30,7 @@ api:
   verification_status: UNVERIFIED
   controller: see source_evidence
   vendor_filter: false
+  circle_filter: false
 columns:
 - ui_column_id: date
   ui_header: Date

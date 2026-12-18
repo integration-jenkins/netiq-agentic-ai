@@ -120,15 +120,19 @@ def _detect_domain(question: str, intent_result: IntentResult | None) -> str:
                 return "FTTH"
             if "wireline" in dl:
                 return "Wireline"
-            if "mw" in dl or "ubr" in dl or "microwave" in dl:
+            if "mw" in dl or "microwave" in dl:
                 return "MW"
+            if "ubr" in dl:
+                return "UBR"
             if "ran" in dl:
                 return "RAN"
     if re.search(r"\b(ftth|olt|ont)\b", q):
         return "FTTH"
     if re.search(r"\bwireline\b", q):
         return "Wireline"
-    if re.search(r"\b(mw|microwave|ubr|tr\s*link)\b", q):
+    if re.search(r"\bubr\b", q) and not re.search(r"\b(mw|microwave)\b", q):
+        return "UBR"
+    if re.search(r"\b(mw|microwave|tr\s*link)\b", q):
         return "MW"
     return "RAN"
 
@@ -150,7 +154,7 @@ def _select_ran_objects_and_columns(
     has_site = bool(re.search(r"\bsites?\b", q))
     has_ip = bool(re.search(r"\bip\b", q))
     has_cell = bool(re.search(r"\bcells?\b", q))
-    has_node = bool(re.search(r"\b(nodes?|ghost|enodeb|gnodeb|sran|sranbs|bts|vendor)\b", q))
+    has_node = bool(re.search(r"\b(nodes?|ghost|enodebs?|gnodebs?|enbs?|gnbs?|sran|sranbs|bts|vendors?|nokia|ericsson|huawei|zte|samsung)\b", q))  # a vendor lives on NODE_DATA, so cells need the node join
     has_4g = bool(re.search(r"\b4g\b", q)) or ("4G" in (intent_result.entities.technologies if intent_result else []))
     has_5g = bool(re.search(r"\b5g\b", q)) or ("5G" in (intent_result.entities.technologies if intent_result else []))
     has_2g = bool(re.search(r"\b2g\b", q)) or ("2G" in (intent_result.entities.technologies if intent_result else []))
@@ -175,7 +179,8 @@ def _select_ran_objects_and_columns(
         if has_5g and not has_4g:
             report_id = "5g"
             objs = ["CELL5G_DATA", "NODE_DATA"]
-            cols["CELL5G_DATA"] = ("ID", "CIRCLE", "CELL_ID", "CELL_NAME", "GNODEB_CELL", "DOWNLINK_EARFCN", "STATUS")
+            cols["CELL5G_DATA"] = ("ID", "CIRCLE", "CELL_ID", "CELL_NAME", "SITE_ID", "GNODEB_CELL", "DOWNLINK_EARFCN",
+                                   "STATUS")
             cols["NODE_DATA"] = ("ID", "CIRCLE", "NODE_ID", "NODE_NAME", "NODE_TYPE", "VENDOR", "STATUS")
             rel = registry.find_relationship("CELL5G_DATA", "NODE_DATA")
             if rel:
@@ -183,7 +188,8 @@ def _select_ran_objects_and_columns(
         else:
             report_id = "4g"
             objs = ["CELL4G_DATA", "NODE_DATA"]
-            cols["CELL4G_DATA"] = ("ID", "CIRCLE", "CELL_ID", "CELL_NAME", "ENODEB_CELL", "TAC_ID", "DOWNLINK_EARFCN", "STATUS")
+            cols["CELL4G_DATA"] = ("ID", "CIRCLE", "CELL_ID", "CELL_NAME", "SITE_ID", "ENODEB_CELL", "TAC_ID",
+                                   "DOWNLINK_EARFCN", "STATUS")
             cols["NODE_DATA"] = ("ID", "CIRCLE", "NODE_ID", "NODE_NAME", "NODE_TYPE", "VENDOR", "STATUS")
             rel = registry.find_relationship("CELL4G_DATA", "NODE_DATA")
             if rel:
@@ -192,15 +198,17 @@ def _select_ran_objects_and_columns(
         if has_5g and not has_4g:
             report_id = "5g"
             objs = ["CELL5G_DATA"]
-            cols["CELL5G_DATA"] = ("ID", "CIRCLE", "CELL_ID", "CELL_NAME", "SITE_ID", "VENDOR", "DOWNLINK_EARFCN", "OPERATIONAL_STATUS", "STATUS")
+            cols["CELL5G_DATA"] = ("ID", "CIRCLE", "CELL_ID", "CELL_NAME", "SITE_ID", "DOWNLINK_EARFCN",
+                                   "STATUS")
         elif has_2g and not has_4g and not has_5g:
             report_id = "2g"
             objs = ["CELLS_2G"]
-            cols["CELLS_2G"] = ("ID", "CIRCLE", "CELL_ID", "CELL_NAME", "SITE_ID", "VENDOR", "STATUS")
+            cols["CELLS_2G"] = ("ID", "CIRCLE", "CELL_ID", "CELL_NAME", "SITE_ID", "STATUS")
         else:
             report_id = "4g"
             objs = ["CELL4G_DATA"]
-            cols["CELL4G_DATA"] = ("ID", "CIRCLE", "CELL_ID", "CELL_NAME", "SITE_ID", "VENDOR", "TAC_ID", "DOWNLINK_EARFCN", "OPERATIONAL_STATUS", "STATUS")
+            cols["CELL4G_DATA"] = ("ID", "CIRCLE", "CELL_ID", "CELL_NAME", "SITE_ID", "TAC_ID", "DOWNLINK_EARFCN",
+                                   "STATUS")
     elif has_ip:
         report_id = "ip-data"
         objs = ["IP_DATA"]
@@ -209,25 +217,118 @@ def _select_ran_objects_and_columns(
         report_id = "ran-site"
         objs = ["SITE_DATA"]
         cols["SITE_DATA"] = ("ID", "CIRCLE", "SITE_ID", "SITE_NAME", "SITE_CATEGORY", "STATUS")
+        if has_2g or has_4g or has_5g:  # "sites with 5G": a site's technology is on its nodes
+            objs.append("NODE_DATA")
+            cols["NODE_DATA"] = ("ID", "CIRCLE", "NODE_ID", "NODE_TYPE", "SUPPORTED_TECHNOLOGY", "SITE_FOR_NODE", "STATUS")
+            rel = registry.find_relationship("NODE_DATA", "SITE_DATA")
+            if rel:
+                rels.append(rel)
     elif has_node:
         report_id = "node-report"
         objs = ["NODE_DATA"]
-        cols["NODE_DATA"] = ("ID", "CIRCLE", "NODE_ID", "NODE_NAME", "NODE_TYPE", "VENDOR", "SUPPORTED_TECHNOLOGY", "SITE_FOR_NODE", "NMS_IP", "STATUS")
+        cols["NODE_DATA"] = ("ID", "CIRCLE", "NODE_ID", "NODE_NAME", "NODE_TYPE", "VENDOR", "SUPPORTED_TECHNOLOGY", "SITE_FOR_NODE",
+                             "NMS_IP", "STATUS")
     else:
         return None, [], {}, [], "Could not map question to a specific verified RAN database object."
 
+    return _keep_real_columns(q, report_id, objs, cols, rels, registry)
+
+
+def _select_mw_objects_and_columns(
+    question: str,
+    intent_result: IntentResult | None,
+    registry: UnifiedSchemaRegistry,
+) -> tuple[str | None, list[str], dict[str, tuple[str, ...]], list[ApprovedRelationship], str | None]:
+    """MW objects, columns and joins for a question (configs/sql_domains/mw.yaml holds the joins and rules)."""
+    q = question.lower()
+    has_link = bool(re.search(r"\b(links?|hops?|tr\s*links?|transmission)\b", q))
+    has_board = bool(re.search(r"\bboards?\b", q))
+    has_ip = bool(re.search(r"\bips?\b", q))
+    has_node = bool(re.search(r"\b(nodes?|ne|nes|equipment|devices?|product\s*type|sw\s*version|software)\b", q))
+    node_cols = ("ID", "CIRCLE", "NODE_ID", "NODE_NAME", "NODE_TYPE", "VENDOR", "PRODUCT_TYPE", "SITE_ID",
+                 "NODE_IP_ADDRESS", "SW_VERSION", "STATUS")
+    objs: list[str]
+    cols: dict[str, tuple[str, ...]] = {}
+    if has_board:
+        report_id, objs = "mw-boards", ["BOARD_MW_DATA", "NODE_MW_DATA"] if has_node else ["BOARD_MW_DATA"]
+        cols["BOARD_MW_DATA"] = ("ID", "CIRCLE", "NODE_DATA", "NODE_ID", "NODE_NAME", "BOARD_NAME", "BOARD_TYPE",
+                                 "VENDOR", "SERIAL_NUMBER", "STATUS")
+    elif has_link and has_node:  # "links of Huawei nodes": the link table, joined to both end nodes
+        report_id, objs = "mw-links", ["TR_LINK_MW_DATA", "NODE_MW_DATA"]
+        cols["TR_LINK_MW_DATA"] = ("ID", "CIRCLE", "LINK_ID", "LINK_NAME", "LINK_TYPE", "NODE1_DATA", "NODE2_DATA",
+                                   "NODE1_ID", "NODE2_ID", "FREQBAND", "MODULATION", "LINK_CONFIGURATION", "STATUS")
+    elif has_link:  # NETIQ's own MW link report view: its counts match the NETIQ screen
+        report_id, objs = "mw-links", ["VW_MW_TR_LINK_REPORT"]
+        cols["VW_MW_TR_LINK_REPORT"] = ("ID", "CIRCLE", "LINK_ID", "LINK_NAME", "LINK_TYPE", "NODE1_ID", "NODE1_NAME",
+                                        "NODE2_ID", "NODE2_NAME", "SITE1", "SITE2", "VENDOR", "FREQBAND",
+                                        "MODULATION", "LINK_CONFIGURATION", "HOP_CAPACITY", "STATUS")
+    elif has_ip:
+        report_id, objs = "mw-ip", ["IP_MW_DATA", "NODE_MW_DATA"] if has_node else ["IP_MW_DATA"]
+        cols["IP_MW_DATA"] = ("ID", "CIRCLE", "NODE_DATA", "NODE_ID", "IP_TYPE", "SUBNET_MASK", "STATUS")
+    else:
+        report_id, objs = "mw-node", ["NODE_MW_DATA"]
+    if "NODE_MW_DATA" in objs:
+        cols["NODE_MW_DATA"] = node_cols
+    rels = [r for r in registry.relationships if r.approved and {r.left_object, r.right_object} <= set(objs)]
+    return _keep_real_columns(q, report_id, objs, cols, rels, registry)
+
+
+def _keep_real_columns(
+    q: str,
+    report_id: str | None,
+    objs: list[str],
+    cols: dict[str, tuple[str, ...]],
+    rels: list[ApprovedRelationship],
+    registry: UnifiedSchemaRegistry,
+) -> tuple[str | None, list[str], dict[str, tuple[str, ...]], list[ApprovedRelationship], str | None]:
     # Keep only columns that actually exist in the verified registry
     filtered_cols: dict[str, tuple[str, ...]] = {}
     for obj_name in objs:
         meta = registry.get_object(obj_name)
         if meta is None or not meta.sql_eligible:
             return report_id, objs, {}, rels, f"Object '{obj_name}' is not SQL-eligible in the verified registry."
-        valid = tuple(c for c in cols[obj_name] if c in meta.columns)
+        wanted = cols[obj_name] + tuple(c for c in _state_columns(q) if c not in cols[obj_name])
+        valid = tuple(c for c in wanted if c in meta.columns)
         if not valid:
             return report_id, objs, {}, rels, f"No verified columns found for '{obj_name}'."
         filtered_cols[obj_name] = valid
 
     return report_id, objs, filtered_cols, rels, None
+
+
+def _state_columns(q: str) -> tuple[str, ...]:
+    """The state columns a question asks about ("inactive cells", "locked cells"): only then does the model see them,
+    so it doesn't add a state filter nobody asked for."""
+    cols: tuple[str, ...] = ()
+    if re.search(r"\b(?:in)?active\b|\bdeactivated\b", q):
+        cols += ("IS_ACTIVE",)
+    if re.search(r"\b(?:un)?lock(?:ed)?\b|\badmin\w*\b", q):
+        cols += ("CELL_ADMIN_STATUS", "ADMIN_STATE")
+    return cols
+
+
+# What a column means, for the SQL model: the names alone don't say (from NETIQ's Java code and the team's mapping)
+_COLUMN_NOTES = {
+    "IS_ACTIVE": "1 = active, 0 = inactive",
+    "CELL_ADMIN_STATUS": "'LOCKED' or 'UNLOCKED'",
+    "SUPPORTED_TECHNOLOGY": "technologies as text, e.g. '4G,5G'",
+    "SITE_FOR_NODE": "SITE_DATA.ID of the node's site",
+    "NODE_DATA": "NODE_DATA.ID of the node this row belongs to",
+    "ENODEB_CELL": "NODE_DATA.ID of the cell's eNodeB",
+    "GNODEB_CELL": "NODE_DATA.ID of the cell's gNodeB",
+    "NODE1_DATA": "NODE_MW_DATA.ID of the link's first end node",
+    "NODE2_DATA": "NODE_MW_DATA.ID of the link's second end node",
+}
+
+
+_TABLE_NOTES = {
+    "CELL4G_DATA": "every row is one 4G cell", "CELL5G_DATA": "every row is one 5G cell",
+    "CELLS_2G": "every row is one 2G cell", "NODE_DATA": "RAN nodes (eNodeB, gNodeB, BTS ...)",
+    "SITE_DATA": "RAN sites", "BOARD_DATA": "boards fitted in RAN nodes", "CABINET_DATA": "cabinets of RAN nodes",
+    "NODE_MW_DATA": "MW nodes (one row per node)", "TR_LINK_MW_DATA": "MW links, each between two MW nodes",
+    "VW_MW_TR_LINK_REPORT": "NETIQ's MW link report: one row per MW link", "BOARD_MW_DATA": "boards fitted in MW nodes",
+    "IP_MW_DATA": "IP addresses of MW nodes",
+}
 
 
 def _build_focused_ddl(
@@ -246,8 +347,10 @@ def _build_focused_ddl(
         for cname in selected_columns.get(obj_name, ()):
             cmeta = meta.columns.get(cname)
             dtype = cmeta.data_type if cmeta else "VARCHAR2"
-            col_defs.append(f"  {cname} {dtype}")
-        lines.append(f"TABLE {obj_name} ({meta.object_type}, circle_col={meta.circle_scope_strategy.value}):")
+            note = _COLUMN_NOTES.get(cname)
+            col_defs.append(f"  {cname} {dtype}" + (f"  -- {note}" if note else ""))
+        note = f"  -- {_TABLE_NOTES[obj_name]}" if obj_name in _TABLE_NOTES else ""
+        lines.append(f"TABLE {obj_name} ({meta.object_type}, circle_col={meta.circle_scope_strategy.value}):{note}")
         lines.extend(col_defs)
     rels = list(relationships)
     if rels:
@@ -256,9 +359,16 @@ def _build_focused_ddl(
             lines.append(f"--   {r.left_object}.{r.left_column} = {r.right_object}.{r.right_column} ({r.business_purpose})")
     rule_list = list(rules)
     if rule_list:
-        lines.append("-- Mandatory SQL Rules:")
-        for rule in rule_list:
-            lines.append(f"--   {rule.title}: {rule.sql_pattern}")
+        # Only the current-rows rule is always applied. The rest show how to write a condition WHEN the question asks
+        # for it: labelled "mandatory", the model added a Nokia or 4G filter to questions that never named one.
+        must = [r for r in rule_list if "current rows" in r.title.lower()]
+        how = [r for r in rule_list if r not in must]
+        if must:
+            lines.append("-- Mandatory SQL Rules:")
+            lines.extend(f"--   {r.title}: {r.sql_pattern}" for r in must)
+        if how:
+            lines.append("-- How to write a condition, only when the question asks for it (the values are examples):")
+            lines.extend(f"--   {r.title}: {r.sql_pattern}" for r in how)
     return "\n".join(lines)
 
 
@@ -346,7 +456,8 @@ def check_schema_readiness_and_select(
             effective_circles,
         )
 
-    report_id, objs, cols, rels, sel_err = _select_ran_objects_and_columns(question, intent_result, reg)
+    select = _select_mw_objects_and_columns if domain == "MW" else _select_ran_objects_and_columns
+    report_id, objs, cols, rels, sel_err = select(question, intent_result, reg)
     if sel_err:
         return (
             SchemaReadinessResult(

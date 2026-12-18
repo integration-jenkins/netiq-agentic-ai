@@ -1,0 +1,82 @@
+# MW (microwave transmission) SQL domain metadata, added 18 Dec 2026.
+# Every table, column and join here is taken from the team's mapping (docs/data-model/for-sql-agent/data_model.json,
+# "ID link (JPA)" rows) and cross-checked against schema_map.json through the registry. UBR stays pending: its links
+# live in their own views (VW_UBR_TR_LINK_REPORT) with no verified rules yet.
+domain: MW
+readiness: READY
+metadata_version: "2026-12-18"
+
+semantic_mappings:
+  - term: manufacturer
+    synonyms: ["vendor", "oem", "make"]
+    report_scope: mw-node
+    object_name: NODE_MW_DATA
+    column_name: VENDOR
+    ui_label: Vendor
+    note: "MW nodes, MW boards and the MW link report all use VENDOR."
+
+unresolved_fields:
+  # NETIQ holds MW inventory, not live link state: no column says a link is up or down
+  - term: "links are down"
+    reason: "NETIQ holds MW inventory, not live link state: no column says whether a link is up or down."
+  - term: "link is down"
+    reason: "NETIQ holds MW inventory, not live link state: no column says whether a link is up or down."
+  - term: "links down"
+    reason: "NETIQ holds MW inventory, not live link state: no column says whether a link is up or down."
+  - term: "link down"
+    reason: "NETIQ holds MW inventory, not live link state: no column says whether a link is up or down."
+
+approved_relationships:
+  - relationship_id: mw_link_to_node1
+    left_object: TR_LINK_MW_DATA
+    left_column: NODE1_DATA
+    right_object: NODE_MW_DATA
+    right_column: ID
+    join_type: INNER
+    cardinality: MANY_TO_ONE
+    business_purpose: "Link an MW link to its first end node (NODE1)."
+    expected_grain: "One row per MW link with its NODE1 node."
+  - relationship_id: mw_link_to_node2
+    left_object: TR_LINK_MW_DATA
+    left_column: NODE2_DATA
+    right_object: NODE_MW_DATA
+    right_column: ID
+    join_type: INNER
+    cardinality: MANY_TO_ONE
+    business_purpose: "Link an MW link to its second end node (NODE2)."
+    expected_grain: "One row per MW link with its NODE2 node."
+  - relationship_id: mw_board_to_node
+    left_object: BOARD_MW_DATA
+    left_column: NODE_DATA
+    right_object: NODE_MW_DATA
+    right_column: ID
+    join_type: INNER
+    cardinality: MANY_TO_ONE
+    business_purpose: "Link an MW board to its parent MW node."
+    expected_grain: "One row per MW board with its parent node."
+  - relationship_id: mw_ip_to_node
+    left_object: IP_MW_DATA
+    left_column: NODE_DATA
+    right_object: NODE_MW_DATA
+    right_column: ID
+    join_type: INNER
+    cardinality: MANY_TO_ONE
+    business_purpose: "Link an MW IP address to its parent MW node."
+    expected_grain: "One row per MW IP with its parent node."
+
+business_rules:
+  - rule_id: mw_current_rows
+    title: "Current rows only"
+    description: "Exclude soft-deleted MW inventory rows using (STATUS IS NULL OR STATUS <> 'DELETE')."
+    sql_pattern: "(STATUS IS NULL OR STATUS <> 'DELETE')"
+    applies_to_objects: [NODE_MW_DATA, TR_LINK_MW_DATA, VW_MW_TR_LINK_REPORT, BOARD_MW_DATA, IP_MW_DATA]
+  - rule_id: mw_link_ends
+    title: "A node's links"
+    description: "An MW link has two end nodes, NODE1 and NODE2: a node's links match either end."
+    sql_pattern: "(l.NODE1_DATA = n.ID OR l.NODE2_DATA = n.ID)"
+    applies_to_objects: [TR_LINK_MW_DATA]
+  - rule_id: mw_clean_text
+    title: "Case-insensitive trimmed text comparison"
+    description: "Compare vendor, type and configuration text using UPPER(TRIM(...))."
+    sql_pattern: "UPPER(TRIM(VENDOR)) = 'HUAWEI'"
+    applies_to_objects: [NODE_MW_DATA, VW_MW_TR_LINK_REPORT, BOARD_MW_DATA]

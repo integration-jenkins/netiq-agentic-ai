@@ -168,7 +168,8 @@ async def test_a_technology_follow_up_switches_to_that_technologys_report(questi
 @pytest.mark.anyio
 @pytest.mark.parametrize("question, report, circle", [
     ("List down cells for Delhi eNodeB nodes", "RAN_CELL_4G", "DL"),     # cells of eNodeBs are 4G cells
-    ("Fetch FTTH OLT port inventory for Delhi circle", "FTTH_PORT_INVENTORY", "DL"),  # FTTH ports are OLT ports
+    # FTTH ports are OLT ports. No circle: NETIQ files FTTH under one fixed circle (18 Dec server live check)
+    ("Fetch FTTH OLT port inventory", "FTTH_PORT_INVENTORY", None),
 ])
 async def test_a_node_word_that_fits_the_report_is_not_refused(question, report, circle):
     _, _, (reply,) = await _chat(question)

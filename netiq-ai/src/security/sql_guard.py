@@ -201,7 +201,7 @@ class OracleSQLGuard:
         # 5. Table Allowlist Verification (a database link, table@link, is not on the list either)
         referenced_tables = set()
         for tbl in ast.find_all(exp.Table):
-            # with its schema when it has one: SYS.RAN_CELLS is not the approved RAN_CELLS
+            # with its schema when it has one: SYS.CELL4G_DATA is not the approved CELL4G_DATA
             tbl_name = ".".join(p for p in (tbl.catalog, tbl.db, tbl.name) if p).strip('"').upper()
             if tbl_name not in APPROVED_SCHEMA:
                 raise SQLSecurityError(
@@ -396,4 +396,7 @@ class OracleSQLGuard:
                 else:
                     select.set("where", exp.Where(this=combined_added))
 
-        return ast.sql(dialect="oracle"), binds
+        # Keep only the circle binds the SQL uses: when the query already names the circle nothing is added, and
+        # Oracle refuses a bind the SQL doesn't use (python-oracledb DPY-4008).
+        used = {p.name for p in ast.find_all(exp.Placeholder)}
+        return ast.sql(dialect="oracle"), {k: v for k, v in binds.items() if not k.startswith("auth_circle_") or k in used}

@@ -54,7 +54,8 @@ def circle_name(code: str | None) -> str:
 
 
 def normalize_circle(name: str) -> str:
-    """One circle name or alias -> NETIQ code ("Delhi" -> "DL", "MH - Maharashtra" -> "MH")."""
+    """One circle name or alias -> NETIQ code ("Delhi" -> "DL", "MH - Maharashtra" -> "MH", "Bihar (BR)" -> "BR")."""
+    name = re.sub(r"\s*\([A-Za-z]{2}\)\s*$", "", name) or name  # the AI model sometimes adds the code: "Bihar (BR)"
     code = name.strip().upper().split(" - ")[0].strip()
     return _ALIASES.get(code, code)
 

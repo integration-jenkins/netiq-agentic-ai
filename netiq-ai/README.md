@@ -630,7 +630,7 @@ Files: `configs/business_rules.yaml`, `src/schemas/business_rules.py` (new), `sr
   - Questions that go straight to the database run only when the setting switches them on. Being an admin does not get around this.
   - A comparison is one checked call per circle.
 - **Reports that share one NETIQ address.** The eNodeB, gNodeB, BTS, SRAN and Ghost Node reports all use the same NETIQ address. Each one now sends its node type, so NETIQ returns the right nodes.
-  - Three MW reports (Configuration Validation, All Validation and MIDS Validation) come from a NETIQ dashboard API that is not on our allowed list.
+  - Three MW reports (Configuration Validation, All Validation and MIDS Validation) come from a separate NETIQ dashboard API. That API is on the allowed list (read-only), but we don't yet know the values NETIQ's own screen sends for each view.
   - They now say "I can't get this yet". Before, they showed the Planned vs Configured table under the wrong name.
 - **Business words NETIQ can't give us.** If a data question uses a word from the business rules that NETIQ can't give, the chatbot says so plainly and calls no report. That covers three kinds of word:
   - words NETIQ holds no data for, such as EMF, SCFT or availability;
@@ -1008,3 +1008,99 @@ We ran the NETIQ team's stitching questionnaire (55 questions) through the chat.
 - "Are there duplicate node IDs...?" and "Which hops...?" count as asking for records.
 
 Files: `app/orchestrator/chat_service.py`, `app/orchestrator/entities.py`, `app/llms/report_selector.py`, `app/llms/column_conditions.py`. New tests: `tests/workflow/test_stitching_questionnaire.py` (27 tests). The 730 test-bank questions: 456 pass (449 before), and none that passed before fails.
+
+## Every NETIQ Read Report Switched On (18 Dec)
+
+On the server, many reports answered "it isn't switched on in the assistant", because only reports that passed the live check could be shown. Now:
+
+- A user who may see every circle (PAN India) gets every NETIQ read report, checked or not, including NETIQ's Excel download.
+- A user limited to some circles still gets only reports that passed the live check, because an unchecked report may not limit its records to their circles. They are told so in plain words.
+- NETIQ APIs that change data stay blocked, whatever is switched on.
+- "MW site report" now shows NETIQ's MW / UBR Site Inventory, with a note that the count includes UBR sites, instead of refusing.
+
+Files: `src/adapters/netiq_http/allowed_api.py`, `src/adapters/netiq_http/client.py`, `app/orchestrator/chat_service.py`, `configs/reports/catalog.yaml`. Tests: `tests/security/test_live_gate.py` (rewritten), updated `tests/security/test_write_api_block.py`, `tests/workflow/test_domain_choice.py`, `tests/workflow/test_report_call_errors.py`, `tests/workflow/test_user_feedback_regressions.py`, `tests/unit/test_report_feedback_fixes.py`.
+
+**Live check: board and transceiver reports.** NETIQ leaves empty fields out of its MW / UBR Board Hardware and Transceiver replies. On the server, a few columns were empty in all 20 sample rows, so the live check counted them as missing and failed both reports before checking the circle. These two reports are now marked `skips_empty_fields: true`. For them, a column that is empty in every sample row counts as blank, not missing, and the circle and vendor checks still run. If none of the expected columns come back, the report still fails.
+
+**Clearer reason for 3 MW reports.** For MW Configuration Validation, All Validation and MIDS Validation, the chat used to say NETIQ's API "is not on the assistant's allowed list". That was out of date: the API is on the list. It now says the assistant's setup for the report is not finished. They can be switched on once we have the request NETIQ's own screen sends for each one. Files: `app/orchestrator/planner.py`, `tests/unit/test_shared_report_codes.py`, `tests/datasets/orchestrator_testset.jsonl` (notes only).
+
+**SQL tests use NETIQ's real tables.** Prince's SQL schema mapping (18 Dec) replaced the made-up tables in the SQL safety list with NETIQ's real tables, so 8 tests that still asked for the old ones were refused. They now use real tables: 4G cells from `CELL4G_DATA`, MW node IPs from `NODE_MW_DATA`, hop capacity from `VW_MW_TR_LINK_REPORT` and MW audit categories from `VW_MW_NODE_AUDIT_REPORT`. Files: `tests/unit/test_oracle_read_only.py`, `data/benchmarks/netiq_questions_dataset.json`.
+
+**Circle questions in any wording (with Khushi's change).** Khushi's change answers "how many circles" in any wording with NETIQ's circle list, such as "total circles?" or "kitne circles hai netiq me". Two kinds of question now skip that list again: a question about the user's own circles ("how many circles are available to me", "which circles can I see"), and one that names a circle by its code, like the follow-up "now give me the count of AS circle", which gives the AS count for the report just shown. Files: `app/orchestrator/chat_service.py`. Tests: `tests/workflow/test_server_questions_16dec.py`.
+
+**FTTH and Wireline reports and circles.** NETIQ keeps FTTH and Wireline data under its own fixed circles, not under state circles. The live check showed that a circle filter on these reports, and on AI Daily Change Trend, is ignored. Three changes follow from this:
+- A general word such as "link", "port" or "hardware" no longer picks an FTTH or Wireline report unless the question names FTTH or Wireline. "share br link report" now asks: MW or UBR transmission links?
+- The live check now records whether NETIQ applies the circle (`circle_filter`). The 11 reports where it doesn't are marked `false`.
+- On those reports, a question with a circle gets a plain answer: NETIQ doesn't split that report by circle. Every circle's records are never shown as one circle's.
+
+Files: `app/llms/report_selector.py`, `scripts/verify_live_apis.py`, `app/orchestrator/chat_service.py`, the 11 report YAMLs. Tests: `tests/workflow/test_fixed_circle_reports.py`.
+
+**More server questions answered (18 Dec).** On the server the AI model often took longer than 15 seconds, so the keyword rules answered instead. These fixes cover the questions they got wrong:
+- **No more "I could not reliably understand".** Before, 75 of the 730 test-bank questions got this reply when the model was busy. Now a question that asks for no records goes to the documents, for example "netiq mein login nahi ho raha". A data question with no matching report gets the plain "no NETIQ report" answer.
+- **Stitching works.** Our setup of the stitching report used the wrong request, total and circle column; all three are fixed. NETIQ's own filters are now used: the status, the technology (2G/4G/5G) and one site ID, which NETIQ searches in the RAN, A-end and Z-end site.
+  - "which sites in Bihar are unstitched" shows the services with status Unresolved, and the answer says so.
+  - "stitching status HR" and "Haryana ka stitching kitna complete hua" show NETIQ's stitching summary (stitched, partial and unresolved counts).
+  - Other conditions NETIQ's stitching filter takes also go to NETIQ: plane ("4G user-plane path"), confidence ("confidence < 80%", which becomes 79 or less), the status in any wording ("where status is unresolved", "stitching errors") and "where site id is X". The answer names each one.
+  - A condition NETIQ can't apply gets a plain answer listing what it can filter, never rows that ignore the condition. Examples: "where the N3 endpoint is missing", "where the stitching VLAN differs from raw", "stitching issues".
+- **Baseline mismatch.** "punjab cell baseline not match list" now uses NETIQ's own Deviated Cells view (new report AI - Baseline Deviated Cells). Before, it showed every baseline record.
+- **Link or node failure impact.** "if the link WB0011-WB0020 fails, which sites are hit?" now gets a plain answer: NETIQ can't work this out. It points to what NETIQ does have, which is the dependent sites of a node and a site's topology. Before, it showed an unrelated site list.
+- **Audit result.** "Gujarat RAN ka latest audit result" now shows NETIQ's RAN audit insights, instead of asking which of 3 audits.
+- **Read-only.** "clear the stitching cache", "refresh the dashboard data", "retrain the AI engine" and similar requests get the read-only answer.
+- "There are 1 records" now reads "There is 1 record".
+- **Counting records in a report.** "how many records are there in FTTH report" was refused with "I can't do counts
+  across several reports". Several FTTH reports fit, so now the chat asks which one (Node, Port or Link Inventory)
+  and then gives that report's total. The same goes for wireline and "how many cells in Bihar" (2G, 4G or 5G).
+- **RAN and MW together.** "how many nodes across RAN and MW in Bihar" counted only RAN. Now it gives both totals
+  and their sum, like answering "both".
+- **Circle names the AI model writes oddly.** The model sometimes wrote "Bihar (BR)", "Bihar Circle" or broken text
+  as a circle, and the chat then asked which circle was meant. These now read as Bihar. A "circle" the user never
+  typed is ignored. A name the user did type and NETIQ doesn't know is still asked about.
+
+The test bank's expectations were updated for these questions (31 cases), and the business rules for stitching were updated to match. The test bank now passes 482 of 730 without the AI model (448 before).
+
+Files: `app/orchestrator/chat_service.py`, `app/orchestrator/planner.py`, `app/llms/report_selector.py`, `src/adapters/netiq_http/client.py`, `configs/reports/ai/stitching_end_to_end_service_report.yaml`, `configs/reports/ai/ai_baseline_deviated.yaml` (new), `configs/reports/catalog.yaml`, `configs/business_rules.yaml`, `tests/datasets/orchestrator_testset.jsonl`. Tests: `tests/workflow/test_server_questions_18dec.py`, plus 5 older tests updated.
+
+Live check files: `scripts/verify_live_apis.py`, `src/schemas/metadata.py`, `configs/reports/mw/mw_ubr_board_hardware.yaml`, `configs/reports/mw/mw_ubr_transceiver.yaml`. Tests: `tests/unit/test_verify_live_apis.py`.
+
+## SQL Agent Answers From NETIQ's Live Database (18 Dec)
+
+- **Only the live database.** The SQL Agent now does all 10 steps of its design. It writes the query, checks it, adds
+  the user's circles, runs it read-only on NETIQ's Oracle database and says what came back. There is no stand-in
+  data. With the live switch off, or if the database is slow or down, nothing runs and the answer says why.
+- **The switch.** `LIVE_SQL_EXECUTION_ENABLED=true` in `.env`, with `ORACLE_USER`, `ORACLE_PASSWORD` and
+  `ORACLE_DSN`. It is off by default.
+- **No condition is dropped.** Before, the agent's quick rules answered "How many 4G cells are on site 42326_DL?" by
+  counting every 4G cell. Questions with a site or node ID, a state such as inactive or down, a number comparison or
+  a per-site breakdown now go to the SQL model. The quick rules still answer plain counts and vendor-wise lists.
+- **The SQL model knows NETIQ's rules.** Skip deleted rows, join on IDs, count distinct sites, compare text
+  case-blind, read technology from `SUPPORTED_TECHNOLOGY` and always add the row limit. If the model doesn't answer,
+  the agent says so and does not guess a query.
+- **One safety check from start to end.** The query, with the user's circles passed as separate values, is checked
+  when it is written and checked again just before it runs. It runs in a read-only transaction with a time limit and
+  a row cap, and every run is written to the audit log.
+- **Every named condition is checked.** After the quick rules write the SQL, the agent checks that each vendor,
+  node type, technology, missing TAC or site ID and circle the question names is in it. Before, "4G cells from
+  Nokia" counted every 4G cell, because those rows have no vendor column. Such questions now go to the SQL model, and
+  the safety check refuses any column or table it makes up. "eNodeBs" and "gNodeBs" (plural) are read too.
+- **The SQL model gets what it needs.** It now gets the circle codes ("in Bihar" means BR), what each table holds
+  ("every row is one 4G cell") and what a column means (IS_ACTIVE: 1 = active, 0 = inactive; CELL_ADMIN_STATUS:
+  LOCKED or UNLOCKED). It also gets the joins a question needs: cells to nodes for a vendor, sites to nodes for a
+  technology. A status column is shown only when the question asks about it, so the model doesn't add a filter
+  nobody asked for. Sample patterns such as `VENDOR = 'NOKIA'` are no longer labelled "mandatory". So inactive,
+  locked and vendor-wise cells, sites with 5G and "nodes with more than 4 boards" now get the right SQL.
+- **Two more checks before SQL runs.** An OR without brackets, which would cancel every other condition, goes back
+  to the model once for a repair. The circle step no longer returns a circle value the SQL doesn't use, which Oracle
+  would refuse.
+- **Mock data removed.** The safety-check tests now use NETIQ's real tables. A sample export with made-up rows and an
+  example of made-up tables in the docs are gone.
+- **MW questions too.** The SQL Agent now knows NETIQ's MW tables: MW nodes, MW links (both ends), MW boards and MW
+  IPs, and how they join. It skips deleted rows. "MW links that are down" gets a plain reply: NETIQ keeps MW
+  inventory, not live link state. UBR questions still say UBR isn't ready yet.
+- **The chat falls back to it.** The chat still asks NETIQ's reports first. When no report can answer a data
+  question (a condition, a count or a lookup the reports can't do), or the NETIQ report call fails, the SQL Agent
+  reads the answer from NETIQ's database, read only and limited to the user's circles. Business-rule answers,
+  blocked calls and questions the chat asks back are never replaced. This works only while
+  `LIVE_SQL_EXECUTION_ENABLED=true` and a read-only Oracle user is set in `.env`; otherwise the chat answers as before.
+- **NETIQ's tables under another owner.** When the read-only user doesn't own the NETIQ tables, set `ORACLE_SCHEMA`
+  in `.env` to NETIQ's schema name, and table names are read from there. Only a plain schema name is accepted.
+

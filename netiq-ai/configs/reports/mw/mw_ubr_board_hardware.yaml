@@ -219,6 +219,7 @@ response_mapping:
   error_path: message
   data_version_path: null
   data_as_of_path: null
+  skips_empty_fields: true  # NETIQ leaves empty fields out of each row (Java @JsonInclude NON_NULL)
   field_aliases:
     vendor: manufacture
     supportedTechnology: nodeCategory

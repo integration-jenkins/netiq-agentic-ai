@@ -154,13 +154,19 @@ def check_report(http: httpx.Client, report: dict, circle: str | None = None, ve
     if not any(v for row in page.data for v in row.values()):  # a summary of zeros: nothing to compare circles with
         return {**result, "verdict": "NO_DATA", "note": ZEROS}
     expected = [c["dto_accessor"] for c in report.get("columns", []) if c.get("dto_accessor")]
-    aliases = (report.get("response_mapping") or {}).get("field_aliases") or {}  # the reader renames these
+    mapping = report.get("response_mapping") or {}
+    aliases = mapping.get("field_aliases") or {}  # the reader renames these
     sent = set().union(*page.data)  # the fields of every row
     missing = [c for c in expected if aliases.get(c, c) not in sent]
-    if missing:
+    # A reply that leaves out empty fields (MW board, transceiver): a column blank in every sample row is not sent
+    blank_ok = mapping.get("skips_empty_fields") and len(missing) < len(expected)
+    if missing and not blank_ok:
         return {**result, "verdict": "FAIL",
                 "note": f"{len(missing)} of {len(expected)} YAML columns not in the reply: {', '.join(missing[:6])}"}
     passed = {**result, "verdict": "PASS", "note": f"all {len(expected)} columns found"}
+    if missing:
+        passed["note"] = (f"{len(expected) - len(missing)} of {len(expected)} columns found, blank in every sample "
+                          f"row: {', '.join(missing[:6])}")
     if vendor is None and circle != NO_SUCH_CIRCLE and not api.get("id_param"):
         # NETIQ applies the vendor when a made-up one gets other rows AND a real one gets rows: NETIQ's 4G cell report
         # sent no rows for any vendor (16 Dec server), so "only Nokia" always showed nothing
@@ -170,7 +176,10 @@ def check_report(http: httpx.Client, report: dict, circle: str | None = None, ve
         if api.get("column_filters"):  # all or nothing: one skipped column would give an unfiltered total
             ignored = column_problems(http, report, circle, passed["total"])
             passed["column_filter"], passed["column_filters_ignored"] = not ignored, ignored
-        if _same_reply(passed, check_report(http, report, NO_SUCH_CIRCLE)):
+        # The chat reads `circle_filter`: a question naming a circle on a report NETIQ doesn't split by circle gets a
+        # plain answer, not every circle's records shown as one circle's (FTTH / Wireline, 18 Dec server)
+        passed["circle_filter"] = not _same_reply(passed, check_report(http, report, NO_SUCH_CIRCLE))
+        if not passed["circle_filter"]:
             return {**passed, "verdict": "FAIL",
                     "note": "NETIQ ignores the circle: a circle that doesn't exist gave the same reply"}
     return passed
@@ -186,7 +195,8 @@ def empty_everywhere(result: dict, report: dict, circle: str | None) -> bool:
 def report_flags(result: dict, yaml_text: str) -> dict[str, str]:
     """Flags besides VERIFIED to write for a checked report: its vendor filter, and `checked_empty` when it was switched
     on with no rows (cleared by a later full pass; files that never had it get no new line)."""
-    flags = {k: str(result[k]).lower() for k in ("vendor_filter", "column_filter") if result.get(k) is not None}
+    flags = {k: str(result[k]).lower() for k in ("vendor_filter", "column_filter", "circle_filter")
+             if result.get(k) is not None}
     if result.get("checked_empty"):
         flags["checked_empty"] = "true"
     elif result["verdict"] == "PASS" and re.search(r"^[ \t]+checked_empty:", yaml_text, re.M):

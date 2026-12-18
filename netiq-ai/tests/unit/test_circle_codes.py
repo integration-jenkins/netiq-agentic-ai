@@ -19,15 +19,6 @@ from src.security.circle_access import CircleAccessPolicy, UnauthorizedCircleErr
 from src.security.sql_guard import OracleSQLGuard
 
 
-@pytest.fixture(autouse=True)
-def _synthetic_sql_guard_fixture(monkeypatch):
-    monkeypatch.setitem(
-        sql_guard.APPROVED_SCHEMA,
-        "RAN_CELLS",
-        {"CELL_ID", "CELL_NAME", "CIRCLE", "OPERATIONAL_STATUS", "SITE_ID", "TECH_TYPE", "LAST_DOWN_TIMESTAMP"},
-    )
-
-
 @pytest.mark.parametrize("question, codes", [
     ("Get microwave transmission link inventory for Mumbai", ["MU"]),
     ("Show MW nodes in MU", ["MU"]),
@@ -64,7 +55,7 @@ async def test_the_planner_reads_mumbai_as_mu():
 ])
 def test_the_sql_guard_reads_circle_names_the_netiq_way(user_circles, literal, allowed):
     user = UserContext(username="analyst", roles=["analyst"], permitted_circles=user_circles, is_admin=False)
-    sql = f"SELECT cell_id FROM ran_cells WHERE circle = '{literal}' FETCH FIRST 10 ROWS ONLY"
+    sql = f"SELECT cell_id FROM cell4g_data WHERE circle = '{literal}' FETCH FIRST 10 ROWS ONLY"
     if allowed:
         assert OracleSQLGuard.validate_query(sql, user=user)
     else:

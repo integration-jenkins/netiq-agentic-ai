@@ -35,7 +35,7 @@ def _client_raises(service, err):
 @pytest.mark.parametrize("err, code, words", [
     (BackendUnavailableError(f"HTTP 503: {SECRET}"), "BACKEND_UNAVAILABLE", "not responding"),
     (BackendTimeoutError(f"timeout: {SECRET}"), "BACKEND_TIMEOUT", "did not answer in time"),
-    (UnverifiedContractError(SECRET), "UNVERIFIED_CONTRACT", "isn't switched on"),
+    (UnverifiedContractError(SECRET), "UNVERIFIED_CONTRACT", "for your circles yet"),
     (SecurityViolationError(SECRET), "SECURITY_VIOLATION", "security rule blocked"),
     (MalformedResponseError(SECRET), "MALFORMED_RESPONSE", "could not read"),
     (NetiqReportError(f"ORA-01013: {SECRET}"), "BACKEND_UNAVAILABLE", "NETIQ could not produce"),

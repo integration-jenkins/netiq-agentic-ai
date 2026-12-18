@@ -134,6 +134,11 @@ class Settings(BaseSettings):
     oracle_dsn: str | None = Field(
         default=None, alias="ORACLE_DSN", description="Oracle address, for example dbhost:1521/ORCLPDB"
     )
+    oracle_schema: str | None = Field(
+        default=None, alias="ORACLE_SCHEMA", pattern=r"^[A-Za-z][A-Za-z0-9_$#]{0,127}$",
+        description="NETIQ's schema, when ORACLE_USER doesn't own the tables: table names without a schema are read "
+                    "from it (the same as ALTER SESSION SET CURRENT_SCHEMA). Empty: ORACLE_USER's own schema"
+    )
     enable_hybrid_nlu: bool = Field(
         default=True,
         alias="ENABLE_HYBRID_NLU",

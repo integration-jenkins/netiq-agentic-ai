@@ -284,6 +284,9 @@ def build_unified_schema_registry(project_root: Path | None = None) -> UnifiedSc
     undeployed_allow: list[str] = []
     blocked_no_circle: list[str] = []
 
+    # Tables that get the current-rows filter: the RAN list plus every domain file's "Current rows only" rule (mw.yaml)
+    current_row_tables = _CURRENT_ROW_TABLES | {
+        o for r in business_rules if "current rows" in r.title.lower() for o in r.applies_to_objects}
     for obj_name, raw_obj in sorted(dm_by_name.items()):
         obj_type = str(raw_obj.get("type", "Table"))
         area = str(raw_obj.get("area", "Unknown"))
@@ -352,7 +355,7 @@ def build_unified_schema_registry(project_root: Path | None = None) -> UnifiedSc
             business_identity_key=("CIRCLE", "NODE_ID", "NODE_TYPE") if obj_name == "NODE_DATA" else (),
             columns=columns_dict,
             circle_scope_strategy=circle_strategy,
-            current_record_predicate="(STATUS IS NULL OR STATUS <> 'DELETE')" if obj_name in _CURRENT_ROW_TABLES else None,
+            current_record_predicate="(STATUS IS NULL OR STATUS <> 'DELETE')" if obj_name in current_row_tables else None,
             report_associations=tuple(object_to_reports.get(obj_name, [])),
             source_provenance=prov,
         )

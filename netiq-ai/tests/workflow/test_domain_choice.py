@@ -65,7 +65,7 @@ async def test_answer_ran_or_mw_opens_that_report(answer, report):
     await _chat(service, "what is the count of total nodes")
     reply = await _chat(service, answer)
     assert (reply.status, reply.report_id) == ("SUCCESS", report)
-    assert reply.answer.startswith("There are ")  # a count question leads with the total
+    assert reply.answer.startswith(("There are ", "There is 1 record"))  # a count question leads with the total
 
 
 @pytest.mark.anyio
@@ -108,7 +108,7 @@ async def test_how_many_types_says_it_cannot_count_types_yet():
 @pytest.mark.anyio
 async def test_only_one_of_the_pair_can_be_fetched_then_no_question():
     service = chat_service_without_model()
-    with mock.patch("app.orchestrator.chat_service._can_fetch", side_effect=lambda r: r != "MW_UBR_IP_INVENTORY"):
+    with mock.patch("app.orchestrator.chat_service._can_fetch", side_effect=lambda r, all_circles=False: r != "MW_UBR_IP_INVENTORY"):
         reply = await _chat(service, "ip inventory bihar")
     assert (reply.status, reply.report_id) == ("SUCCESS", "RAN_IP_INVENTORY")
 

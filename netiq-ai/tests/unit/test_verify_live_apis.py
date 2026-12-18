@@ -107,7 +107,7 @@ def test_marking_adds_a_flag_the_block_does_not_have_yet():
 def test_only_allowed_reports_that_the_chatbot_may_call_are_checked():
     ids = {report["id"] for report, _, _ in reports_to_check()}
     assert "RAN_ENODEB" in ids and "MW_UBR_NODE_INVENTORY" in ids
-    assert "STITCHING_END_TO_END_SERVICE_REPORT" not in ids  # setup not finished (planner)
+    assert "MW_CONFIGURATION_VALIDATION" not in ids  # setup not finished (planner)
     assert "AI_SITE_INFERENCE" not in ids  # no API
 
 
@@ -187,3 +187,44 @@ def test_a_report_switched_on_while_empty_is_marked_so():
 ])
 def test_a_full_pass_clears_the_empty_mark(yaml_text, flags):
     assert report_flags({"verdict": "PASS", "note": "all 3 columns found"}, yaml_text) == flags
+
+
+# NETIQ's MW board and transceiver replies leave out every empty field (Java @JsonInclude NON_NULL): on the 18 Dec
+# server some columns were blank in all 20 sample rows, so they looked missing and the circle was never checked.
+SKIPS_EMPTY = {**REPORT, "response_mapping": {**REPORT.get("response_mapping", {}), "skips_empty_fields": True}}
+SOME_BLANK = {k: v for k, v in list(FULL_ROW.items())[:-2]}  # the last two columns blank in every row
+
+
+def _check_skips_empty(row: dict, applies_circle: bool = True) -> dict:
+    def netiq(request: httpx.Request) -> httpx.Response:
+        if applies_circle and json.loads(request.content)["filters"].get("circle") == NO_SUCH_CIRCLE:
+            return httpx.Response(200, json=NO_DATA)
+        return httpx.Response(200, json={"success": True, "data": [row, row], "total": 2})
+
+    with httpx.Client(base_url="http://netiq", transport=httpx.MockTransport(netiq)) as http:
+        return check_report(http, SKIPS_EMPTY, circle="BR")
+
+
+def test_a_reply_that_skips_empty_fields_passes_with_blank_columns_named():
+    result = _check_skips_empty(SOME_BLANK)
+    blank = list(FULL_ROW)[-2:]
+    assert result["verdict"] == "PASS" and "vendor_filter" in result
+    assert all(c in result["note"] for c in blank) and "blank" in result["note"]
+
+
+def test_a_reply_that_skips_empty_fields_still_gets_the_circle_check():
+    result = _check_skips_empty(SOME_BLANK, applies_circle=False)
+    assert result["verdict"] == "FAIL" and "ignores the circle" in result["note"]
+
+
+def test_a_reply_that_skips_empty_fields_but_has_none_of_the_columns_fails():
+    assert _check_skips_empty({"somethingElse": "x"})["verdict"] == "FAIL"
+
+
+def test_a_missing_column_still_fails_a_report_without_the_mark():
+    assert _check(200, {"success": True, "data": [SOME_BLANK], "total": 1})["verdict"] == "FAIL"
+
+
+@pytest.mark.parametrize("report_id", ["MW_UBR_BOARD_HARDWARE", "MW_UBR_TRANSCEIVER"])
+def test_mw_board_and_transceiver_are_marked_as_skipping_empty_fields(report_id):
+    assert load_report_definition(report_id)["response_mapping"]["skips_empty_fields"] is True

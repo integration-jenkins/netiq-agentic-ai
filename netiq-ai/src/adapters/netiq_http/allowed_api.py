@@ -16,9 +16,9 @@ Key Guarantees:
 4. Write Block: `blocked_apis` lists every NETIQ API that changes data (imports, refreshes,
    cache clears, scheduler, export jobs, uploads, training, settings) plus the SQL console and
    server logs. It is checked BEFORE the allowed list, so no allowed `{template}` can reach one.
-   Every NETIQ read API is on the allowed list (LIVE still needs the live check, point 5).
-5. Fail-Closed LIVE Gate: Gated behind `contract_status == 'VERIFIED'` and
-   `production_eligible == True`. In Stage 1, LIVE mode execution is strictly blocked.
+   Every NETIQ read API is on the allowed list.
+5. LIVE: every allowed read API may be called. Whether the user may see a report the live check hasn't passed
+   (it may not apply their circle) is decided per user by the NETIQ client.
 """
 
 import re
@@ -127,18 +127,6 @@ class AllowlistPolicy:
             raise SecurityViolationError(
                 f"Access denied: Endpoint [{norm_method} {norm_path}] is not classified as read-only."
             )
-
-        # Perimeter Check 4: Stage 1 LIVE Security Gate
-        # LIVE calls are blocked if the contract is UNVERIFIED or production_eligible is False
-        if mode.upper() == "LIVE":
-            contract_status = matched_spec.get("contract_status", "UNVERIFIED")
-            prod_eligible = matched_spec.get("production_eligible", False)
-            if contract_status != "VERIFIED" or not prod_eligible:
-                raise UnverifiedContractError(
-                    f"LIVE execution blocked: Endpoint [{norm_method} {norm_path}] has contract status "
-                    f"'{contract_status}' and production_eligible={prod_eligible}. "
-                    f"Live Java API contracts must be verified by backend evidence before LIVE mode activation."
-                )
 
         return matched_spec
 

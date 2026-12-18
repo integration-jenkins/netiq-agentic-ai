@@ -77,7 +77,7 @@ def build_sql_query_plan(
 
     # Node type filter (only when node type explicitly asked, never inferred solely from 4G/5G)
     for kw, ntype in _NODE_TYPES.items():
-        if re.search(rf"\b{kw}\b", q_lower) and "NODE_TYPE" in avail_cols:
+        if re.search(rf"\b{kw}s?\b", q_lower) and "NODE_TYPE" in avail_cols:  # "eNodeBs" too
             filters.append(SQLFilterSpec(object_name=primary_obj, column_name="NODE_TYPE", operator="=", bind_name="node_type", value=ntype))
             break
 
@@ -98,8 +98,11 @@ def build_sql_query_plan(
     # Missing TAC / Missing Site ID business filters
     if re.search(r"\bmissing\s+tac\b", q_lower) and "TAC_ID" in avail_cols:
         filters.append(SQLFilterSpec(object_name=primary_obj, column_name="TAC_ID", operator="IS_NULL_OR_BLANK"))
-    if re.search(r"\bmissing\s+site\s+ids?\b", q_lower) and "SITE_FOR_NODE" in avail_cols:
-        filters.append(SQLFilterSpec(object_name=primary_obj, column_name="SITE_FOR_NODE", operator="IS_NULL"))
+    if re.search(r"\b(?:missing|no|empty|blank)\s+site\s*ids?\b", q_lower):
+        if "SITE_FOR_NODE" in avail_cols:
+            filters.append(SQLFilterSpec(object_name=primary_obj, column_name="SITE_FOR_NODE", operator="IS_NULL"))
+        elif "SITE_ID" in avail_cols and primary_obj != "SITE_DATA":  # "4G cells with no site ID"
+            filters.append(SQLFilterSpec(object_name=primary_obj, column_name="SITE_ID", operator="IS_NULL_OR_BLANK"))
 
     # Grouping & projections
     group_by: list[tuple[str, str]] = []

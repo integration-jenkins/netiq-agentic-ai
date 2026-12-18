@@ -319,7 +319,12 @@ def normalize_geographic_circle(
             candidate_values=[],
         ), None
 
-    upper = re.sub(r"\s+", " ", cleaned.upper())
+    # The AI model sometimes adds to the name: "Bihar (BR)", or broken text such as "MU'],'vendors':[...". The name
+    # is the leading run of letters ("J&K", "UP-East" and "North East" keep theirs).
+    cleaned = re.sub(r"\s*\((east|west|north|south)\)", r" \1", cleaned, flags=re.I)  # "Uttar Pradesh (East)"
+    lead = re.match(r"[A-Za-z&][A-Za-z&.\s-]*", cleaned)
+    upper = re.sub(r"\s+", " ", (lead.group(0) if lead else cleaned).strip(" .-").upper())
+    upper = re.sub(r"(?<=\w) CIRCLES?$", "", upper)  # "Bihar Circle"
 
     if upper in _DOMAIN_PSEUDO_CIRCLES:
         return None, None, _DOMAIN_PSEUDO_CIRCLES[upper]
@@ -1098,6 +1103,11 @@ def normalize_draft_entities(
                     source=ExtractionSource.HYBRID,
                 )
         elif unresolved_item is not None:
+            if (unresolved_item.reason == "unknown_circle_value" and original_question
+                    and raw_circle.strip().lower() not in original_question.lower()):
+                # The AI model wrote a "circle" the user never typed ("report_candidates"): its noise, not a question
+                warnings.append(f"Ignored circle '{raw_circle}': it is not in the question.")
+                continue
             unresolved.append(unresolved_item)
             if unresolved_item.reason == "ambiguous_circle":
                 has_ambiguous = True

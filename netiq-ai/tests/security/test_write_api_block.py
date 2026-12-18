@@ -9,7 +9,7 @@ import re
 
 import pytest
 
-from src.adapters.netiq_http.allowed_api import AllowlistPolicy, SecurityViolationError, UnverifiedContractError
+from src.adapters.netiq_http.allowed_api import AllowlistPolicy, SecurityViolationError
 from src.settings.loader import load_allowed_apis_config, load_blocked_apis_config
 
 
@@ -56,11 +56,10 @@ def test_no_allowed_api_is_on_the_block_list():
         assert policy.blocked(a["method"], _sample(a["path_template"])) is None, a["id"]
 
 
-def test_read_apis_are_allowed_but_need_the_live_check_first():
+def test_read_apis_are_allowed_in_live_too_checked_or_not():
+    """Which user may see an unchecked report is decided by the NETIQ client (tests/security/test_live_gate.py)."""
     policy = AllowlistPolicy()
-    for method, path in [("GET", "/api/dashboard/Txn"),  # the RAN dashboard passed the live check (11 Dec)
-                         ("GET", "/api/v1/ai/mw-degradation/summary"), ("POST", "/api/deleted-reports"),
-                         ("GET", "/api/v1/stitching/node/dependent-sites")]:  # site topology passed (11 Dec)
+    for method, path in [("GET", "/api/dashboard/Txn"), ("GET", "/api/v1/ai/mw-degradation/summary"),
+                         ("POST", "/api/deleted-reports"), ("GET", "/api/v1/stitching/node/dependent-sites")]:
         assert policy.evaluate(method, path, "MOCK")
-        with pytest.raises(UnverifiedContractError):
-            policy.evaluate(method, path, "LIVE")
+        assert policy.evaluate(method, path, "LIVE")

@@ -63,11 +63,12 @@ async def test_column_wise_counts_are_reported_from_retrieved_rows():
 
 
 @pytest.mark.anyio
-async def test_mw_only_site_count_is_not_misreported_as_combined_mw_ubr():
+async def test_mw_site_count_is_the_mw_ubr_site_inventory_and_says_ubr_is_included():
     service = chat_service_without_model()
-    result = await ask(service, "feedback-mw-only", "total count of MW Site Reports")
-    assert result.status == "NO_MATCH"
-    assert "combined MW/UBR" in result.answer
+    result = await ask(service, "feedback-mw-only", "total count of MW Site Reports in BR")
+    assert result.status == "SUCCESS" and result.report_id == "MW_UBR_SITE_INVENTORY"
+    assert "MW / UBR" in result.answer
+    assert any("includes UBR sites" in w for w in result.warnings)
 
 
 @pytest.mark.anyio

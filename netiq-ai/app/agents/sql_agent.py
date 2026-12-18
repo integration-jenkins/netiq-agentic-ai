@@ -1,17 +1,27 @@
-"""NETIQ SQL Agent: schema-grounded Oracle 19c SQL planning, generation, and validation.
+"""NETIQ SQL Agent: schema-grounded Oracle 19c SQL planning, generation, validation and read-only execution.
 
-Generation-only pipeline (LIVE_SQL_EXECUTION_ENABLED stays OFF; never connects to Oracle).
+generate(): steps 1-7 of the SQL Agent design (circle gate, schema readiness, focused schema, SQL from the rules or
+the sql_agent model, guard, server-side circle filter, guard again). run(): steps 8-10, the read-only run on Oracle
+(only while LIVE_SQL_EXECUTION_ENABLED is on; the agent checks the switch itself), the result check and the answer.
+There is no mock database: with the switch off nothing runs and the answer says so.
 """
 
 from __future__ import annotations
 
+import asyncio
+import re
 import time
 from typing import Any
 
+import sqlglot
+from sqlglot import exp
+
 from app.llms.llm_client import LLMClient, default_llm_client
-from app.sql.planner import build_sql_query_plan, compile_deterministic_oracle_sql
+from app.sql.planner import _NODE_TYPES, _VENDORS, build_sql_query_plan, compile_deterministic_oracle_sql
 from app.sql.readiness_and_selector import check_schema_readiness_and_select
 from app.sql.registry import UnifiedSchemaRegistry, get_schema_registry
+from src.adapters.llm.provider import LLMProviderError
+from src.adapters.oracle.read_only import LiveSQLDisabledError, blocked_reply, run_read_only
 from src.schemas.intent import IntentResult
 from src.schemas.sql_registry import (
     SchemaReadinessStatus,
@@ -21,6 +31,7 @@ from src.schemas.sql_registry import (
 from src.schemas.user import UserContext
 from src.security.circle_access import UnauthorizedCircleError
 from src.security.sql_guard import OracleSQLGuard, SQLSecurityError
+from src.settings.env import settings
 
 _READINESS_TO_GEN_STATUS = {
     SchemaReadinessStatus.UNSUPPORTED: SQLGenerationStatus.UNSUPPORTED,
@@ -30,6 +41,111 @@ _READINESS_TO_GEN_STATUS = {
     SchemaReadinessStatus.DOMAIN_METADATA_PENDING: SQLGenerationStatus.DOMAIN_METADATA_PENDING,
     SchemaReadinessStatus.PARTIAL: SQLGenerationStatus.INSUFFICIENT_SCHEMA,
 }
+
+
+# The rules (app/sql/planner.py) read circle, vendor, node type, technology, missing TAC / site ID, counts, vendor-wise
+# grouping, top / maximum and circle comparisons. Any other condition ("at site 42326_DL", "inactive", "greater than
+# 4", "links DOWN", "per site") they would drop, giving a wrong number: those questions go to the sql_agent model.
+# ponytail: a word list, not a parser; widen it when a question slips through with a condition left out.
+_RULES_LEAVE_OUT = re.compile(
+    r"\b\w+_[A-Z0-9]{2,}\b|\b[A-Z]{2,}[-_]?\d{3,}\w*\b|\b\d{4,}\b"  # a site / node / cell ID
+    r"|\b(?:greater|more|less|fewer)\s+than\b|[<>]=?|\bat\s+(?:least|most)\b|\babove\b|\bbelow\b|\bexceed\w*"
+    r"|\b(?:in)?active\b|\bdown\b|\blocked\b|\bunlocked\b|\b(?:en|dis)abled?\b|\boperational\b|\bundiscovered\b"
+    r"|\bpeer\b|\bduplicate\w*\b|\bhaving\b|\bwhere\b|\bsingle\b|\bsince\b|\bbetween\s+\d|\blast\s+(?:week|month|day)"
+    r"|\bper\s+(?!vendor\b)\w+|\b(?!vendor)\w+[-\s]wise\b|\bby\s+(?!vendor\b)(?:circle|site|technology|band|type)\b"
+    r"|\bwithout\b|\bmissing\s+(?!tac\b|site\s+ids?\b)\w+|\bnot\b|\bband\b|\bearfcn\b|\bfrequenc\w*"
+    r"|(?<!associated )(?<!linked )(?<!connected )(?<!mapped )\bwith\b(?!\s+(?:missing|no)\s)|\bwhose\b|\bmodulation\b|\bcapacity\b|\bconfig\w*|\bqam\b|\bxpic\b|\bghz\b"
+    r"|\bproduct\s*type\b|\d\s*\+\s*\d",  # MW conditions: "links with 1024QAM", "1+0 links"
+    re.IGNORECASE,
+)
+
+
+def _rules_leave_out_a_condition(question: str) -> bool:
+    return bool(_RULES_LEAVE_OUT.search(question))
+
+
+def _named_circles(question: str, intent_result: IntentResult | None) -> set[str]:
+    """The circles the question names: from the question reading, or from the words when the reading is missing or
+    has none (the reading model timed out: "Mumbai me Huawei ke kitne nodes" must still be Mumbai only)."""
+    if intent_result is not None and intent_result.entities.circles:
+        return set(intent_result.entities.circles)
+    from app.orchestrator.chat_service import _extract_circles_from_text  # lazy: the chat service imports this agent
+    return set(_extract_circles_from_text(question))
+
+
+_TECH_TABLE = {"2G": "CELLS_2G", "4G": "CELL4G_DATA", "5G": "CELL5G_DATA"}
+_EMPTY = r"(?:missing|no|without|empty|blank)\s+"
+
+
+def _plan_leaves_out(question: str, plan: Any, intent_result: IntentResult | None) -> str | None:
+    """What the question names that the rule-built SQL doesn't apply, or None when it keeps all of it.
+
+    The planner reads a vendor, node type, technology or missing TAC / site ID from the words, then drops it when
+    the chosen table has no such column ("4G cells from Nokia": CELL4G_DATA has no VENDOR). Checking the finished
+    plan catches every such case, however the question is phrased.
+    """
+    q = question.lower()
+    applied = {f.column_name for f in plan.filters}
+    if any(re.search(rf"\b{v}\b", q) for v in _VENDORS) and not applied & {"VENDOR", "VENDOR_NAME"}:
+        return "vendor"
+    if any(re.search(rf"\b{k}s?\b", q) for k in _NODE_TYPES) and "NODE_TYPE" not in applied:
+        return "node type"
+    for tech in re.findall(r"\b([245]g)\b", q):
+        if _TECH_TABLE[tech.upper()] not in plan.database_objects and "SUPPORTED_TECHNOLOGY" not in applied:
+            return "technology"
+    if re.search(rf"\b{_EMPTY}tac\b", q) and "TAC_ID" not in applied:
+        return "missing TAC"
+    if re.search(rf"\b{_EMPTY}site", q) and not applied & {"SITE_FOR_NODE", "SITE_ID"}:
+        return "missing site ID"
+    named = _named_circles(question, intent_result)
+    if named and not named <= set(plan.effective_circle_scope):  # empty scope = every circle, so a named one is lost
+        return "circle"
+    return None
+
+
+def _model_request(question: str, row_limit: int, circles: tuple[str, ...] = ()) -> str:
+    """The question plus what the model must keep to: the circle codes it names and the row limit.
+
+    Without the codes the model gives up on "in Bihar": it can't tell that CIRCLE holds 'BR'.
+    """
+    where = (f"\nCircles: filter CIRCLE IN ({', '.join(repr(c) for c in circles)}) (NETIQ circle codes)."
+             if circles else "")
+    return f"{question}{where}\nRow limit: end with FETCH FIRST {row_limit} ROWS ONLY."
+
+
+def _loose_or(sql: str) -> bool:
+    """A WHERE whose top is an OR ("STATUS IS NULL OR STATUS <> 'DELETE' AND ..." without brackets): the OR cancels
+    every other condition. NETIQ's current-rows rule is always AND-ed, so a top-level OR is always this mistake."""
+    try:
+        tree = sqlglot.parse_one(sql, read="oracle")
+    except Exception:  # the guard reports SQL it can't read
+        return False
+    return any(isinstance(w.this, exp.Or) for w in tree.find_all(exp.Where))
+
+
+def _describe_rows(columns: list[str], rows: list[tuple], truncated: bool, user: UserContext) -> str:
+    """Step 9: say plainly what came back. No rows: say so, never invent any."""
+    scope = "all circles" if "*" in user.permitted_circles else "your circles (" + ", ".join(user.permitted_circles) + ")"
+    if not rows:
+        return f"NETIQ's database has no matching records for this in {scope}."
+    if len(rows) == 1 and len(columns) == 1:
+        return f"{columns[0].replace('_', ' ').title()}: {rows[0][0]} (from NETIQ's database, {scope})."
+    more = " There are more: ask for a narrower question, for example one circle." if truncated else ""
+    return f"{len(rows):,} rows from NETIQ's database ({scope}).{more}"
+
+
+def _not_generated_reply(res: SQLAgentResult, user: UserContext) -> str:
+    """Why no SQL was written, in plain words (steps 1-7 stopped)."""
+    if res.status == SQLGenerationStatus.NEEDS_CLARIFICATION and res.clarification_question:
+        return res.clarification_question
+    if res.status == SQLGenerationStatus.UNAUTHORIZED:
+        return blocked_reply(UnauthorizedCircleError(res.validation_error or ""), user)
+    if res.status == SQLGenerationStatus.GUARD_REJECTED:
+        return blocked_reply(SQLSecurityError(res.validation_error or ""), user)
+    if res.status == SQLGenerationStatus.FAILED:
+        return "The SQL model didn't answer just now, so I didn't guess a query. Please try again in a few minutes."
+    return ("NETIQ's database map doesn't cover this question yet, so I can't write a query for it safely. "
+            "The NETIQ team can add the tables it needs.")
 
 
 def _strip_sql_fences(raw: str) -> str:
@@ -55,6 +171,44 @@ class SQLAgent:
         self.llm_client = llm_client or default_llm_client
         self.registry = registry or get_schema_registry()
 
+    async def run(
+        self,
+        question: str,
+        *,
+        user_context: UserContext,
+        intent_result: IntentResult | None = None,
+        request_context: dict[str, Any] | None = None,
+        explicit_circle: str | None = None,
+        force_llm: bool = False,
+        connect: Any = None,
+    ) -> SQLAgentResult:
+        """All 10 steps: generate (1-7), then run read-only on Oracle (8), check the rows (9) and answer (10).
+
+        Step 8 runs only while LIVE_SQL_EXECUTION_ENABLED is on; the agent checks it here, and run_read_only
+        checks it again. Rows only ever come from Oracle: off, failed or timed out means no rows and a plain reason.
+        """
+        res = await self.generate(
+            question, intent_result=intent_result, user_context=user_context, request_context=request_context,
+            explicit_circle=explicit_circle, force_llm=force_llm,
+        )
+        if res.status != SQLGenerationStatus.SUCCESS:
+            return res.model_copy(update={"answer": _not_generated_reply(res, user_context)})
+        if not settings.live_sql_execution_enabled:
+            return res.model_copy(update={"execution_status": "EXECUTION_OFF",
+                                          "answer": blocked_reply(LiveSQLDisabledError(), user_context)})
+        try:
+            out = await asyncio.to_thread(
+                run_read_only, res.final_sql, user_context, max_rows=res.query_plan.effective_row_limit,
+                binds=res.bind_parameters, **({"connect": connect} if connect else {}),
+            )
+        except Exception as err:  # run_read_only has written the audit line; the user gets the plain reason
+            return res.model_copy(update={"execution_status": "FAILED", "answer": blocked_reply(err, user_context)})
+        return res.model_copy(update={
+            "execution_status": "EXECUTED", "live_execution": True, "columns": out.columns,
+            "rows": [list(r) for r in out.rows], "truncated": out.truncated,
+            "answer": _describe_rows(out.columns, out.rows, out.truncated, user_context),
+        })
+
     async def generate(
         self,
         question: str,
@@ -65,8 +219,11 @@ class SQLAgent:
         explicit_circle: str | None = None,
         force_llm: bool = False,
     ) -> SQLAgentResult:
-        """Plan, generate, circle-enforce, and AST-validate Oracle SQL without executing it."""
+        """Steps 1-7: plan, generate, circle-enforce and validate Oracle SQL. Doesn't run it: run() does."""
         t0 = time.perf_counter()
+        named = _named_circles(question, intent_result)
+        if explicit_circle is None and len(named) == 1 and not (intent_result and intent_result.entities.circles):
+            explicit_circle = next(iter(named))  # the reading is missing: the circle comes from the words
 
         readiness, effective_circles = check_schema_readiness_and_select(
             question,
@@ -97,8 +254,9 @@ class SQLAgent:
             request_id=(request_context or {}).get("request_id"),
         )
 
-        # Path A: Deterministic AST/plan compilation for supported common patterns
-        if not force_llm:
+        # Path A: Deterministic AST/plan compilation for supported common patterns, when it keeps every condition
+        if (not force_llm and not _rules_leave_out_a_condition(question)
+                and _plan_leaves_out(question, plan, intent_result) is None):
             det_sql, binds = compile_deterministic_oracle_sql(plan, registry=self.registry)
             return self._validate_and_finalize(
                 question=question,
@@ -117,7 +275,17 @@ class SQLAgent:
 
         # Path B: LLM-assisted generation using focused schema fragment + 1 bounded repair
         t_llm = time.perf_counter()
-        llm_res = await self.llm_client.generate_sql(question, schema_info=readiness.focused_schema_ddl)
+        request = _model_request(question, plan.effective_row_limit,
+                                 plan.effective_circle_scope or tuple(sorted(_named_circles(question, intent_result))))
+        try:
+            llm_res = await self.llm_client.generate_sql(request, schema_info=readiness.focused_schema_ddl)
+        except (LLMProviderError, TimeoutError, OSError) as err:  # model busy or down: say so, no guessed SQL
+            return SQLAgentResult(
+                status=SQLGenerationStatus.FAILED, question=question, resolved_domain=readiness.domain,
+                resolved_report=readiness.report_id, readiness=readiness, query_plan=plan, generation_path="LLM",
+                validation_status="MODEL_UNAVAILABLE", validation_error=f"The SQL model didn't answer: {type(err).__name__}",
+                llm_invoked=True, total_latency_ms=int((time.perf_counter() - t0) * 1000), live_execution=False,
+            )
         llm_ms = int((time.perf_counter() - t_llm) * 1000)
         proposed_sql = _strip_sql_fences(llm_res.response_text)
 
@@ -133,7 +301,7 @@ class SQLAgent:
                 generated_sql=proposed_sql,
                 validation_status="INSUFFICIENT_SCHEMA",
                 validation_error="Model indicated supplied focused schema is insufficient.",
-                model_used=llm_res.model_name,
+                model_used=llm_res.model,
                 llm_invoked=True,
                 generation_latency_ms=llm_ms,
                 total_latency_ms=int((time.perf_counter() - t0) * 1000),
@@ -148,7 +316,7 @@ class SQLAgent:
             binds={},
             user_context=user_context,
             generation_path="LLM",
-            model_used=llm_res.model_name,
+            model_used=llm_res.model,
             llm_invoked=True,
             repair_attempts=0,
             generation_latency_ms=llm_ms,
@@ -157,11 +325,14 @@ class SQLAgent:
         if res.status == SQLGenerationStatus.GUARD_REJECTED and res.validation_error:
             # At most one bounded repair attempt for guard syntax/column errors (never auth failures)
             repair_prompt = (
-                f"{question}\n\nPrevious SQL failed validation with: {res.validation_error}\n"
+                f"{request}\n\nPrevious SQL failed validation with: {res.validation_error}\n"
                 "Fix the SQL using ONLY the supplied focused schema."
             )
             t_rep = time.perf_counter()
-            rep_res = await self.llm_client.generate_sql(repair_prompt, schema_info=readiness.focused_schema_ddl)
+            try:
+                rep_res = await self.llm_client.generate_sql(repair_prompt, schema_info=readiness.focused_schema_ddl)
+            except (LLMProviderError, TimeoutError, OSError):
+                return res  # the first answer's guard refusal stands
             rep_ms = int((time.perf_counter() - t_rep) * 1000)
             rep_sql = _strip_sql_fences(rep_res.response_text)
             if "-- INSUFFICIENT_SCHEMA" not in rep_sql.upper():
@@ -173,7 +344,7 @@ class SQLAgent:
                     binds={},
                     user_context=user_context,
                     generation_path="LLM",
-                    model_used=rep_res.model_name,
+                    model_used=rep_res.model,
                     llm_invoked=True,
                     repair_attempts=1,
                     generation_latency_ms=llm_ms + rep_ms,
@@ -208,6 +379,9 @@ class SQLAgent:
                 )
                 final_sql, final_binds = proposed_sql, binds
             else:
+                if _loose_or(proposed_sql):
+                    raise SQLSecurityError("An OR condition is not in brackets, so it cancels the other conditions. "
+                                           "Put each OR group in brackets.")
                 enforced_sql, final_binds = OracleSQLGuard.enforce_circle_scope(
                     proposed_sql, user=user_context, bind_params=binds
                 )

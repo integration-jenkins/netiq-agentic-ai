@@ -267,3 +267,9 @@ class SQLAgentResult(BaseModel):
     generation_latency_ms: int = 0
     total_latency_ms: int = 0
     live_execution: bool = False
+    # Steps 8-10 (SQLAgent.run): the read-only run on Oracle, only while LIVE_SQL_EXECUTION_ENABLED is on
+    execution_status: str = "NOT_RUN"  # NOT_RUN | EXECUTION_OFF | EXECUTED | FAILED
+    columns: list[str] = Field(default_factory=list)
+    rows: list[list[Any]] = Field(default_factory=list)
+    truncated: bool = False  # Oracle had more rows than the row limit
+    answer: str | None = None  # the plain reply: what the rows show, or why nothing ran

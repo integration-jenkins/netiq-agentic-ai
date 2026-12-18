@@ -22,6 +22,16 @@ reports:
   api_endpoint: POST /api/nodes/reports/ai-baseline-all
   production_eligible: false
   verification_status: SOURCE_DERIVED
+- id: AI_BASELINE_DEVIATED
+  name: AI - Baseline Deviated Cells
+  domain: AI
+  report_code: ai-baseline-deviated
+  folder: ai
+  file_path: configs/reports/ai/ai_baseline_deviated.yaml
+  columns_count: 25
+  api_endpoint: POST /api/nodes/reports/ai-baseline-deviated
+  production_eligible: false
+  verification_status: SOURCE_DERIVED
 - id: AI_DISMANTLED_HARDWARE_INTELLIGENCE
   name: AI - Dismantled Hardware Intelligence
   domain: AI
@@ -98,6 +108,7 @@ reports:
   report_code: mw-site
   folder: mw
   file_path: configs/reports/mw/mw_ubr_site_inventory.yaml
+  answer_note: NETIQ keeps MW and UBR sites in one Site Inventory, so this count includes UBR sites.
   columns_count: 11
   api_endpoint: POST /api/nodes/reports/mw-site
   production_eligible: false

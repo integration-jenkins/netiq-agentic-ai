@@ -129,6 +129,8 @@ class ResponseMapping(BaseModel):
     field_aliases: dict[str, str] = Field(default_factory=dict, description="Mapping from DTO accessor to UI column ID")
     only_listed_columns: bool = Field(default=False, description="Show only the listed columns: the reply also has "
                                       "fields NETIQ fixes in its code (the daily change summary's dates)")
+    skips_empty_fields: bool = Field(default=False, description="NETIQ leaves empty fields out of each row (Java "
+                                     "@JsonInclude NON_NULL), so a column blank in every row is not in the reply")
     group_field: str | None = Field(default=None, description="With a '*' in rows_path (dashboard 'summary.*.kpis'): "
                                     "the column that gets each group's readable name ('NODE_INVENTORY' -> 'Node Inventory')")
 

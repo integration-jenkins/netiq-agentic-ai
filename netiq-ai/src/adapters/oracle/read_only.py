@@ -1,6 +1,7 @@
 """Read-only Oracle query execution adapter.
 
-Every query is checked by the SQL guard first, then runs only when LIVE_SQL_EXECUTION_ENABLED is on:
+Every query is checked by the SQL guard first (with its bind values: the SQL Agent puts the user's circles in binds
+such as :circle_1), then runs only when LIVE_SQL_EXECUTION_ENABLED is on, with those same binds:
 in a read-only transaction, with a time limit and a row limit (configs/limits.yaml, sql:).
 Every query, run or refused, is written to the audit log (logs/audit.log) with who asked, the SQL and how
 long it took. blocked_reply() turns an error into the plain reply the user sees; the details stay in the log.
@@ -40,14 +41,15 @@ def run_read_only(
     user: UserContext,
     *,
     max_rows: int | None = None,
+    binds: dict[str, Any] | None = None,
     connect: Callable[[], Any] = oracle_connect,
 ) -> SQLResult:
     """Check `sql`, then run it on Oracle read-only. Raises SQLSecurityError or
     UnauthorizedCircleError for an unsafe query, LiveSQLDisabledError while live SQL is off."""
     t0 = time.perf_counter()
-    who = {"user": user.username, "sql": sql}
+    who = {"user": user.username, "circles": list(user.permitted_circles), "sql": sql, "binds": dict(binds or {})}
     try:
-        safe_sql = OracleSQLGuard.validate_query(sql, user=user, max_rows=max_rows)
+        safe_sql = OracleSQLGuard.validate_query(sql, user=user, max_rows=max_rows, bind_params=binds)
     except (SQLSecurityError, UnauthorizedCircleError) as err:
         audit_log.warning("sql_blocked", extra={**who, "reason": str(err), "elapsed_ms": _ms(t0)})
         raise
@@ -62,7 +64,7 @@ def run_read_only(
         conn.call_timeout = int(limits["timeout_seconds"] * 1000)  # milliseconds, per call to the database
         cursor = conn.cursor()
         cursor.execute("SET TRANSACTION READ ONLY")  # Oracle itself refuses any write from here on
-        cursor.execute(safe_sql)
+        cursor.execute(safe_sql, binds or {})  # values only as binds: never pasted into the SQL text
         columns = [d[0] for d in cursor.description]
         rows = cursor.fetchmany(cap + 1)
     except Exception as err:

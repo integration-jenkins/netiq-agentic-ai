@@ -145,7 +145,7 @@ async def test_agent(
         if body.agent == "sql_agent":
             intent_res = await _intent_service.understand(body.question)
             usable_intent = None if intent_res.extraction_status == ExtractionStatus.FAILED else intent_res
-            sql_res = await default_sql_agent.generate(
+            sql_res = await default_sql_agent.run(  # rows come from Oracle only while LIVE_SQL_EXECUTION_ENABLED is on
                 body.question,
                 intent_result=usable_intent,
                 user_context=user,
@@ -156,7 +156,7 @@ async def test_agent(
                 agent=body.agent,
                 configured_model=configured_model,
                 verified_model=verified_meta,
-                output=sql_res.final_sql or sql_res.validation_error or sql_res.readiness.reason,
+                output=sql_res.answer or sql_res.final_sql or sql_res.validation_error or sql_res.readiness.reason,
                 structured_json={
                     "generation_status": sql_res.status.value,
                     "question": sql_res.question,
@@ -172,6 +172,10 @@ async def test_agent(
                     "final_sql": sql_res.final_sql,
                     "bind_parameters": sorted(sql_res.bind_parameters.keys()),
                     "validation_status": sql_res.validation_status,
+                    "execution_status": sql_res.execution_status,
+                    "columns": sql_res.columns,
+                    "rows": sql_res.rows,
+                    "truncated": sql_res.truncated,
                     "missing_schema": {
                         "objects": list(sql_res.readiness.missing_objects),
                         "fields": list(sql_res.readiness.missing_fields),

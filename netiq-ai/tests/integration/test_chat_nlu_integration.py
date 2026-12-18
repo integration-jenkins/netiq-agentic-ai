@@ -54,8 +54,8 @@ async def test_chat_service_handles_greeting_clarification_unsupported_and_faile
 
     # Failed semantic extraction -> ERROR, no fallback to legacy report
     f = await svc.process_chat(ChatRequest(session_id="s3", query="Show ARPU churn risk across circles."), user=user)
-    assert f.status == "ERROR"
-    assert f.agent == "NLU_PIPELINE"
+    assert f.status == "NO_MATCH"  # 18 Dec: no report fits and no AI model: the plain answer, not a dead-end ERROR
+    assert "reliably understand" not in f.answer
     assert f.table is None
 
 

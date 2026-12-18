@@ -184,7 +184,7 @@ def test_sql_step_rejected_even_for_admin_when_sql_is_off(monkeypatch):
 
 @pytest.mark.parametrize("report_id, reason", [
     ("AI_SITE_INFERENCE", "no API"),
-    ("STITCHING_END_TO_END_SERVICE_REPORT", "not finished"),
+    ("MW_CONFIGURATION_VALIDATION", "not finished"),  # the stitching report is set up (18 Dec)
 ])
 def test_report_that_cannot_be_called_is_rejected(report_id, reason):
     with pytest.raises(PlanValidationError, match=reason):

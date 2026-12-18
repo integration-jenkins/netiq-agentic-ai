@@ -8,9 +8,7 @@ pending_domains:
   Wireline:
     readiness: DOMAIN_METADATA_PENDING
     reason: "Detailed Wireline business metadata and SITE_ID suffix circle rules are pending verification."
-  MW:
-    readiness: DOMAIN_METADATA_PENDING
-    reason: "Detailed Transmission / Microwave / UBR business metadata and link-to-node rules are pending."
+  # MW: ready since 18 Dec 2026, see mw.yaml
   UBR:
     readiness: DOMAIN_METADATA_PENDING
     reason: "Detailed Transmission / Microwave / UBR business metadata is pending."

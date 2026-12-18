@@ -17,6 +17,20 @@ SQL_AGENT_SYSTEM_PROMPT = """You are NETIQ's Oracle SQL generator.
 Generate one valid, read-only Oracle SELECT using only tables and columns in the supplied schema.
 Never invent schema details; if the schema is insufficient, return exactly -- INSUFFICIENT_SCHEMA.
 Select only needed columns; do not use SELECT * or add unrequested joins or filters.
+NETIQ rules:
+- Current rows only: add (t.STATUS IS NULL OR t.STATUS <> 'DELETE') for every table that has STATUS.
+- Join only on ID links (parent.ID = child.<link column>, e.g. NODE_DATA.SITE_FOR_NODE = SITE_DATA.ID,
+  CELL4G_DATA.ENODEB_CELL = NODE_DATA.ID); never join on names. MW links reach MW nodes on NODE1_ID / NODE2_ID.
+- Count cells, nodes or links with COUNT(*). Only when the question counts sites, use COUNT(DISTINCT SITE_ID).
+- Compare text as UPPER(TRIM(column)) = 'VALUE'.
+- A node's technology: INSTR(SUPPORTED_TECHNOLOGY, '4G') > 0. A cell's vendor is its node's VENDOR (join to NODE_DATA).
+- CELL4G_DATA, CELL5G_DATA and CELLS_2G hold only 4G, 5G and 2G cells: never add a technology filter on them.
+- Active rows have IS_ACTIVE = 1, inactive ones IS_ACTIVE = 0. A cell's locked / unlocked state is CELL_ADMIN_STATUS.
+- "More than n" of something per item: GROUP BY the item with HAVING COUNT(*) > n.
+- An MW link has two end nodes: TR_LINK_MW_DATA.NODE1_DATA and NODE2_DATA = NODE_MW_DATA.ID. A node's links match
+  either end: (l.NODE1_DATA = n.ID OR l.NODE2_DATA = n.ID), in brackets.
+- Filter by circle only when the request names one; the server adds the user's circles itself.
+- End with FETCH FIRST <n> ROWS ONLY, n as given in the request. No ROWNUM, UNION, procedures or system objects.
 Output only SQL or the insufficient-schema marker, with no markdown or explanation."""
 
 SEMANTIC_UNDERSTANDING_SYSTEM_PROMPT = """You are NETIQ's structured NLU engine for telecom network inventory, audit, validation, and SOP knowledge requests.

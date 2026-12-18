@@ -68,7 +68,7 @@ async def test_pending_domains_fail_closed():
     for q in (
         "Show FTTH OLT ports in Delhi",
         "Show Wireline logical interfaces in Mumbai",
-        "Show MW links in Maharashtra",
+        "Show UBR links in Maharashtra",  # MW is ready since 18 Dec (mw.yaml); UBR is still pending
     ):
         res = await agent.generate(q, user_context=ADMIN_USER)
         assert res.status == SQLGenerationStatus.DOMAIN_METADATA_PENDING
@@ -146,11 +146,11 @@ async def test_llm_path_repair_and_circle_injection():
                 # Missing row limit triggers 1 bounded repair
                 return SimpleNamespace(
                     response_text="SELECT NODE_ID, NODE_NAME FROM NODE_DATA WHERE NODE_TYPE = 'GHOST'",
-                    model_name="qwen2.5-coder:7b",
+                    model="qwen2.5-coder:7b",
                 )
             return SimpleNamespace(
                 response_text="SELECT NODE_ID, NODE_NAME FROM NODE_DATA WHERE NODE_TYPE = 'GHOST' FETCH FIRST 25 ROWS ONLY",
-                model_name="qwen2.5-coder:7b",
+                model="qwen2.5-coder:7b",
             )
 
     agent = SQLAgent(llm_client=_FakeLLMClient())

@@ -200,17 +200,9 @@ Pre-flight checks validate:
 
 ## 8. Hardened Oracle 19c SQL Security Guard (`src/security/sql_guard.py`)
 
-The SQL Agent is protected by AST parsing via `sqlglot` with the Oracle dialect:
-
-```python
-APPROVED_SCHEMA = {
-    "RAN_CELLS": {"CELL_ID", "CELL_NAME", "CIRCLE", "OPERATIONAL_STATUS", "SITE_ID", "TECH_TYPE", "LAST_DOWN_TIMESTAMP"},
-    "MW_NODES": {"NODE_ID", "NODE_NAME", "CIRCLE", "IP_ADDRESS", "VENDOR", "OPERATIONAL_STATUS"},
-    "MW_HOPS": {"HOP_ID", "SOURCE_NODE", "TARGET_NODE", "CIRCLE", "CAPACITY_MBPS", "FREQUENCY_GHZ", "STATUS"},
-    "FTTH_OLT_PORTS": {"PORT_ID", "OLT_NAME", "CIRCLE", "PORT_STATUS", "TOTAL_ONTS", "ACTIVE_ONTS"},
-    "AUDIT_DISCREPANCIES": {"AUDIT_ID", "DISCREPANCY_TYPE", "CIRCLE", "ENTITY_ID", "SEVERITY", "REPORTED_DATE"},
-}
-```
+The SQL Agent is protected by AST parsing via `sqlglot` with the Oracle dialect. `APPROVED_SCHEMA` holds NETIQ's
+real tables and views (for example `CELL4G_DATA`, `NODE_DATA`, `NODE_MW_DATA`, `VW_MW_TR_LINK_REPORT`) and their
+columns, loaded from `configs/sql_allowlist.yaml`, which is built from the team's schema mapping.
 
 ### Security Checks Enforced:
 - **Read-Only Enforced:** Rejects `INSERT`, `UPDATE`, `DELETE`, `DROP`, `ALTER`, `MERGE`, and PL/SQL blocks.
@@ -218,7 +210,9 @@ APPROVED_SCHEMA = {
 - **Multi-Tenant Circle Isolation:** Enforces user circle filters in the `WHERE` clause.
 - **Mandatory Row Limit:** Requires `FETCH FIRST n ROWS ONLY` or `ROWNUM <= n`.
 - **Injection Rejection:** Blocks SQL comments (`--`, `/*`), tautologies (`1=1`), and unauthorized union tables.
-- **Safety Gate:** Live database execution is disabled by default (`settings.live_sql_execution_enabled = False`).
+- **Safety Gate:** Live database execution is disabled by default (`settings.live_sql_execution_enabled = False`). When it is on,
+  `SQLAgent.run()` sends the checked SQL and its circle binds to `run_read_only` (`src/adapters/oracle/read_only.py`),
+  which checks it again, runs it in a read-only transaction with a timeout and a row cap, and writes the audit log.
 
 ---
 

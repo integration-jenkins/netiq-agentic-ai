@@ -60,7 +60,12 @@ _EXTRA_WORDS: dict[str, tuple[str, ...]] = {
     "RAN_CELL_2G": ("bts",),
     "RAN_GHOST_NODE": ("orphan node",),  # the RAN dashboard's "Orphan Nodes" are ghost nodes
     "RAN_IP_INVENTORY": ("gateway", "subnet", "transport", "interface ip"),
-    "STITCHING_END_TO_END_SERVICE_REPORT": ("path", "n3", "user plane", "hub", "stitching issue", "e2e"),
+    "STITCHING_END_TO_END_SERVICE_REPORT": ("path", "n3", "user plane", "hub", "stitching issue", "e2e", "control plane",
+                                            "u plane", "c plane", "uplane", "cplane"),
+    # NETIQ's own Deviated Cells view: "cells that don't match the baseline" (the audit itself has every record)
+    "AI_BASELINE_DEVIATED": ("baseline mismatch", "mismatch baseline", "baseline not match", "match baseline",
+                             "baseline se mismatch", "mismatch against baseline", "mismatch with baseline",
+                             "deviate from baseline", "baseline deviation", "baseline discrepancy", "audit discrepancy"),
     "AI_RAN_GPS_IMPUTATION": ("lat long", "missing gps"),
     "NETWORK_CHANGE_DETAILS": ("changed", "added", "removed", "name change"),
     "MW_CONFIGURATION_VALIDATION": ("modulation", "channel spacing"),
@@ -96,8 +101,11 @@ _EXTRA_WORDS: dict[str, tuple[str, ...]] = {
     "AUDIT_DUPLICATE_4G_CELL": ("4g duplicate cell", "duplicate 4g cell"),
     "AUDIT_DUPLICATE_5G_CELL": ("5g duplicate cell", "duplicate 5g cell"),
     # NETIQ's own smart shortcuts on its home screen, worded as NETIQ words them
-    "RAN_AUDIT_INSIGHTS": ("critical anomalies", "anomalies", "anomaly", "audit insight", "top audit issue"),
-    "MW_AUDIT_INSIGHTS": ("critical anomalies", "anomalies", "anomaly", "audit insight", "top audit issue"),
+    # ...and the audit summary NETIQ's dashboard shows ("latest audit result for RAN in Gujarat")
+    "RAN_AUDIT_INSIGHTS": ("critical anomalies", "anomalies", "anomaly", "audit insight", "top audit issue",
+                           "audit result", "audit summary", "audit status"),
+    "MW_AUDIT_INSIGHTS": ("critical anomalies", "anomalies", "anomaly", "audit insight", "top audit issue",
+                          "audit result", "audit summary", "audit status"),
     "AUDIT_GPS_ACCURACY": ("missing gps coordinate", "gps coordinate"),
     "AUDIT_DUPLICATE_NODE": ("duplicate node id", "duplicate node ids", "ran duplicate node"),
     # NETIQ's own names for a report, from its screens and its RAN data description, where they differ from ours
@@ -116,10 +124,17 @@ _RAN_AND_MW = {
 _MW_AND_RAN = {mw: ran for ran, mw in _RAN_AND_MW.items()}  # "duplicate nodes" alone lands on the MW one
 _NAMES_A_DOMAIN = {"ran", "mw", "ubr", "txn", "transmission", "link", "hop", "2g", "3g", "4g", "5g", "enodeb", "gnodeb",
                    "bts", "nodeb", "sran", "cell", "ftth", "wireline", "olt", "ont"}
+_FIXED_CIRCLE_DOMAINS = {"FTTH": {"ftth", "olt", "ont", "fibre", "fiber", "gpon"}, "Wireline": {"wireline"}}
 # "Cells Missing LAC" matches only as that phrase: "cells ARE missing lac", "cells without lac" name it too
 _MISSING_FIELD = re.compile(r"^(?:cell|node|ip|hardware) missing (.+)$")
 # A summary-only report (catalog `summary_only: true`) answers only questions that ask for a summary.
 _SUMMARY_WORDS = re.compile(r"\b(summary|summaries|overview|overall|stats?|statistics|kpis?)\b")
+# Stitching (also typed "stiching"): "which sites are unstitched" lists the stitching report's Unresolved services;
+# "stitching status / how complete" is NETIQ's stitching summary (stitched, partial, unresolved counts). Not "why".
+UNSTITCHED = re.compile(r"\bun-?stit?ch\w*|\bnot\s+(?:yet\s+)?stit?ch\w*|\bstit?ch\w*\s+(?:nahi|nhi|not)\b|\bno\s+stit?ch\w*"
+                        r"|\bwithout\s+(?:any\s+)?stit?ch\w*", re.I)
+_STITCH_PROGRESS = re.compile(r"\bstit?ch\w*\b.*\b(?:status|complete|completed|done|coverage|progress|percent|percentage|kitna|kitni)\b|\b(?:status|coverage|progress)\b.*\bstit?ch", re.I)
+_NOT_A_STITCH_ASK = re.compile(r"^\s*why\b|\bcalculat|\bmeans?\b|\bmeaning\b|\bmatlab\b|\bcache\b", re.I)
 _MIN_SCORE = 2.0  # below this the best report is a guess, not a match
 _NON_MATCHED = ("MW_NON_MATCHED_FREQUENCY", "MW_NON_MATCHED_HOP_TYPE", "MW_NON_MATCHED_CHANNEL_BANDWIDTH")
 # Word weights use the catalog size they were tuned on, not the current one: a bigger catalog would make every word
@@ -217,6 +232,15 @@ class ReportSelector:
 
         q = query.lower()
         wants_summary = bool(_SUMMARY_WORDS.search(q))
+        stitch = None if _NOT_A_STITCH_ASK.search(q) else (
+            "STITCHING_END_TO_END_SERVICE_REPORT" if UNSTITCHED.search(q) else
+            "STITCHING_SUMMARY" if _STITCH_PROGRESS.search(q) else None)
+        if stitch in catalog:
+            rep = catalog[stitch]
+            return ReportSelectionResult(
+                status="MATCH", report_id=stitch, report_name=rep.get("name"), domain=rep.get("domain"),
+                confidence=1.0, candidate_ids=[stitch], supported_filters=["circle"],
+                explanation="Stitching: unstitched sites are the report's Unresolved rows; status is the summary.")
         if re.search(r"\bduplicate\s+ip(?:\s+address)?\b", q) and "AUDIT_DUPLICATE_IP" in catalog:
             rep = catalog["AUDIT_DUPLICATE_IP"]
             return ReportSelectionResult(
@@ -260,6 +284,13 @@ class ReportSelector:
             # on a tie, a summary question gets the summary report
             ranked.append((score, missing, not summary_only, not_inventory, rep_id))
 
+        # FTTH and Wireline data has no state circle (NETIQ files it under fixed circles FTTH / WIRELINE): their reports
+        # win a generic word ("link", "port") only when the question names them or nothing else fits
+        named = {d for d, words in _FIXED_CIRCLE_DOMAINS.items() if q_set & words}
+        others = [r for r in ranked if catalog[r[4]].get("domain") not in _FIXED_CIRCLE_DOMAINS
+                  or catalog[r[4]].get("domain") in named]
+        ranked = others or ranked
+
         if not ranked:
             return ReportSelectionResult(status="NO_MATCH", explanation="No report in catalog matches the query.")
 
@@ -281,7 +312,9 @@ class ReportSelector:
             )
 
         pair = _RAN_AND_MW.get(top_id) or _MW_AND_RAN.get(top_id)
-        if pair in catalog and not q_set & _NAMES_A_DOMAIN:
+        # "nodes across RAN and MW": both named, so both are wanted (the chat counts each and adds them up)
+        names_both = "ran" in q_set and bool(q_set & {"mw", "ubr", "microwave"})
+        if pair in catalog and (not q_set & _NAMES_A_DOMAIN or names_both):
             ran_mw = [top_id, pair] if top_id in _RAN_AND_MW else [pair, top_id]
             return ReportSelectionResult(
                 status="AMBIGUOUS", candidate_ids=ran_mw, domain_choice=True,

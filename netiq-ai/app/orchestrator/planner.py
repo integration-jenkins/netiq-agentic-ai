@@ -26,13 +26,13 @@ APPROVED_TOOLS = {
 # Reports NETIQ has, but the assistant cannot call yet (reports with no API at all are found from their YAML).
 # The 3 MW views share a report code with MW_PLANNED_VS_CONFIGURED in the catalog, but NETIQ's Java code serves them
 # from POST /api/plannedVsConfigured/{parameter} (filters.type CONFIGURATION_VALIDATION / PLANNED_NOT_DEPLOYED):
-# calling the shared code would show the planned-vs-configured link table under their names.
-_OTHER_API = "NETIQ serves it from a dashboard API that is not on the assistant's allowed list yet"
+# calling the shared code would show the planned-vs-configured link table under their names. That API is on the
+# allowed list (read-only); what's missing is the {type} and filters.type NETIQ's own screen sends for each view.
+_SETUP_NOT_FINISHED = "NETIQ has this report, but the assistant's setup for it is not finished"
 _NOT_SET_UP = {
-    "STITCHING_END_TO_END_SERVICE_REPORT": "NETIQ has this report, but the assistant's setup for it is not finished",
-    "MW_CONFIGURATION_VALIDATION": _OTHER_API,
-    "MW_PLANNED_VS_CONFIGURED_ALL_VALIDATION": _OTHER_API,
-    "MW_MIDS_VALIDATION": _OTHER_API,
+    "MW_CONFIGURATION_VALIDATION": _SETUP_NOT_FINISHED,
+    "MW_PLANNED_VS_CONFIGURED_ALL_VALIDATION": _SETUP_NOT_FINISHED,
+    "MW_MIDS_VALIDATION": _SETUP_NOT_FINISHED,
 }
 
 

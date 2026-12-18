@@ -29,6 +29,7 @@ api:
   production_eligible: false
   verification_status: UNVERIFIED
   controller: ReportController.java
+  circle_filter: false
 columns:
 - ui_column_id: neId
   ui_header: NODE ID

@@ -154,7 +154,15 @@ def report_request(query: ReportQuery, api_meta: dict[str, Any], circle: str | N
     if style == "circle_list":
         return None, [circle] if circle else sorted(CANONICAL_GEOGRAPHIC_CIRCLES)
     if style == "stitching":
-        return None, {"circles": [circle] if circle else [], "page": query.page, "size": query.size}
+        # NETIQ's StitchingFilterRequest: its own status filter ("unstitched sites"), plane, technology 2G/4G/5G and one
+        # site (siteSearch); anything not set keeps NETIQ's default (ALL)
+        f = {k: v[0] if isinstance(v, list) and len(v) == 1 else v for k, v in query.filters.items()}
+        extra = {"stitchingStatus": f.get("stitchingStatus"), "planeType": f.get("planeType"),
+                 "minConfidenceScore": f.get("minConfidenceScore"), "maxConfidenceScore": f.get("maxConfidenceScore"),
+                 "technology": f.get("technology") if f.get("technology") in ("2G", "4G", "5G") else None,
+                 "siteSearch": f.get("site_ids") if isinstance(f.get("site_ids"), str) else None}
+        return None, {"circles": [circle] if circle else [], "page": query.page, "size": query.size,
+                      **{k: v for k, v in extra.items() if v not in (None, "")}}
     extra = api_meta.get("body_extra") or {}  # e.g. the Network Health tile (auditSubCategory), a dashboard tile (filters)
     return None, {**body, **extra, "filters": {**body["filters"], **extra.get("filters", {})}}
 
@@ -177,6 +185,15 @@ class BackendTimeoutError(NetIQClientError):
 class LookupNeedsAllCirclesError(NetIQClientError):
     """A look-up by ID (`api.id_param`) sends no circle, so NETIQ answers for a record in any circle: only a user who
     may see every circle ("*") gets it."""
+
+
+def _sees_every_circle(circles: list[str] | None) -> bool:
+    return circles is not None and "*" in {c.strip() for c in circles}
+
+
+def _live_checked(api_meta: dict) -> bool:
+    """The live check passed this report: NETIQ applies the circle and sends the columns we expect."""
+    return api_meta.get("verification_status") == "VERIFIED" and bool(api_meta.get("production_eligible", False))
 
 
 class NeedsRecheckError(NetIQClientError):
@@ -393,9 +410,9 @@ class NetIQHttpClient:
             )
             return normalized_page
 
-        # Step 4B: LIVE Execution Branch (Gated)
-        # Stage 1 Security Gate: Fail closed if contract is unverified
-        if contract_status != "VERIFIED" or not api_meta.get("production_eligible", False):
+        # Step 4B: LIVE. Every read report is open to a user who may see every circle. A report the live check hasn't
+        # passed may not apply the circle, so a user limited to some circles gets checked reports only.
+        if not _live_checked(api_meta) and not _sees_every_circle(user_permitted_circles):
             raise UnverifiedContractError(
                 f"Refusing to execute LIVE query on unverified contract: [{method} {path}]. "
                 "Production LIVE execution requires confirmed backend contract verification."
@@ -449,7 +466,7 @@ class NetIQHttpClient:
                     query_page=query.page,
                     query_size=query.size,
                 )
-                if api_meta.get("checked_empty") and any(
+                if api_meta.get("checked_empty") and not _sees_every_circle(user_permitted_circles) and any(
                         v for row in page.data for v in (row.values() if isinstance(row, dict) else [row])):
                     raise NeedsRecheckError(f"'{report_id}' was switched on with no records and now has some")
                 return page
@@ -512,7 +529,7 @@ class NetIQHttpClient:
             raise NetIQClientError("NETIQ export is used in LIVE mode only.")
         if api_meta.get("method", "POST").upper() != "POST" or not path.startswith("/api/nodes/reports/"):
             raise NetIQClientError(f"Report '{report_id}' has no NETIQ export (not a node report API).")
-        if api_meta.get("verification_status") != "VERIFIED" or not api_meta.get("production_eligible", False):
+        if not _live_checked(api_meta) and not _sees_every_circle(user_permitted_circles):
             raise UnverifiedContractError(f"Refusing NETIQ export of unverified report '{report_id}'.")
 
         circle = self._checked_circle(report_id, query, user_permitted_circles)
