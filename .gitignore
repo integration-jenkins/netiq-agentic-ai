@@ -5,3 +5,4 @@
 /netiq-ai/app/orchestrator/__pycache__
 /netiq-ai/src/schemas/__pycache__
 netiq-ai/src/schemas/__pycache__/evidence.cpython-314.pyc
+/netiq-ai/src/adapters/netiq_http/__pycache__
