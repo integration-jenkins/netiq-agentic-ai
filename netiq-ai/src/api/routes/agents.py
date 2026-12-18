@@ -5,14 +5,18 @@ from typing import Any
 from fastapi import Header, HTTPException
 from pydantic import BaseModel, ConfigDict, Field
 
+from app.agents.sql_agent import default_sql_agent
 from app.llms.knowledge_agent import default_knowledge_agent
 from app.llms.llm_client import default_llm_client
 from app.llms.model_manager import default_model_manager
 from app.llms.report_selector import default_report_selector
 from app.orchestrator.chat_service import _load_knowledge_docs
+from app.orchestrator.intent_understanding import IntentUnderstandingService
 from app.orchestrator.planner import default_orchestration_planner
+from src.schemas.intent import ExtractionStatus
 from src.security.authentication import AuthManager, AuthenticationError
-from src.security.sql_guard import OracleSQLGuard, SQLSecurityError
+
+_intent_service = IntentUnderstandingService()
 
 
 class AgentTestRequest(BaseModel):
@@ -139,32 +143,47 @@ async def test_agent(
             )
 
         if body.agent == "sql_agent":
-            schema_hint = "TABLE ran_cells (cell_id, cell_name, circle, operational_status, last_down_timestamp)"
-            res = await default_llm_client.generate_sql(body.question, schema_info=schema_hint)
-            sql_proposal = res.response_text
-            val_status = "VALIDATED_READ_ONLY"
-            err_msg = None
-            try:
-                OracleSQLGuard.validate_query(sql_proposal, user=user, max_rows=100)
-            except SQLSecurityError as s_err:
-                val_status = "REJECTED_BY_SQL_GUARD"
-                err_msg = str(s_err)
-
+            intent_res = await _intent_service.understand(body.question)
+            usable_intent = None if intent_res.extraction_status == ExtractionStatus.FAILED else intent_res
+            sql_res = await default_sql_agent.generate(
+                body.question,
+                intent_result=usable_intent,
+                user_context=user,
+                explicit_circle=body.circle,
+            )
             return AgentTestResponse(
-                status="SUCCESS",
+                status=sql_res.status.value,
                 agent=body.agent,
                 configured_model=configured_model,
                 verified_model=verified_meta,
-                output=sql_proposal,
-                structured_json={"sql": sql_proposal, "live_execution": False},
-                validation_status=val_status,
-                token_usage={
-                    "prompt_tokens": res.metrics.prompt_eval_count_tokens,
-                    "completion_tokens": res.metrics.eval_count_tokens,
+                output=sql_res.final_sql or sql_res.validation_error or sql_res.readiness.reason,
+                structured_json={
+                    "generation_status": sql_res.status.value,
+                    "question": sql_res.question,
+                    "resolved_domain": sql_res.resolved_domain,
+                    "resolved_report": sql_res.resolved_report,
+                    "extracted_entities": intent_res.entities.model_dump(mode="json"),
+                    "selected_database_objects": list(sql_res.readiness.selected_objects),
+                    "selected_physical_columns": {k: list(v) for k, v in sql_res.readiness.selected_columns.items()},
+                    "approved_relationships": [r.model_dump() for r in sql_res.readiness.approved_relationships],
+                    "applied_business_rules": [r.rule_id for r in sql_res.readiness.required_business_rules],
+                    "generation_path": sql_res.generation_path,
+                    "generated_sql": sql_res.generated_sql,
+                    "final_sql": sql_res.final_sql,
+                    "bind_parameters": sorted(sql_res.bind_parameters.keys()),
+                    "validation_status": sql_res.validation_status,
+                    "missing_schema": {
+                        "objects": list(sql_res.readiness.missing_objects),
+                        "fields": list(sql_res.readiness.missing_fields),
+                        "rules": list(sql_res.readiness.missing_rules),
+                    },
+                    "llm_invoked": sql_res.llm_invoked,
+                    "live_execution": False,
                 },
-                inference_latency_ms=int(res.metrics.total_duration_seconds * 1000),
+                validation_status=sql_res.validation_status,
+                inference_latency_ms=sql_res.generation_latency_ms,
                 total_latency_ms=int((time.perf_counter() - t0) * 1000),
-                error=err_msg,
+                error=sql_res.validation_error,
             )
 
         raise HTTPException(status_code=400, detail=f"Unknown agent '{body.agent}'.")

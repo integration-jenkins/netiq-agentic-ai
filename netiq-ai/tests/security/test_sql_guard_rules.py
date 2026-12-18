@@ -11,6 +11,16 @@ from src.security.circle_access import UnauthorizedCircleError
 from src.security.sql_guard import OracleSQLGuard, SQLSecurityError, load_approved_schema
 from src.settings.loader import load_limits_config
 
+
+@pytest.fixture(autouse=True)
+def _synthetic_sql_guard_fixture(monkeypatch):
+    synthetic = {
+        "RAN_CELLS": {"CELL_ID", "CELL_NAME", "CIRCLE", "OPERATIONAL_STATUS", "SITE_ID", "TECH_TYPE", "LAST_DOWN_TIMESTAMP"},
+        "MW_NODES": {"NODE_ID", "NODE_NAME", "CIRCLE", "IP_ADDRESS", "VENDOR", "OPERATIONAL_STATUS"},
+    }
+    for k, v in synthetic.items():
+        monkeypatch.setitem(sql_guard.APPROVED_SCHEMA, k, v)
+
 BIHAR = UserContext(username="bihar_analyst", roles=["analyst"], permitted_circles=["BR"])
 ADMIN = UserContext(username="netiq_admin", roles=["admin"], permitted_circles=["BR"], is_admin=True)
 ALL_CIRCLES = UserContext(username="pan_india", roles=["analyst"], permitted_circles=["*"])

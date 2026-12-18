@@ -1,0 +1,296 @@
+[
+  {
+    "input": "Show all ghost nodes in Delhi.",
+    "expected_routing": "SQL_GENERATION",
+    "resolved_domain": "RAN",
+    "resolved_report": "node-report",
+    "selected_objects": [
+      "NODE_DATA"
+    ],
+    "generated_sql": "SELECT t1.ID, t1.CIRCLE, t1.NODE_ID, t1.NODE_NAME, t1.NODE_TYPE, t1.VENDOR FROM NODE_DATA t1 WHERE (t1.STATUS IS NULL OR t1.STATUS <> 'DELETE') AND t1.CIRCLE = :circle_1 AND t1.NODE_TYPE = :node_type FETCH FIRST 100 ROWS ONLY",
+    "final_sql": "SELECT t1.ID, t1.CIRCLE, t1.NODE_ID, t1.NODE_NAME, t1.NODE_TYPE, t1.VENDOR FROM NODE_DATA t1 WHERE (t1.STATUS IS NULL OR t1.STATUS <> 'DELETE') AND t1.CIRCLE = :circle_1 AND t1.NODE_TYPE = :node_type FETCH FIRST 100 ROWS ONLY",
+    "bind_parameters": {
+      "circle_1": "DL",
+      "node_type": "GHOST"
+    },
+    "validation_status": "VALIDATED_READ_ONLY",
+    "status": "SUCCESS",
+    "failure_reason": null,
+    "latency_ms": 16,
+    "llm_invoked": false,
+    "execution_occurred": false
+  },
+  {
+    "input": "How many ghost nodes are in Delhi?",
+    "expected_routing": "SQL_GENERATION",
+    "resolved_domain": "RAN",
+    "resolved_report": "node-report",
+    "selected_objects": [
+      "NODE_DATA"
+    ],
+    "generated_sql": "SELECT COUNT(*) AS RECORD_COUNT FROM NODE_DATA t1 WHERE (t1.STATUS IS NULL OR t1.STATUS <> 'DELETE') AND t1.CIRCLE = :circle_1 AND t1.NODE_TYPE = :node_type FETCH FIRST 100 ROWS ONLY",
+    "final_sql": "SELECT COUNT(*) AS RECORD_COUNT FROM NODE_DATA t1 WHERE (t1.STATUS IS NULL OR t1.STATUS <> 'DELETE') AND t1.CIRCLE = :circle_1 AND t1.NODE_TYPE = :node_type FETCH FIRST 100 ROWS ONLY",
+    "bind_parameters": {
+      "circle_1": "DL",
+      "node_type": "GHOST"
+    },
+    "validation_status": "VALIDATED_READ_ONLY",
+    "status": "SUCCESS",
+    "failure_reason": null,
+    "latency_ms": 1,
+    "llm_invoked": false,
+    "execution_occurred": false
+  },
+  {
+    "input": "Show Nokia 4G nodes in Bihar.",
+    "expected_routing": "SQL_GENERATION",
+    "resolved_domain": "RAN",
+    "resolved_report": "node-report",
+    "selected_objects": [
+      "NODE_DATA"
+    ],
+    "generated_sql": "SELECT t1.ID, t1.CIRCLE, t1.NODE_ID, t1.NODE_NAME, t1.NODE_TYPE, t1.VENDOR FROM NODE_DATA t1 WHERE (t1.STATUS IS NULL OR t1.STATUS <> 'DELETE') AND t1.CIRCLE = :circle_1 AND UPPER(TRIM(t1.VENDOR)) = :vendor AND INSTR(t1.SUPPORTED_TECHNOLOGY, :tech_4g) > 0 FETCH FIRST 100 ROWS ONLY",
+    "final_sql": "SELECT t1.ID, t1.CIRCLE, t1.NODE_ID, t1.NODE_NAME, t1.NODE_TYPE, t1.VENDOR FROM NODE_DATA t1 WHERE (t1.STATUS IS NULL OR t1.STATUS <> 'DELETE') AND t1.CIRCLE = :circle_1 AND UPPER(TRIM(t1.VENDOR)) = :vendor AND INSTR(t1.SUPPORTED_TECHNOLOGY, :tech_4g) > 0 FETCH FIRST 100 ROWS ONLY",
+    "bind_parameters": {
+      "circle_1": "BR",
+      "vendor": "NOKIA",
+      "tech_4g": "4G"
+    },
+    "validation_status": "VALIDATED_READ_ONLY",
+    "status": "SUCCESS",
+    "failure_reason": null,
+    "latency_ms": 1,
+    "llm_invoked": false,
+    "execution_occurred": false
+  },
+  {
+    "input": "Show all 5G cells in Mumbai.",
+    "expected_routing": "SQL_GENERATION",
+    "resolved_domain": "RAN",
+    "resolved_report": "5g",
+    "selected_objects": [
+      "CELL5G_DATA"
+    ],
+    "generated_sql": "SELECT t1.ID, t1.CIRCLE, t1.CELL_ID, t1.CELL_NAME, t1.SITE_ID, t1.DOWNLINK_EARFCN FROM CELL5G_DATA t1 WHERE (t1.STATUS IS NULL OR t1.STATUS <> 'DELETE') AND t1.CIRCLE = :circle_1 FETCH FIRST 100 ROWS ONLY",
+    "final_sql": "SELECT t1.ID, t1.CIRCLE, t1.CELL_ID, t1.CELL_NAME, t1.SITE_ID, t1.DOWNLINK_EARFCN FROM CELL5G_DATA t1 WHERE (t1.STATUS IS NULL OR t1.STATUS <> 'DELETE') AND t1.CIRCLE = :circle_1 FETCH FIRST 100 ROWS ONLY",
+    "bind_parameters": {
+      "circle_1": "MU"
+    },
+    "validation_status": "VALIDATED_READ_ONLY",
+    "status": "SUCCESS",
+    "failure_reason": null,
+    "latency_ms": 1,
+    "llm_invoked": false,
+    "execution_occurred": false
+  },
+  {
+    "input": "Give vendor-wise RAN node counts in Kerala.",
+    "expected_routing": "SQL_GENERATION",
+    "resolved_domain": "RAN",
+    "resolved_report": "node-report",
+    "selected_objects": [
+      "NODE_DATA"
+    ],
+    "generated_sql": "SELECT t1.VENDOR, COUNT(*) AS RECORD_COUNT FROM NODE_DATA t1 WHERE (t1.STATUS IS NULL OR t1.STATUS <> 'DELETE') AND t1.CIRCLE = :circle_1 GROUP BY t1.VENDOR FETCH FIRST 100 ROWS ONLY",
+    "final_sql": "SELECT t1.VENDOR, COUNT(*) AS RECORD_COUNT FROM NODE_DATA t1 WHERE (t1.STATUS IS NULL OR t1.STATUS <> 'DELETE') AND t1.CIRCLE = :circle_1 GROUP BY t1.VENDOR FETCH FIRST 100 ROWS ONLY",
+    "bind_parameters": {
+      "circle_1": "KL"
+    },
+    "validation_status": "VALIDATED_READ_ONLY",
+    "status": "SUCCESS",
+    "failure_reason": null,
+    "latency_ms": 1,
+    "llm_invoked": false,
+    "execution_occurred": false
+  },
+  {
+    "input": "Which vendor has the maximum number of RAN nodes?",
+    "expected_routing": "SQL_GENERATION",
+    "resolved_domain": "RAN",
+    "resolved_report": "node-report",
+    "selected_objects": [
+      "NODE_DATA"
+    ],
+    "generated_sql": "SELECT t1.VENDOR, COUNT(*) AS RECORD_COUNT FROM NODE_DATA t1 WHERE (t1.STATUS IS NULL OR t1.STATUS <> 'DELETE') GROUP BY t1.VENDOR ORDER BY RECORD_COUNT DESC FETCH FIRST 1 ROWS ONLY",
+    "final_sql": "SELECT t1.VENDOR, COUNT(*) AS RECORD_COUNT FROM NODE_DATA t1 WHERE (t1.STATUS IS NULL OR t1.STATUS <> 'DELETE') GROUP BY t1.VENDOR ORDER BY RECORD_COUNT DESC FETCH FIRST 1 ROWS ONLY",
+    "bind_parameters": {},
+    "validation_status": "VALIDATED_READ_ONLY",
+    "status": "SUCCESS",
+    "failure_reason": null,
+    "latency_ms": 1,
+    "llm_invoked": false,
+    "execution_occurred": false
+  },
+  {
+    "input": "Count unique RAN sites in Delhi.",
+    "expected_routing": "SQL_GENERATION",
+    "resolved_domain": "RAN",
+    "resolved_report": "ran-site",
+    "selected_objects": [
+      "SITE_DATA"
+    ],
+    "generated_sql": "SELECT COUNT(DISTINCT t1.SITE_ID) AS SITE_COUNT FROM SITE_DATA t1 WHERE (t1.STATUS IS NULL OR t1.STATUS <> 'DELETE') AND t1.CIRCLE = :circle_1 FETCH FIRST 100 ROWS ONLY",
+    "final_sql": "SELECT COUNT(DISTINCT t1.SITE_ID) AS SITE_COUNT FROM SITE_DATA t1 WHERE (t1.STATUS IS NULL OR t1.STATUS <> 'DELETE') AND t1.CIRCLE = :circle_1 FETCH FIRST 100 ROWS ONLY",
+    "bind_parameters": {
+      "circle_1": "DL"
+    },
+    "validation_status": "VALIDATED_READ_ONLY",
+    "status": "SUCCESS",
+    "failure_reason": null,
+    "latency_ms": 1,
+    "llm_invoked": false,
+    "execution_occurred": false
+  },
+  {
+    "input": "Compare RAN node counts in Delhi and Mumbai.",
+    "expected_routing": "SQL_GENERATION",
+    "resolved_domain": "RAN",
+    "resolved_report": "node-report",
+    "selected_objects": [
+      "NODE_DATA"
+    ],
+    "generated_sql": "SELECT t1.CIRCLE, COUNT(*) AS RECORD_COUNT FROM NODE_DATA t1 WHERE (t1.STATUS IS NULL OR t1.STATUS <> 'DELETE') AND t1.CIRCLE IN (:circle_1, :circle_2) GROUP BY t1.CIRCLE FETCH FIRST 100 ROWS ONLY",
+    "final_sql": "SELECT t1.CIRCLE, COUNT(*) AS RECORD_COUNT FROM NODE_DATA t1 WHERE (t1.STATUS IS NULL OR t1.STATUS <> 'DELETE') AND t1.CIRCLE IN (:circle_1, :circle_2) GROUP BY t1.CIRCLE FETCH FIRST 100 ROWS ONLY",
+    "bind_parameters": {
+      "circle_1": "DL",
+      "circle_2": "MU"
+    },
+    "validation_status": "VALIDATED_READ_ONLY",
+    "status": "SUCCESS",
+    "failure_reason": null,
+    "latency_ms": 1,
+    "llm_invoked": false,
+    "execution_occurred": false
+  },
+  {
+    "input": "Show boards associated with a RAN node.",
+    "expected_routing": "SQL_GENERATION",
+    "resolved_domain": "RAN",
+    "resolved_report": "boards",
+    "selected_objects": [
+      "BOARD_DATA",
+      "NODE_DATA"
+    ],
+    "generated_sql": "SELECT t1.ID, t1.CIRCLE, t1.NODE_DATA, t1.BOARD_NAME, t1.BOARD_TYPE, t1.VENDOR_NAME, t2.ID, t2.CIRCLE, t2.NODE_ID, t2.NODE_NAME, t2.NODE_TYPE, t2.VENDOR FROM BOARD_DATA t1 INNER JOIN NODE_DATA t2 ON t1.NODE_DATA = t2.ID WHERE (t1.STATUS IS NULL OR t1.STATUS <> 'DELETE') AND (t2.STATUS IS NULL OR t2.STATUS <> 'DELETE') FETCH FIRST 100 ROWS ONLY",
+    "final_sql": "SELECT t1.ID, t1.CIRCLE, t1.NODE_DATA, t1.BOARD_NAME, t1.BOARD_TYPE, t1.VENDOR_NAME, t2.ID, t2.CIRCLE, t2.NODE_ID, t2.NODE_NAME, t2.NODE_TYPE, t2.VENDOR FROM BOARD_DATA t1 INNER JOIN NODE_DATA t2 ON t1.NODE_DATA = t2.ID WHERE (t1.STATUS IS NULL OR t1.STATUS <> 'DELETE') AND (t2.STATUS IS NULL OR t2.STATUS <> 'DELETE') FETCH FIRST 100 ROWS ONLY",
+    "bind_parameters": {},
+    "validation_status": "VALIDATED_READ_ONLY",
+    "status": "SUCCESS",
+    "failure_reason": null,
+    "latency_ms": 1,
+    "llm_invoked": false,
+    "execution_occurred": false
+  },
+  {
+    "input": "Show 4G cells and their corresponding parent node.",
+    "expected_routing": "SQL_GENERATION",
+    "resolved_domain": "RAN",
+    "resolved_report": "4g",
+    "selected_objects": [
+      "CELL4G_DATA",
+      "NODE_DATA"
+    ],
+    "generated_sql": "SELECT t1.ID, t1.CIRCLE, t1.CELL_ID, t1.CELL_NAME, t1.ENODEB_CELL, t1.TAC_ID, t2.ID, t2.CIRCLE, t2.NODE_ID, t2.NODE_NAME, t2.NODE_TYPE, t2.VENDOR FROM CELL4G_DATA t1 INNER JOIN NODE_DATA t2 ON t1.ENODEB_CELL = t2.ID WHERE (t1.STATUS IS NULL OR t1.STATUS <> 'DELETE') AND (t2.STATUS IS NULL OR t2.STATUS <> 'DELETE') FETCH FIRST 100 ROWS ONLY",
+    "final_sql": "SELECT t1.ID, t1.CIRCLE, t1.CELL_ID, t1.CELL_NAME, t1.ENODEB_CELL, t1.TAC_ID, t2.ID, t2.CIRCLE, t2.NODE_ID, t2.NODE_NAME, t2.NODE_TYPE, t2.VENDOR FROM CELL4G_DATA t1 INNER JOIN NODE_DATA t2 ON t1.ENODEB_CELL = t2.ID WHERE (t1.STATUS IS NULL OR t1.STATUS <> 'DELETE') AND (t2.STATUS IS NULL OR t2.STATUS <> 'DELETE') FETCH FIRST 100 ROWS ONLY",
+    "bind_parameters": {},
+    "validation_status": "VALIDATED_READ_ONLY",
+    "status": "SUCCESS",
+    "failure_reason": null,
+    "latency_ms": 1,
+    "llm_invoked": false,
+    "execution_occurred": false
+  },
+  {
+    "input": "Find 4G cells with missing TAC.",
+    "expected_routing": "SQL_GENERATION",
+    "resolved_domain": "RAN",
+    "resolved_report": "4g",
+    "selected_objects": [
+      "CELL4G_DATA"
+    ],
+    "generated_sql": "SELECT t1.ID, t1.CIRCLE, t1.CELL_ID, t1.CELL_NAME, t1.SITE_ID, t1.TAC_ID FROM CELL4G_DATA t1 WHERE (t1.STATUS IS NULL OR t1.STATUS <> 'DELETE') AND (t1.TAC_ID IS NULL OR TRIM(t1.TAC_ID) = '') FETCH FIRST 100 ROWS ONLY",
+    "final_sql": "SELECT t1.ID, t1.CIRCLE, t1.CELL_ID, t1.CELL_NAME, t1.SITE_ID, t1.TAC_ID FROM CELL4G_DATA t1 WHERE (t1.STATUS IS NULL OR t1.STATUS <> 'DELETE') AND (t1.TAC_ID IS NULL OR TRIM(t1.TAC_ID) = '') FETCH FIRST 100 ROWS ONLY",
+    "bind_parameters": {},
+    "validation_status": "VALIDATED_READ_ONLY",
+    "status": "SUCCESS",
+    "failure_reason": null,
+    "latency_ms": 1,
+    "llm_invoked": false,
+    "execution_occurred": false
+  },
+  {
+    "input": "Show nodes with missing site IDs.",
+    "expected_routing": "SQL_GENERATION",
+    "resolved_domain": "RAN",
+    "resolved_report": "node-report",
+    "selected_objects": [
+      "NODE_DATA"
+    ],
+    "generated_sql": "SELECT t1.ID, t1.CIRCLE, t1.NODE_ID, t1.NODE_NAME, t1.NODE_TYPE, t1.VENDOR FROM NODE_DATA t1 WHERE (t1.STATUS IS NULL OR t1.STATUS <> 'DELETE') AND t1.SITE_FOR_NODE IS NULL FETCH FIRST 100 ROWS ONLY",
+    "final_sql": "SELECT t1.ID, t1.CIRCLE, t1.NODE_ID, t1.NODE_NAME, t1.NODE_TYPE, t1.VENDOR FROM NODE_DATA t1 WHERE (t1.STATUS IS NULL OR t1.STATUS <> 'DELETE') AND t1.SITE_FOR_NODE IS NULL FETCH FIRST 100 ROWS ONLY",
+    "bind_parameters": {},
+    "validation_status": "VALIDATED_READ_ONLY",
+    "status": "SUCCESS",
+    "failure_reason": null,
+    "latency_ms": 1,
+    "llm_invoked": false,
+    "execution_occurred": false
+  },
+  {
+    "input": "Show RAN cabinet inventory for Karnataka.",
+    "expected_routing": "SQL_GENERATION",
+    "resolved_domain": "RAN",
+    "resolved_report": "cabinet",
+    "selected_objects": [
+      "CABINET_DATA"
+    ],
+    "generated_sql": "SELECT t1.ID, t1.CIRCLE, t1.NODE_DATA, t1.CABINET_NAME FROM CABINET_DATA t1 WHERE (t1.STATUS IS NULL OR t1.STATUS <> 'DELETE') AND t1.CIRCLE = :circle_1 FETCH FIRST 100 ROWS ONLY",
+    "final_sql": "SELECT t1.ID, t1.CIRCLE, t1.NODE_DATA, t1.CABINET_NAME FROM CABINET_DATA t1 WHERE (t1.STATUS IS NULL OR t1.STATUS <> 'DELETE') AND t1.CIRCLE = :circle_1 FETCH FIRST 100 ROWS ONLY",
+    "bind_parameters": {
+      "circle_1": "KK"
+    },
+    "validation_status": "VALIDATED_READ_ONLY",
+    "status": "SUCCESS",
+    "failure_reason": null,
+    "latency_ms": 1,
+    "llm_invoked": false,
+    "execution_occurred": false
+  },
+  {
+    "input": "How many nodes support both 4G and 5G?",
+    "expected_routing": "SQL_GENERATION",
+    "resolved_domain": "RAN",
+    "resolved_report": "node-report",
+    "selected_objects": [
+      "NODE_DATA"
+    ],
+    "generated_sql": "SELECT COUNT(*) AS RECORD_COUNT FROM NODE_DATA t1 WHERE (t1.STATUS IS NULL OR t1.STATUS <> 'DELETE') AND INSTR(t1.SUPPORTED_TECHNOLOGY, :tech_4g) > 0 AND INSTR(t1.SUPPORTED_TECHNOLOGY, :tech_5g) > 0 FETCH FIRST 100 ROWS ONLY",
+    "final_sql": "SELECT COUNT(*) AS RECORD_COUNT FROM NODE_DATA t1 WHERE (t1.STATUS IS NULL OR t1.STATUS <> 'DELETE') AND INSTR(t1.SUPPORTED_TECHNOLOGY, :tech_4g) > 0 AND INSTR(t1.SUPPORTED_TECHNOLOGY, :tech_5g) > 0 FETCH FIRST 100 ROWS ONLY",
+    "bind_parameters": {
+      "tech_4g": "4G",
+      "tech_5g": "5G"
+    },
+    "validation_status": "VALIDATED_READ_ONLY",
+    "status": "SUCCESS",
+    "failure_reason": null,
+    "latency_ms": 1,
+    "llm_invoked": false,
+    "execution_occurred": false
+  },
+  {
+    "input": "Show RAN records removed last week.",
+    "expected_routing": "INSUFFICIENT_SCHEMA",
+    "resolved_domain": "RAN",
+    "resolved_report": null,
+    "selected_objects": [],
+    "generated_sql": null,
+    "final_sql": null,
+    "bind_parameters": {},
+    "validation_status": "INSUFFICIENT_SCHEMA",
+    "status": "INSUFFICIENT_SCHEMA",
+    "failure_reason": "Historical or deleted-last-week snapshot queries require verified temporal/audit rules not yet enabled.",
+    "latency_ms": 0,
+    "llm_invoked": false,
+    "execution_occurred": false
+  }
+]

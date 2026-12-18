@@ -1,0 +1,16 @@
+# Pending telecom domains awaiting detailed business metadata (Phase 14).
+# Physical objects exist in data_model.json, but SQL generation stays blocked
+# with DOMAIN_METADATA_PENDING until their business terminology & rules are onboarded.
+pending_domains:
+  FTTH:
+    readiness: DOMAIN_METADATA_PENDING
+    reason: "Detailed FTTH business metadata, report column semantics, and join rules are pending."
+  Wireline:
+    readiness: DOMAIN_METADATA_PENDING
+    reason: "Detailed Wireline business metadata and SITE_ID suffix circle rules are pending verification."
+  MW:
+    readiness: DOMAIN_METADATA_PENDING
+    reason: "Detailed Transmission / Microwave / UBR business metadata and link-to-node rules are pending."
+  UBR:
+    readiness: DOMAIN_METADATA_PENDING
+    reason: "Detailed Transmission / Microwave / UBR business metadata is pending."

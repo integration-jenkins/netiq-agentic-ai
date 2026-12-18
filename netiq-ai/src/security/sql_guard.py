@@ -15,6 +15,7 @@ Guarantees:
 
 import re
 from pathlib import Path
+from typing import Any
 
 import sqlglot
 import sqlglot.expressions as exp
@@ -37,8 +38,16 @@ def load_approved_schema(path: Path) -> dict[str, set[str]]:
     return {str(t).upper(): {str(c).upper() for c in cols} for t, cols in tables.items()}
 
 
+def load_circle_strategies(path: Path) -> dict[str, str]:
+    """Per-object circle scope strategy from configs/sql_allowlist.yaml."""
+    raw = load_yaml_file(path).get("circle_strategies") or {}
+    return {str(t).upper(): str(s) for t, s in raw.items()}
+
+
 APPROVED_SCHEMA: dict[str, set[str]] = load_approved_schema(settings.config_dir / "sql_allowlist.yaml")
+CIRCLE_STRATEGIES: dict[str, str] = load_circle_strategies(settings.config_dir / "sql_allowlist.yaml")
 CIRCLE_COLUMN = "CIRCLE"
+CIRCLE_COLUMNS = {"CIRCLE", "CIRCLE_ID"}
 PSEUDO_COLUMNS = {"ROWNUM"}
 # Oracle functions sqlglot has no name for. Any other unnamed function is refused.
 PLAIN_FUNCTIONS = {"TRUNC"}
@@ -59,8 +68,11 @@ def _where_parts(select: exp.Select) -> list[exp.Expression]:
     return _and_parts(where.this) if where is not None else []
 
 
-def _circle_filter(node: exp.Expression) -> tuple[str, list[str]] | None:
-    """(table alias, circles) for `circle = 'X'` or `circle IN ('X', 'Y')`; None for anything else."""
+def _circle_filter(
+    node: exp.Expression,
+    bind_params: dict[str, Any] | None = None,
+) -> tuple[str, list[str]] | None:
+    """(table alias, circles) for `circle = 'X'` / `circle = :b` / `circle IN (...)`; None otherwise."""
     if isinstance(node, exp.EQ):
         col, values = node.this, [node.expression]
         if isinstance(values[0], exp.Column):
@@ -69,11 +81,26 @@ def _circle_filter(node: exp.Expression) -> tuple[str, list[str]] | None:
         col, values = node.this, node.expressions
     else:
         return None
-    if not (isinstance(col, exp.Column) and col.name.upper() == CIRCLE_COLUMN):
+    if not (isinstance(col, exp.Column) and col.name.upper() in CIRCLE_COLUMNS):
         return None
-    if not values or not all(isinstance(v, exp.Literal) and v.is_string for v in values):
+    if not values:
         return None
-    return col.table.upper(), [v.this for v in values]
+    resolved: list[str] = []
+    for v in values:
+        if isinstance(v, exp.Literal) and v.is_string:
+            resolved.append(str(v.this))
+        elif isinstance(v, exp.Placeholder) and bind_params is not None:
+            bkey = str(v.name).lstrip(":")
+            if bkey not in bind_params:
+                return None
+            bval = bind_params[bkey]
+            if isinstance(bval, (list, tuple)):
+                resolved.extend(str(x) for x in bval)
+            else:
+                resolved.append(str(bval))
+        else:
+            return None
+    return col.table.upper(), resolved
 
 
 def _row_limit(select: exp.Select) -> int | None:
@@ -110,6 +137,7 @@ class OracleSQLGuard:
         user: UserContext | None = None,
         max_rows: int | None = None,
         enforce_live_gate: bool = True,
+        bind_params: dict[str, Any] | None = None,
     ) -> str:
         """Validate an Oracle SQL query against security policies and approved schema.
 
@@ -150,11 +178,13 @@ class OracleSQLGuard:
 
         ast = statements[0]
 
-        # 3. Read-Only Verification: MUST be a SELECT expression
+        # 3. Read-Only Verification: MUST be a plain single SELECT (no UNION/INTERSECT/EXCEPT)
         if not isinstance(ast, exp.Select):
             raise SQLSecurityError(
                 f"Unauthorized SQL operation '{type(ast).__name__}'. Only read-only SELECT queries are permitted."
             )
+        if list(ast.find_all(exp.Union, exp.Intersect, exp.Except)):
+            raise SQLSecurityError("Set operations (UNION, INTERSECT, EXCEPT) are prohibited.")
         if ast.args.get("locks"):
             raise SQLSecurityError("SELECT ... FOR UPDATE is prohibited: it locks rows.")
         if ast.args.get("into"):
@@ -182,17 +212,78 @@ class OracleSQLGuard:
         if not referenced_tables:
             raise SQLSecurityError("Query does not reference any approved schema tables.")
 
-        # 6. Column Allowlist Verification
-        all_allowed_columns = set(PSEUDO_COLUMNS)
-        for t in referenced_tables:
-            all_allowed_columns.update(APPROVED_SCHEMA[t])
+        # Reject SELECT * and table.* while permitting COUNT(*)
+        for star in ast.find_all(exp.Star):
+            if not isinstance(star.parent, exp.Count):
+                raise SQLSecurityError("SELECT * / table.* is prohibited; list required physical columns explicitly.")
 
-        for col in ast.find_all(exp.Column):
-            col_name = col.name.strip('"').upper()
-            if col_name != "*" and col_name not in all_allowed_columns:
-                raise SQLSecurityError(
-                    f"Access denied: Column '{col_name}' does not exist in approved schema for tables {referenced_tables}."
-                )
+        # 6. Alias-Aware Column Allowlist Verification
+        for select in ast.find_all(exp.Select):
+            alias_to_table: dict[str, str] = {}
+            select_tables: list[str] = []
+            from_ = select.args.get("from_")
+            sources = ([from_.this] if from_ else []) + [j.this for j in select.args.get("joins") or []]
+            for src in sources:
+                if isinstance(src, exp.Table):
+                    t_name = ".".join(p for p in (src.catalog, src.db, src.name) if p).strip('"').upper()
+                    select_tables.append(t_name)
+                    alias_to_table[src.alias_or_name.strip('"').upper()] = t_name
+                    alias_to_table[t_name] = t_name
+
+            select_aliases = {
+                expr.alias.strip('"').upper()
+                for expr in select.expressions
+                if isinstance(expr, exp.Alias) and expr.alias
+            }
+
+            # Validate columns belonging directly to this SELECT (not nested subqueries checked in their own iteration)
+            for col in select.find_all(exp.Column):
+                if col.find_ancestor(exp.Select) is not select:
+                    continue
+                col_name = col.name.strip('"').upper()
+                if col_name == "*" or col_name in PSEUDO_COLUMNS:
+                    continue
+                tbl_qual = col.table.strip('"').upper() if col.table else ""
+                if tbl_qual:
+                    target_table = alias_to_table.get(tbl_qual)
+                    if not target_table:
+                        # Check enclosing SELECTs for correlated subquery references
+                        parent_sel = select.parent_select
+                        while parent_sel is not None and not target_table:
+                            p_from = parent_sel.args.get("from_")
+                            p_sources = ([p_from.this] if p_from else []) + [
+                                j.this for j in parent_sel.args.get("joins") or []
+                            ]
+                            for p_src in p_sources:
+                                if isinstance(p_src, exp.Table):
+                                    p_tbl = ".".join(
+                                        p for p in (p_src.catalog, p_src.db, p_src.name) if p
+                                    ).strip('"').upper()
+                                    if p_src.alias_or_name.strip('"').upper() == tbl_qual or p_tbl == tbl_qual:
+                                        target_table = p_tbl
+                                        break
+                            parent_sel = parent_sel.parent_select
+                    if not target_table:
+                        raise SQLSecurityError(
+                            f"Access denied: Unknown table alias '{tbl_qual}' for column '{col_name}'."
+                        )
+                    if col_name not in APPROVED_SCHEMA[target_table]:
+                        raise SQLSecurityError(
+                            f"Access denied: Column '{col_name}' does not exist in approved schema for table '{target_table}'."
+                        )
+                else:
+                    # Allow legitimate SELECT aliases in ORDER BY / GROUP BY
+                    if col_name in select_aliases and col.find_ancestor(exp.Order, exp.Group) is not None:
+                        continue
+                    matching = [t for t in select_tables if col_name in APPROVED_SCHEMA[t]]
+                    if not matching:
+                        raise SQLSecurityError(
+                            f"Access denied: Column '{col_name}' does not exist in approved schema for tables {set(select_tables)}."
+                        )
+                    if len(matching) > 1:
+                        raise SQLSecurityError(
+                            f"Ambiguous unqualified column '{col_name}' across tables {matching}; qualify with table alias."
+                        )
 
         # 7. Row limit, read from the query itself: FETCH FIRST n ROWS ONLY or ROWNUM <= n
         cap = load_limits_config()["sql"]["max_rows"]
@@ -213,7 +304,8 @@ class OracleSQLGuard:
             # Names and codes are read with NETIQ's own list: Mumbai is MU, not Maharashtra (MH).
             permitted = {normalize_circle(c) for c in user.permitted_circles}
             for node in ast.find_all(exp.EQ, exp.In):
-                for circle in (_circle_filter(node) or ("", []))[1]:
+                parsed = _circle_filter(node, bind_params=bind_params)
+                for circle in (parsed or ("", []))[1]:
                     if normalize_circle(circle) not in permitted:
                         raise UnauthorizedCircleError(
                             f"Access denied: Query targets unauthorized circle '{circle}'. Permitted: {sorted(permitted)}"
@@ -221,15 +313,87 @@ class OracleSQLGuard:
             # Every SELECT filters the tables it reads itself, subqueries too: a filter on the outer
             # query doesn't limit what `(SELECT MAX(x) FROM t)` reads.
             for select in ast.find_all(exp.Select):
-                filtered = {f[0] for f in map(_circle_filter, _where_parts(select)) if f}
+                filtered = {
+                    f[0]
+                    for f in (_circle_filter(part, bind_params=bind_params) for part in _where_parts(select))
+                    if f
+                }
                 from_ = select.args.get("from_")
                 sources = ([from_.this] if from_ else []) + [j.this for j in select.args.get("joins") or []]
                 for src in sources:
+                    if not isinstance(src, exp.Table):
+                        continue
+                    t_name = ".".join(p for p in (src.catalog, src.db, src.name) if p).strip('"').upper()
+                    if CIRCLE_STRATEGIES.get(t_name) == "REFERENCE_PUBLIC":
+                        continue
                     name = src.alias_or_name.upper()
-                    if isinstance(src, exp.Table) and not (name in filtered or (len(sources) == 1 and "" in filtered)):
+                    if not (name in filtered or (len(sources) == 1 and "" in filtered)):
                         raise SQLSecurityError(
                             f"Query must have a circle filter on your circles ({', '.join(sorted(permitted))}) "
                             f"for '{name or 'each table'}', for example WHERE circle = '{sorted(permitted)[0]}'."
                         )
 
         return ast.sql(dialect="oracle")
+
+    @classmethod
+    def enforce_circle_scope(
+        cls,
+        sql: str,
+        user: UserContext,
+        bind_params: dict[str, Any] | None = None,
+    ) -> tuple[str, dict[str, Any]]:
+        """Safely wrap WHERE and inject server-owned circle predicates on every sensitive table."""
+        binds = dict(bind_params or {})
+        if user.is_admin or "*" in user.permitted_circles or not user.permitted_circles:
+            return sql, binds
+
+        permitted = sorted({normalize_circle(c) for c in user.permitted_circles})
+        ast = sqlglot.parse_one(sql.strip().rstrip(";"), read="oracle")
+        if not isinstance(ast, exp.Select):
+            raise SQLSecurityError("Cannot inject circle scope into non-SELECT statement.")
+
+        placeholders = []
+        for idx, code in enumerate(permitted):
+            bname = f"auth_circle_{idx + 1}"
+            binds[bname] = code
+            placeholders.append(exp.Placeholder(this=bname))
+
+        for select in ast.find_all(exp.Select):
+            existing_filtered = {
+                f[0]
+                for f in (_circle_filter(part, bind_params=binds) for part in _where_parts(select))
+                if f
+            }
+            from_ = select.args.get("from_")
+            sources = ([from_.this] if from_ else []) + [j.this for j in select.args.get("joins") or []]
+            added_preds: list[exp.Expression] = []
+            for src in sources:
+                if not isinstance(src, exp.Table):
+                    continue
+                t_name = ".".join(p for p in (src.catalog, src.db, src.name) if p).strip('"').upper()
+                strategy = CIRCLE_STRATEGIES.get(t_name, "CIRCLE")
+                if strategy == "REFERENCE_PUBLIC":
+                    continue
+                if strategy not in ("CIRCLE", "CIRCLE_ID"):
+                    raise SQLSecurityError(f"Object '{t_name}' lacks a safe server-side circle scope strategy.")
+                alias = src.alias_or_name.upper()
+                if alias in existing_filtered or (len(sources) == 1 and "" in existing_filtered):
+                    continue
+                col_expr = exp.column(strategy, table=src.alias_or_name if src.alias_or_name else None)
+                if len(placeholders) == 1:
+                    added_preds.append(exp.EQ(this=col_expr, expression=placeholders[0]))
+                else:
+                    added_preds.append(exp.In(this=col_expr, expressions=list(placeholders)))
+
+            if added_preds:
+                combined_added = added_preds[0]
+                for p in added_preds[1:]:
+                    combined_added = exp.And(this=combined_added, expression=p)
+                where = select.args.get("where")
+                if where is not None and where.this is not None:
+                    wrapped = exp.Paren(this=where.this)
+                    select.set("where", exp.Where(this=exp.And(this=wrapped, expression=combined_added)))
+                else:
+                    select.set("where", exp.Where(this=combined_added))
+
+        return ast.sql(dialect="oracle"), binds

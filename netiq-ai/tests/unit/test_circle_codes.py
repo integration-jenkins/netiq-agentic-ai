@@ -14,8 +14,18 @@ from scripts.eval_orchestrator import chat_service_without_model
 from src.schemas.chat import ChatRequest
 from src.schemas.intent import UnresolvedEntity
 from src.schemas.user import UserContext
+from src.security import sql_guard
 from src.security.circle_access import CircleAccessPolicy, UnauthorizedCircleError
 from src.security.sql_guard import OracleSQLGuard
+
+
+@pytest.fixture(autouse=True)
+def _synthetic_sql_guard_fixture(monkeypatch):
+    monkeypatch.setitem(
+        sql_guard.APPROVED_SCHEMA,
+        "RAN_CELLS",
+        {"CELL_ID", "CELL_NAME", "CIRCLE", "OPERATIONAL_STATUS", "SITE_ID", "TECH_TYPE", "LAST_DOWN_TIMESTAMP"},
+    )
 
 
 @pytest.mark.parametrize("question, codes", [

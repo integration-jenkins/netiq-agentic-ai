@@ -1,0 +1,259 @@
+"""Structured SQL query planner and deterministic Oracle SQL builder (Phases 9–10A)."""
+
+from __future__ import annotations
+
+import re
+import uuid
+from typing import Any
+
+from app.sql.registry import UnifiedSchemaRegistry, get_schema_registry
+from src.schemas.intent import IntentResult, RequestedOperation
+from src.schemas.sql_registry import (
+    SchemaReadinessResult,
+    SchemaReadinessStatus,
+    SQLFilterSpec,
+    SQLQueryPlan,
+)
+from src.settings.loader import load_limits_config
+
+_VENDORS = ("nokia", "ericsson", "huawei", "zte", "samsung")
+_NODE_TYPES = {
+    "ghost": "GHOST",
+    "enodeb": "ENODEB",
+    "enb": "ENODEB",
+    "gnodeb": "GNODEB",
+    "gnb": "GNODEB",
+    "sran": "SRANBS",
+    "sranbs": "SRANBS",
+    "bts": "BTS",
+}
+
+
+def build_sql_query_plan(
+    question: str,
+    *,
+    intent_result: IntentResult | None,
+    readiness: SchemaReadinessResult,
+    effective_circles: tuple[str, ...],
+    request_id: str | None = None,
+) -> SQLQueryPlan:
+    """Build a typed SQLQueryPlan grounded in verified readiness & business rules."""
+    q_lower = question.lower()
+    limits = load_limits_config().get("sql", {})
+    hard_cap = int(limits.get("max_rows", 1000))
+
+    req_limit: int | None = intent_result.entities.limit if intent_result else None
+    ops: list[str] = [op.value for op in intent_result.operations] if intent_result else []
+
+    if re.search(r"\b(how\s+many|counts?|number\s+of)\b", q_lower) and "COUNT" not in ops:
+        ops.append("COUNT")
+    if re.search(r"\b(vendor-wise|by\s+vendor|per\s+vendor|group\s+by)\b", q_lower) and "GROUP_BY" not in ops:
+        ops.append("GROUP_BY")
+    if re.search(r"\b(maximum|most|largest|highest|top\s+\d+|top\s+one)\b", q_lower):
+        if "TOP_N" not in ops:
+            ops.append("TOP_N")
+        if "COUNT" not in ops:
+            ops.append("COUNT")
+        if "vendor" in q_lower and "GROUP_BY" not in ops:
+            ops.append("GROUP_BY")
+        if req_limit is None:
+            req_limit = 1
+    if not ops:
+        ops.append("LIST")
+
+    effective_limit = min(req_limit or 100, hard_cap)
+    primary_obj = readiness.selected_objects[0]
+    avail_cols = set(readiness.selected_columns.get(primary_obj, ()))
+
+    filters: list[SQLFilterSpec] = []
+    # Vendor filter
+    for v in _VENDORS:
+        if re.search(rf"\b{v}\b", q_lower):
+            if "VENDOR" in avail_cols:
+                filters.append(SQLFilterSpec(object_name=primary_obj, column_name="VENDOR", operator="UPPER_TRIM_EQ", bind_name="vendor", value=v.upper()))
+            elif "VENDOR_NAME" in avail_cols:
+                filters.append(SQLFilterSpec(object_name=primary_obj, column_name="VENDOR_NAME", operator="UPPER_TRIM_EQ", bind_name="vendor", value=v.upper()))
+            break
+
+    # Node type filter (only when node type explicitly asked, never inferred solely from 4G/5G)
+    for kw, ntype in _NODE_TYPES.items():
+        if re.search(rf"\b{kw}\b", q_lower) and "NODE_TYPE" in avail_cols:
+            filters.append(SQLFilterSpec(object_name=primary_obj, column_name="NODE_TYPE", operator="=", bind_name="node_type", value=ntype))
+            break
+
+    # Supported technology filter on NODE_DATA
+    if primary_obj == "NODE_DATA" and "SUPPORTED_TECHNOLOGY" in avail_cols:
+        for tech in ("2G", "4G", "5G"):
+            if re.search(rf"\b{tech.lower()}\b", q_lower):
+                filters.append(
+                    SQLFilterSpec(
+                        object_name="NODE_DATA",
+                        column_name="SUPPORTED_TECHNOLOGY",
+                        operator="INSTR_GT_0",
+                        bind_name=f"tech_{tech.lower()}",
+                        value=tech,
+                    )
+                )
+
+    # Missing TAC / Missing Site ID business filters
+    if re.search(r"\bmissing\s+tac\b", q_lower) and "TAC_ID" in avail_cols:
+        filters.append(SQLFilterSpec(object_name=primary_obj, column_name="TAC_ID", operator="IS_NULL_OR_BLANK"))
+    if re.search(r"\bmissing\s+site\s+ids?\b", q_lower) and "SITE_FOR_NODE" in avail_cols:
+        filters.append(SQLFilterSpec(object_name=primary_obj, column_name="SITE_FOR_NODE", operator="IS_NULL"))
+
+    # Grouping & projections
+    group_by: list[tuple[str, str]] = []
+    projections: list[tuple[str, str, str | None]] = []
+    aggregations: list[str] = []
+    order_by: list[tuple[str, str]] = []
+    distinct_identity: str | None = None
+
+    is_count = "COUNT" in ops
+    is_group = "GROUP_BY" in ops or "COMPARE" in ops or "TOP_N" in ops
+
+    if "COMPARE" in ops and len(effective_circles) >= 2 and "CIRCLE" in avail_cols:
+        group_by.append((primary_obj, "CIRCLE"))
+
+    if ("vendor" in q_lower and ("GROUP_BY" in ops or "TOP_N" in ops)) and "VENDOR" in avail_cols:
+        if (primary_obj, "VENDOR") not in group_by:
+            group_by.append((primary_obj, "VENDOR"))
+
+    if is_count and primary_obj == "SITE_DATA" and "SITE_ID" in avail_cols:
+        distinct_identity = "SITE_DATA.SITE_ID"
+        aggregations.append("COUNT(DISTINCT s.SITE_ID)")
+        for g_obj, g_col in group_by:
+            projections.append((g_obj, g_col, None))
+        projections.append((primary_obj, "SITE_ID", "SITE_COUNT"))
+    elif is_count:
+        aggregations.append("COUNT(*)")
+        for g_obj, g_col in group_by:
+            projections.append((g_obj, g_col, None))
+        if "TOP_N" in ops:
+            order_by.append(("RECORD_COUNT", "DESC"))
+    else:
+        for obj_name in readiness.selected_objects:
+            for cname in readiness.selected_columns.get(obj_name, ())[:6]:
+                if cname != "STATUS":
+                    projections.append((obj_name, cname, None))
+
+    return SQLQueryPlan(
+        request_id=request_id or str(uuid.uuid4()),
+        domain=readiness.domain or "RAN",
+        report_id=readiness.report_id,
+        operations=tuple(ops),
+        database_objects=readiness.selected_objects,
+        projection_columns=tuple(projections),
+        filters=tuple(filters),
+        aggregations=tuple(aggregations),
+        distinct_identity=distinct_identity,
+        group_by=tuple(group_by),
+        approved_joins=readiness.approved_relationships,
+        order_by=tuple(order_by),
+        requested_limit=req_limit,
+        effective_row_limit=effective_limit,
+        effective_circle_scope=effective_circles,
+        required_business_rules=tuple(r.rule_id for r in readiness.required_business_rules),
+        mapping_evidence=(f"report={readiness.report_id or 'custom'}",),
+        readiness_status=SchemaReadinessStatus.READY,
+    )
+
+
+def compile_deterministic_oracle_sql(
+    plan: SQLQueryPlan,
+    registry: UnifiedSchemaRegistry | None = None,
+) -> tuple[str, dict[str, Any]]:
+    """Compile a validated SQLQueryPlan into parameterized Oracle 19c SQL + bind params."""
+    reg = registry or get_schema_registry()
+    aliases = {obj: f"t{i + 1}" for i, obj in enumerate(plan.database_objects)}
+    primary_obj = plan.database_objects[0]
+    p_alias = aliases[primary_obj]
+
+    # SELECT clause
+    select_parts: list[str] = []
+    if plan.distinct_identity and "COUNT" in plan.operations:
+        for g_obj, g_col in plan.group_by:
+            select_parts.append(f"{aliases[g_obj]}.{g_col}")
+        select_parts.append(f"COUNT(DISTINCT {p_alias}.SITE_ID) AS SITE_COUNT")
+    elif "COUNT" in plan.operations:
+        for g_obj, g_col in plan.group_by:
+            select_parts.append(f"{aliases[g_obj]}.{g_col}")
+        select_parts.append("COUNT(*) AS RECORD_COUNT")
+    else:
+        for obj_name, col_name, col_alias in plan.projection_columns:
+            expr = f"{aliases[obj_name]}.{col_name}"
+            select_parts.append(f"{expr} AS {col_alias}" if col_alias else expr)
+
+    # FROM + approved JOINs
+    from_clause = f"FROM {primary_obj} {p_alias}"
+    join_clauses: list[str] = []
+    joined = {primary_obj}
+    for rel in plan.approved_joins:
+        if rel.left_object in joined and rel.right_object in aliases and rel.right_object not in joined:
+            la, ra = aliases[rel.left_object], aliases[rel.right_object]
+            join_clauses.append(
+                f"{rel.join_type} JOIN {rel.right_object} {ra} ON {la}.{rel.left_column} = {ra}.{rel.right_column}"
+            )
+            joined.add(rel.right_object)
+        elif rel.right_object in joined and rel.left_object in aliases and rel.left_object not in joined:
+            la, ra = aliases[rel.left_object], aliases[rel.right_object]
+            join_clauses.append(
+                f"{rel.join_type} JOIN {rel.left_object} {la} ON {la}.{rel.left_column} = {ra}.{rel.right_column}"
+            )
+            joined.add(rel.left_object)
+
+    # WHERE clause (bind parameters only, never string-interpolated user values)
+    where_parts: list[str] = []
+    binds: dict[str, Any] = {}
+
+    # Current-row predicates per object
+    for obj_name in plan.database_objects:
+        meta = reg.get_object(obj_name)
+        if meta and meta.current_record_predicate:
+            a = aliases[obj_name]
+            where_parts.append(f"({a}.STATUS IS NULL OR {a}.STATUS <> 'DELETE')")
+
+    # Authorized circle predicates per object (expanded named bind placeholders)
+    if plan.effective_circle_scope:
+        circle_placeholders: list[str] = []
+        for idx, c_code in enumerate(plan.effective_circle_scope):
+            bname = f"circle_{idx + 1}"
+            binds[bname] = c_code
+            circle_placeholders.append(f":{bname}")
+        in_list = ", ".join(circle_placeholders)
+        for obj_name in plan.database_objects:
+            a = aliases[obj_name]
+            if len(circle_placeholders) == 1:
+                where_parts.append(f"{a}.CIRCLE = {circle_placeholders[0]}")
+            else:
+                where_parts.append(f"{a}.CIRCLE IN ({in_list})")
+
+    # Plan filters
+    for flt in plan.filters:
+        a = aliases[flt.object_name]
+        if flt.operator == "UPPER_TRIM_EQ" and flt.bind_name:
+            binds[flt.bind_name] = flt.value
+            where_parts.append(f"UPPER(TRIM({a}.{flt.column_name})) = :{flt.bind_name}")
+        elif flt.operator == "=" and flt.bind_name:
+            binds[flt.bind_name] = flt.value
+            where_parts.append(f"{a}.{flt.column_name} = :{flt.bind_name}")
+        elif flt.operator == "INSTR_GT_0" and flt.bind_name:
+            binds[flt.bind_name] = flt.value
+            where_parts.append(f"INSTR({a}.{flt.column_name}, :{flt.bind_name}) > 0")
+        elif flt.operator == "IS_NULL":
+            where_parts.append(f"{a}.{flt.column_name} IS NULL")
+        elif flt.operator == "IS_NULL_OR_BLANK":
+            where_parts.append(f"({a}.{flt.column_name} IS NULL OR TRIM({a}.{flt.column_name}) = '')")
+
+    parts = [f"SELECT {', '.join(select_parts)}", from_clause]
+    parts.extend(join_clauses)
+    if where_parts:
+        parts.append("WHERE " + " AND ".join(where_parts))
+    if plan.group_by:
+        gb_exprs = [f"{aliases[g_obj]}.{g_col}" for g_obj, g_col in plan.group_by]
+        parts.append("GROUP BY " + ", ".join(gb_exprs))
+    if plan.order_by:
+        ob_exprs = [f"{expr} {direction}" for expr, direction in plan.order_by]
+        parts.append("ORDER BY " + ", ".join(ob_exprs))
+    parts.append(f"FETCH FIRST {plan.effective_row_limit} ROWS ONLY")
+
+    return " ".join(parts), binds

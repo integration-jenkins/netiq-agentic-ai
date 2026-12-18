@@ -1,0 +1,204 @@
+# Configuration-driven RAN SQL domain metadata (Phase 5 & Phase 6).
+# Physical tables/columns are always cross-checked against schema_map.json and data_model.json.
+domain: RAN
+readiness: READY
+metadata_version: "2026-12-18"
+
+# Report-scoped and domain-scoped semantic field mappings
+semantic_mappings:
+  - term: manufacturer
+    synonyms: ["vendor", "oem", "make"]
+    report_scope: node-report
+    object_name: NODE_DATA
+    column_name: VENDOR
+    ui_label: Manufacturer
+    dto_accessor: vendor
+    note: "NODE_DATA uses VENDOR; BOARD_DATA uses VENDOR_NAME."
+  - term: manufacturer
+    synonyms: ["vendor", "oem", "board vendor"]
+    report_scope: boards
+    object_name: BOARD_DATA
+    column_name: VENDOR_NAME
+    ui_label: Vendor Name
+    dto_accessor: vendorName
+    note: "Board hardware uses VENDOR_NAME."
+  - term: ems ip
+    synonyms: ["nms ip", "ems address", "nms address"]
+    report_scope: "*"
+    object_name: NODE_DATA
+    column_name: NMS_IP
+    ui_label: EMS IP
+    dto_accessor: nmsIp
+    note: "NETIQ stores EMS/NMS IP in NMS_IP across RAN tables."
+  - term: board serial number
+    synonyms: ["serial number", "sr number", "board sr"]
+    report_scope: boards
+    object_name: BOARD_DATA
+    column_name: SR_NUMBER
+    ui_label: Serial Number
+    dto_accessor: srNumber
+  - term: 4g earfcn dl
+    synonyms: ["earfcn dl", "downlink earfcn", "4g downlink earfcn"]
+    report_scope: 4g
+    object_name: CELL4G_DATA
+    column_name: DOWNLINK_EARFCN
+    ui_label: EARFCN DL
+    dto_accessor: downlinkEarfcn
+  - term: 5g narfcn dl
+    synonyms: ["narfcn dl", "5g earfcn dl", "5g downlink earfcn", "downlink narfcn"]
+    report_scope: 5g
+    object_name: CELL5G_DATA
+    column_name: DOWNLINK_EARFCN
+    ui_label: NARFCN DL
+    dto_accessor: downlinkEarfcn
+  - term: node type
+    synonyms: ["ne type", "element type"]
+    report_scope: "*"
+    object_name: NODE_DATA
+    column_name: NODE_TYPE
+    ui_label: Node Type
+    dto_accessor: nodeType
+  - term: supported technology
+    synonyms: ["technology", "tech", "rat"]
+    report_scope: "*"
+    object_name: NODE_DATA
+    column_name: SUPPORTED_TECHNOLOGY
+    ui_label: Supported Technology
+    dto_accessor: supportedTechnology
+  - term: tac
+    synonyms: ["tracking area code"]
+    report_scope: 4g
+    object_name: CELL4G_DATA
+    column_name: TAC_ID
+    ui_label: TAC
+    dto_accessor: tac
+  - term: site id
+    synonyms: ["site", "site code"]
+    report_scope: "*"
+    object_name: SITE_DATA
+    column_name: SITE_ID
+    ui_label: Site ID
+    dto_accessor: siteId
+
+# Unresolved RAN mapping gaps (fail closed when asked explicitly)
+unresolved_fields:
+  - term: "serving plane"
+    reason: "Missing serving plane physical column mapping in verified RAN report objects."
+  - term: "connected board"
+    reason: "Missing connected board/port cross-table mapping in RAN IP/Hardware reports."
+  - term: "frequency band"
+    reason: "Frequency band vs bandwidth physical column mapping varies across vendor views and is not verified."
+  - term: "duplicate summary"
+    reason: "NODE_DUPLICATE_SUMMARY and CELL*_DUPLICATE_SUMMARY are marked Review in data_model.json."
+
+# Approved physical relationships (explicitly verified against schema_map.json & data_model.json)
+approved_relationships:
+  - relationship_id: ran_node_to_site
+    left_object: NODE_DATA
+    left_column: SITE_FOR_NODE
+    right_object: SITE_DATA
+    right_column: ID
+    join_type: INNER
+    cardinality: MANY_TO_ONE
+    business_purpose: "Link RAN node to its parent site."
+    expected_grain: "One row per node with parent site attributes."
+  - relationship_id: ran_cell4g_to_node
+    left_object: CELL4G_DATA
+    left_column: ENODEB_CELL
+    right_object: NODE_DATA
+    right_column: ID
+    join_type: INNER
+    cardinality: MANY_TO_ONE
+    business_purpose: "Link 4G cell to its parent RAN node."
+    expected_grain: "One row per 4G cell with parent node."
+  - relationship_id: ran_cell5g_to_node
+    left_object: CELL5G_DATA
+    left_column: GNODEB_CELL
+    right_object: NODE_DATA
+    right_column: ID
+    join_type: INNER
+    cardinality: MANY_TO_ONE
+    business_purpose: "Link 5G cell to its parent RAN node."
+    expected_grain: "One row per 5G cell with parent node."
+  - relationship_id: ran_cell2g_to_node
+    left_object: CELLS_2G
+    left_column: BTS_CELL
+    right_object: NODE_DATA
+    right_column: ID
+    join_type: INNER
+    cardinality: MANY_TO_ONE
+    business_purpose: "Link 2G cell to its parent BTS/RAN node."
+    expected_grain: "One row per 2G cell with parent node."
+  - relationship_id: ran_board_to_node
+    left_object: BOARD_DATA
+    left_column: NODE_DATA
+    right_object: NODE_DATA
+    right_column: ID
+    join_type: INNER
+    cardinality: MANY_TO_ONE
+    business_purpose: "Link RAN board hardware to its parent node."
+    expected_grain: "One row per board with parent node."
+  - relationship_id: ran_board_to_cabinet
+    left_object: BOARD_DATA
+    left_column: CABINET_DATA_ID
+    right_object: CABINET_DATA
+    right_column: ID
+    join_type: INNER
+    cardinality: MANY_TO_ONE
+    business_purpose: "Link RAN board to its cabinet."
+    expected_grain: "One row per board with parent cabinet."
+  - relationship_id: ran_cabinet_to_node
+    left_object: CABINET_DATA
+    left_column: NODE_DATA
+    right_object: NODE_DATA
+    right_column: ID
+    join_type: INNER
+    cardinality: MANY_TO_ONE
+    business_purpose: "Link RAN cabinet to its parent node."
+    expected_grain: "One row per cabinet with parent node."
+  - relationship_id: ran_ip_to_node
+    left_object: IP_DATA
+    left_column: NODE_DATA
+    right_object: NODE_DATA
+    right_column: ID
+    join_type: INNER
+    cardinality: MANY_TO_ONE
+    business_purpose: "Link RAN IP interface to its parent node."
+    expected_grain: "One row per IP interface with parent node."
+  - relationship_id: ran_node_to_version
+    left_object: NODE_DATA
+    left_column: VERSION_ID
+    right_object: CIRCLE_DATA_VERSION
+    right_column: ID
+    join_type: INNER
+    cardinality: MANY_TO_ONE
+    business_purpose: "Retrieve import run timestamp for as-of display (not current-row filtering)."
+    expected_grain: "One row per node with import run metadata."
+
+# Mandatory deterministic SQL business rules
+business_rules:
+  - rule_id: ran_current_rows
+    title: "Current rows only"
+    description: "Exclude soft-deleted inventory rows using (STATUS IS NULL OR STATUS <> 'DELETE')."
+    sql_pattern: "(STATUS IS NULL OR STATUS <> 'DELETE')"
+    applies_to_objects: [NODE_DATA, SITE_DATA, CELL4G_DATA, CELL5G_DATA, CELLS_2G, BOARD_DATA, CABINET_DATA, IP_DATA, CORE_IP_DATA]
+  - rule_id: ran_distinct_sites
+    title: "Distinct site count"
+    description: "SITE_DATA holds one row per site per NMS; always count COUNT(DISTINCT SITE_ID)."
+    sql_pattern: "COUNT(DISTINCT SITE_ID)"
+    applies_to_objects: [SITE_DATA, SITE_VIEW]
+  - rule_id: ran_node_identity
+    title: "Node identity & node types"
+    description: "NODE_DATA stores SRANBS, ENODEB, GNODEB, BTS, GHOST; node identity is CIRCLE + NODE_ID + NODE_TYPE."
+    sql_pattern: "NODE_TYPE IN ('SRANBS','ENODEB','GNODEB','BTS','GHOST')"
+    applies_to_objects: [NODE_DATA]
+  - rule_id: ran_supported_tech
+    title: "Technology capability filtering"
+    description: "Filter 2G/4G/5G capability on nodes using INSTR(SUPPORTED_TECHNOLOGY, '<TECH>') > 0."
+    sql_pattern: "INSTR(SUPPORTED_TECHNOLOGY, '4G') > 0"
+    applies_to_objects: [NODE_DATA]
+  - rule_id: ran_clean_text
+    title: "Case-insensitive trimmed text comparison"
+    description: "Compare vendor/status/config text using UPPER(TRIM(...))."
+    sql_pattern: "UPPER(TRIM(VENDOR)) = 'NOKIA'"
+    applies_to_objects: [NODE_DATA, BOARD_DATA, CELL4G_DATA, CELL5G_DATA, CELLS_2G]
