@@ -308,6 +308,10 @@ async def test_a_data_question_about_circles_is_not_answered_with_the_circle_lis
     ("total circles?", True), ("list all circles", True), ("circle list", True), ("what are the circles in netiq", True),
     ("how many circles are available to me", False), ("which circles can I see", False),
     ("now give me the count of AS circle", False), ("how many circles have ghost nodes present", False),
+    # 22 Dec (server): "why can't I see all circles" asks about the user's own access, not for NETIQ's circle list
+    ("Why can't I see all circles?", False), ("why can’t i see all circles", False), ("I can't see all circles", False),
+    ("why don't I see all circles", False), ("why cannot I see all the circles", False),
+    ("why are some circles missing", False),
 ])
 def test_circle_overview_questions(question, overview):
     from app.orchestrator.chat_service import _asks_circle_overview
@@ -377,3 +381,12 @@ async def test_a_real_greeting_still_gets_the_welcome_with_the_model_on():
     _model_says_greeting(service, "hello")
     reply = await service.process_chat(ChatRequest(query="hello", session_id="s16-hello", history="User: hi"), USER)
     assert reply.agent == "HELP_AGENT"
+
+
+# 22 Dec (server): the documents answer it ("your role scopes you to specific circles"); it got the 23-circle list
+@pytest.mark.anyio
+async def test_why_cant_i_see_all_circles_is_answered_from_the_documents(monkeypatch):
+    seen = _capture_knowledge_history(monkeypatch)
+    reply = await _chat(chat_service_without_model(), "Why can't I see all circles?", "s22-why-circles")
+    assert "geographic circles" not in reply.answer
+    assert reply.intent == "KNOWLEDGE" and seen  # the knowledge agent was asked

@@ -1104,3 +1104,16 @@ Live check files: `scripts/verify_live_apis.py`, `src/schemas/metadata.py`, `con
 - **NETIQ's tables under another owner.** When the read-only user doesn't own the NETIQ tables, set `ORACLE_SCHEMA`
   in `.env` to NETIQ's schema name, and table names are read from there. Only a plain schema name is accepted.
 
+## Chat Fixes From Server Testing (22 Dec)
+
+- **"Why can't I see all circles?" gets the right answer.** It used to list NETIQ's 23 circles. Now it explains
+  that a user's role decides which circles they see, and that an administrator can give more access. "How many
+  circles are there?" still lists the circles.
+- **A condition is no longer dropped.** "Show MW links with 1024QAM in Bihar" used to show every Bihar MW link,
+  because the report can't filter by modulation. The same happened with "inactive", "locked", "active", "up" and
+  "down". Now the chat says plainly that the report can't filter by that word, and the SQL Agent answers from NETIQ's
+  database when it is switched on. Words a report is about ("degraded RSL links", "duplicate IP") and "list down"
+  (meaning "list") still get their report.
+- **SQL answers say more clearly what they show.** When the database has more rows than the 100 shown, the answer
+  says "The first 100 rows ...; there are more" and the table's total says Unknown (it used to say 100). The answer
+  names the circle searched ("Bihar") instead of "all circles", which only described what the user may see.

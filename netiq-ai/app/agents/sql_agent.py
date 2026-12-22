@@ -123,15 +123,26 @@ def _loose_or(sql: str) -> bool:
     return any(isinstance(w.this, exp.Or) for w in tree.find_all(exp.Where))
 
 
-def _describe_rows(columns: list[str], rows: list[tuple], truncated: bool, user: UserContext) -> str:
-    """Step 9: say plainly what came back. No rows: say so, never invent any."""
-    scope = "all circles" if "*" in user.permitted_circles else "your circles (" + ", ".join(user.permitted_circles) + ")"
+def _describe_rows(columns: list[str], rows: list[tuple], truncated: bool, user: UserContext,
+                   circles: tuple[str, ...] = ()) -> str:
+    """Step 9: say plainly what came back. No rows: say so, never invent any.
+
+    The scope is the circles the SQL searched ("Bihar"); only without one, what the user may see ("all circles").
+    """
+    from src.session.identity import circle_name
+
+    if circles:
+        scope = ", ".join(circle_name(c) for c in circles)
+    else:
+        scope = "all circles" if "*" in user.permitted_circles else "your circles (" + ", ".join(user.permitted_circles) + ")"
     if not rows:
         return f"NETIQ's database has no matching records for this in {scope}."
     if len(rows) == 1 and len(columns) == 1:
         return f"{columns[0].replace('_', ' ').title()}: {rows[0][0]} (from NETIQ's database, {scope})."
-    more = " There are more: ask for a narrower question, for example one circle." if truncated else ""
-    return f"{len(rows):,} rows from NETIQ's database ({scope}).{more}"
+    if truncated:
+        return (f"The first {len(rows):,} rows from NETIQ's database ({scope}); there are more. "
+                "Ask a narrower question to see the rest.")
+    return f"{len(rows):,} row{'' if len(rows) == 1 else 's'} from NETIQ's database ({scope})."
 
 
 def _not_generated_reply(res: SQLAgentResult, user: UserContext) -> str:
@@ -203,10 +214,14 @@ class SQLAgent:
             )
         except Exception as err:  # run_read_only has written the audit line; the user gets the plain reason
             return res.model_copy(update={"execution_status": "FAILED", "answer": blocked_reply(err, user_context)})
+        plan = res.query_plan
+        # The SQL asks for at most effective_row_limit rows, so Oracle never sends one more: reaching that limit means
+        # there may be more, unless the question asked for that many ("top 5 vendors")
+        truncated = out.truncated or (plan.requested_limit is None and len(out.rows) >= plan.effective_row_limit)
         return res.model_copy(update={
             "execution_status": "EXECUTED", "live_execution": True, "columns": out.columns,
-            "rows": [list(r) for r in out.rows], "truncated": out.truncated,
-            "answer": _describe_rows(out.columns, out.rows, out.truncated, user_context),
+            "rows": [list(r) for r in out.rows], "truncated": truncated,
+            "answer": _describe_rows(out.columns, out.rows, truncated, user_context, plan.effective_circle_scope),
         })
 
     async def generate(
