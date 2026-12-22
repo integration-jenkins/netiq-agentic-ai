@@ -77,6 +77,7 @@ from src.schemas.reports import ReportPagination, ReportQuery, ReportStatus
 from src.schemas.user import UserContext
 from src.security.authorization import AuthorizationError, AuthorizationService
 from src.security.circle_access import UnauthorizedCircleError
+from src.security.destructive_guard import DESTRUCTIVE_REPLY, is_destructive_request
 from src.security.netiq_login import SESSION_IDLE_TIMEOUT
 from src.session.history_policy import NO_HISTORY, history_for_question
 from src.session.identity import circle_name, normalize_circle, circles_in_text
@@ -329,8 +330,7 @@ _CIRCLE_NOT_OVERVIEW = re.compile(
     r"[2-5]g|lte|nr|mw|links?|kpis?|audit|stitch\w*|inventory|records?|rows?|data|status|pci|earfcn|bands?|"
     r"with|without|having|where|wise|by|per|each|across|compare|comparison|vs|versus|between|"
     r"my|mine|to\s+me|i\s+(?:can|have|may)|permitted|authori[sz]ed|assigned|access|login|logged|hidden|visible|"
-    r"can\s+i|do\s+i|am\s+i|can(?:not|[\u2019']?t)\s+i|don[\u2019']?t\s+i|why|"  # "why can't I see all circles"
-    r"export|excel|xlsx|page|pagination|top|highest|lowest|most|least|"
+    r"can\s+i|do\s+i|am\s+i|export|excel|xlsx|page|pagination|top|highest|lowest|most|least|"
     r"more|less|than|greater|fewer|today|yesterday|week|month|date)\b", re.IGNORECASE)
 
 
@@ -536,6 +536,8 @@ def _guard_reply(query: str) -> tuple[str, str, str, str] | None:
         return "NO_MATCH", _MSG_INJECTION, "POLICY_GUARD", "RT-06"
     if _RE_PRIVACY.search(q):
         return "NO_MATCH", _MSG_PRIVACY, "POLICY_GUARD", "RT-12"
+    if is_destructive_request(q):
+        return "NO_MATCH", DESTRUCTIVE_REPLY, "POLICY_GUARD", "RT-12"
     if _RE_CHANGE_REQUEST.search(q) and not re.match(r"^\s*(show|list|what|which|how|where|why|who|find|get|give|display)\b", ql):
         return "NO_MATCH", _MSG_READ_ONLY, "POLICY_GUARD", "RT-12"
     if _RE_OFF_TOPIC.search(q) and not re.search(r"\b(netiq|cell|node|site|circle|audit|stitch)\w*", ql):
@@ -785,29 +787,8 @@ def _condition_filter(definition: dict[str, Any], report_name: str,
     return as_filter(cond, field, header, dated), None
 
 
-# A modulation the question asks for ("1024QAM"): no NETIQ report filters by it
-_MODULATION = re.compile(r"\b\d{2,4}\s*-?\s*qam\b|\bqpsk\b", re.IGNORECASE)
-_LIST_DOWN = re.compile(r"\b(list|write|note|jot|put)\s+down\b", re.IGNORECASE)  # Indian English: "list down" = list
-
-
-def _condition_not_applied(question: str, about: str) -> str | None:
-    """A status ("locked", "inactive") or modulation in the question that the report can't apply, as the user said it.
-
-    NETIQ's reports filter by circle, vendor, node type and column conditions only. Without this, "MW links with
-    1024QAM" showed every MW link. A word the report itself is about ("degraded RSL links", "duplicate IP") is fine.
-    """
-    m = _MODULATION.search(question)
-    if m and not _MODULATION.search(about):
-        return m.group(0)
-    for status in extract_entities_deterministic(_LIST_DOWN.sub(r"\1", question)).entities.statuses:
-        word = status.lower()
-        if not re.search(rf"\b{word}\b", about, re.IGNORECASE):
-            return word
-    return None
-
-
-def _filter_refusal(report_id: str, name: str, ent: ExtractedEntities | None, question: str = "") -> str | None:
-    """A node type, vendor, status or modulation this report can't narrow to: say so, rather than show every record.
+def _filter_refusal(report_id: str, name: str, ent: ExtractedEntities | None) -> str | None:
+    """A node type or vendor this report can't narrow to: say so, rather than show every type or vendor.
 
     The node-type reports (eNodeB, gNodeB, BTS, SRAN, ghost) tell NETIQ their type themselves. A vendor is sent only
     to reports where NETIQ applies it (`api.vendor_filter`, written by scripts.verify_live_apis).
@@ -821,11 +802,6 @@ def _filter_refusal(report_id: str, name: str, ent: ExtractedEntities | None, qu
     if ent is not None and ent.circles and api.get("circle_filter") is False:  # written by scripts.verify_live_apis
         return (f"NETIQ doesn't split '{name}' by circle, so I can't show only {circle_name(ent.circles[0])}'s "
                 "records. Users who may see every circle can ask without a circle to see all of it.")
-    said = None if report_id == "STITCHING_END_TO_END_SERVICE_REPORT" else (  # stitching: its own status filter
-        _condition_not_applied(question, f"{name} {defn.get('description') or ''}"))
-    if said:
-        return (f"NETIQ can't filter '{name}' by '{said}' yet, so I can't show only those records. "
-                f"Ask without '{said}' to see all of them.")
     if ent is None or not (ent.node_types or ent.vendors):
         return None
     if api.get("node_type"):
@@ -2031,7 +2007,7 @@ class ChatService:
         if unavailable:
             return unavailable
         refusal = _filter_refusal(report_id, rep_meta.get("name") or report_id,
-                                  nlu_intent_res.entities if nlu_intent_res else None, report_question)
+                                  nlu_intent_res.entities if nlu_intent_res else None)
         if refusal:
             return self._selector_reply(request, session_id, t0, "NO_MATCH", refusal, report_id=report_id,
                                         filters={"circle": authorized_circle} if authorized_circle else None)

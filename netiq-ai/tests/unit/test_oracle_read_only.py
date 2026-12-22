@@ -23,6 +23,10 @@ class FakeCursor:
         self.conn, self.description = conn, None
 
     def execute(self, sql, params=None):
+        if sql == read_only.UNSAFE_PRIVILEGES_SQL:  # the account check: nothing unsafe unless the test says so
+            self.checking = True
+            return
+        self.checking = False
         self.conn.executed.append(sql)
         self.conn.params.append(params)
         if self.conn.fail:
@@ -30,6 +34,8 @@ class FakeCursor:
         self.description = [("CELL_ID",), ("CELL_NAME",)]
 
     def fetchmany(self, n):
+        if self.checking:
+            return getattr(self.conn, "unsafe", [])
         return self.conn.rows[:n]
 
 

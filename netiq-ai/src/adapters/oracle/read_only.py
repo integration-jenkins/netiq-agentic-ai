@@ -24,6 +24,24 @@ class LiveSQLDisabledError(Exception):
     """Raised when a query would run on Oracle while LIVE_SQL_EXECUTION_ENABLED is off."""
 
 
+class UnsafeAccountError(Exception):
+    """Raised when the Oracle account could delete or change data, so no query is run with it."""
+
+
+# Anything this returns lets the account write. SET TRANSACTION READ ONLY does not stop DROP or TRUNCATE (DDL commits
+# first), and a table's owner can always drop it, so the account itself has to be unable to.
+UNSAFE_PRIVILEGES_SQL = """
+SELECT 'system privilege ' || privilege FROM session_privs WHERE privilege NOT IN
+  ('CREATE SESSION', 'ALTER SESSION', 'SET CONTAINER', 'SELECT ANY TABLE', 'READ ANY TABLE', 'SELECT ANY DICTIONARY')
+UNION ALL SELECT 'owns table ' || table_name FROM user_tables
+UNION ALL SELECT privilege || ' on ' || table_name FROM user_tab_privs_recd
+  WHERE privilege IN ('INSERT', 'UPDATE', 'DELETE', 'ALTER', 'INDEX', 'REFERENCES')
+UNION ALL SELECT privilege || ' on ' || table_name FROM role_tab_privs
+  WHERE privilege IN ('INSERT', 'UPDATE', 'DELETE', 'ALTER', 'INDEX', 'REFERENCES')
+  AND role IN (SELECT role FROM session_roles)
+"""
+
+
 @dataclass(frozen=True)
 class SQLResult:
     columns: list[str]
@@ -63,7 +81,11 @@ def run_read_only(
     try:
         conn.call_timeout = int(limits["timeout_seconds"] * 1000)  # milliseconds, per call to the database
         cursor = conn.cursor()
-        cursor.execute("SET TRANSACTION READ ONLY")  # Oracle itself refuses any write from here on
+        cursor.execute("SET TRANSACTION READ ONLY")  # refuses INSERT / UPDATE / DELETE, not DDL
+        cursor.execute(UNSAFE_PRIVILEGES_SQL)
+        unsafe = [r[0] for r in cursor.fetchmany(5)]
+        if unsafe:
+            raise UnsafeAccountError(f"The Oracle account is not read-only: {'; '.join(unsafe)}")
         cursor.execute(safe_sql, binds or {})  # values only as binds: never pasted into the SQL text
         columns = [d[0] for d in cursor.description]
         rows = cursor.fetchmany(cap + 1)
@@ -89,6 +111,8 @@ def blocked_reply(err: Exception, user: UserContext) -> str:
         return "I couldn't answer that safely from the database, so I didn't run it. Please ask it another way."
     if isinstance(err, LiveSQLDisabledError):
         return "Answers straight from the database are switched off for now. Please ask the NETIQ team if you need them."
+    if isinstance(err, UnsafeAccountError):
+        return "The database login isn't read-only, so I didn't run anything. Please ask the NETIQ team to fix it."
     if any(code in str(err) for code in ("DPY-4024", "DPI-1067")):  # oracledb's call timeout
         return "The database took too long to answer. Please narrow the question, for example to one circle."
     return "I couldn't get the data from the database right now. Please try again in a few minutes."

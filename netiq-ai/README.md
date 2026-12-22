@@ -832,7 +832,7 @@ Before any SQL from the SQL Agent can run, a safety check reads the query and re
   - For a user who sees only some circles: a query with no filter on their own circles, a circle filter hidden inside an OR, any circle outside their login (Karnataka was not caught before), and in a join, a table without its own circle filter. Subqueries need their own circle filter too: before, a query filtered on Bihar could still read all of India through a query inside it, such as "the largest cell name". Admins and all-circle users need no circle filter.
   - A query with no user: without one, the circles can't be checked.
 - **`ROWNUM <= n` now works.** It was refused as an unknown column before.
-- **The read-only run** (`src/adapters/oracle/read_only.py`): it checks the query first. Only when live SQL is switched on, it connects as the read-only user and starts a read-only transaction, so Oracle itself refuses any write. Each call to the database may take at most 30 seconds, and at most the row limit is read. The connection is always closed and nothing is ever committed.
+- **The read-only run** (`src/adapters/oracle/read_only.py`): it checks the query first. Only when live SQL is switched on, it connects as the read-only user and starts a read-only transaction. That does not stop `DROP` or `TRUNCATE`, so it also checks the account and runs nothing if it owns a table or has any write privilege (create the user with `deploy/oracle_read_only_user.sql`). Each call to the database may take at most 30 seconds, and at most the row limit is read. The connection is always closed and nothing is ever committed.
 - **Every query goes in the audit log** (`logs/audit.log`): who asked, the SQL, how long it took, and whether it ran (with rows), was refused (with the reason), failed, or was not run because live SQL is off.
 - **A plain reply for the user** when a query didn't run (`blocked_reply`): "outside your circles (BR)", "I didn't run it", "switched off for now", "took too long" or "couldn't get the data right now". No SQL or database error codes are shown; the details stay in the audit log.
 - **The `oracledb` package is added** (version 26.2.0, no Oracle client software needed). Long text columns come back as plain text.
@@ -1104,16 +1104,3 @@ Live check files: `scripts/verify_live_apis.py`, `src/schemas/metadata.py`, `con
 - **NETIQ's tables under another owner.** When the read-only user doesn't own the NETIQ tables, set `ORACLE_SCHEMA`
   in `.env` to NETIQ's schema name, and table names are read from there. Only a plain schema name is accepted.
 
-## Chat Fixes From Server Testing (22 Dec)
-
-- **"Why can't I see all circles?" gets the right answer.** It used to list NETIQ's 23 circles. Now it explains
-  that a user's role decides which circles they see, and that an administrator can give more access. "How many
-  circles are there?" still lists the circles.
-- **A condition is no longer dropped.** "Show MW links with 1024QAM in Bihar" used to show every Bihar MW link,
-  because the report can't filter by modulation. The same happened with "inactive", "locked", "active", "up" and
-  "down". Now the chat says plainly that the report can't filter by that word, and the SQL Agent answers from NETIQ's
-  database when it is switched on. Words a report is about ("degraded RSL links", "duplicate IP") and "list down"
-  (meaning "list") still get their report.
-- **SQL answers say more clearly what they show.** When the database has more rows than the 100 shown, the answer
-  says "The first 100 rows ...; there are more" and the table's total says Unknown (it used to say 100). The answer
-  names the circle searched ("Bihar") instead of "all circles", which only described what the user may see.

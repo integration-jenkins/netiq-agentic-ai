@@ -21,15 +21,18 @@ from app.sql.planner import _NODE_TYPES, _VENDORS, build_sql_query_plan, compile
 from app.sql.readiness_and_selector import check_schema_readiness_and_select
 from app.sql.registry import UnifiedSchemaRegistry, get_schema_registry
 from src.adapters.llm.provider import LLMProviderError
+from src.observability.audit import audit_log
 from src.adapters.oracle.read_only import LiveSQLDisabledError, blocked_reply, run_read_only
 from src.schemas.intent import IntentResult
 from src.schemas.sql_registry import (
+    SchemaReadinessResult,
     SchemaReadinessStatus,
     SQLAgentResult,
     SQLGenerationStatus,
 )
 from src.schemas.user import UserContext
 from src.security.circle_access import UnauthorizedCircleError
+from src.security.destructive_guard import DESTRUCTIVE_REPLY, is_destructive_request
 from src.security.sql_guard import OracleSQLGuard, SQLSecurityError
 from src.settings.env import settings
 
@@ -123,30 +126,21 @@ def _loose_or(sql: str) -> bool:
     return any(isinstance(w.this, exp.Or) for w in tree.find_all(exp.Where))
 
 
-def _describe_rows(columns: list[str], rows: list[tuple], truncated: bool, user: UserContext,
-                   circles: tuple[str, ...] = ()) -> str:
-    """Step 9: say plainly what came back. No rows: say so, never invent any.
-
-    The scope is the circles the SQL searched ("Bihar"); only without one, what the user may see ("all circles").
-    """
-    from src.session.identity import circle_name
-
-    if circles:
-        scope = ", ".join(circle_name(c) for c in circles)
-    else:
-        scope = "all circles" if "*" in user.permitted_circles else "your circles (" + ", ".join(user.permitted_circles) + ")"
+def _describe_rows(columns: list[str], rows: list[tuple], truncated: bool, user: UserContext) -> str:
+    """Step 9: say plainly what came back. No rows: say so, never invent any."""
+    scope = "all circles" if "*" in user.permitted_circles else "your circles (" + ", ".join(user.permitted_circles) + ")"
     if not rows:
         return f"NETIQ's database has no matching records for this in {scope}."
     if len(rows) == 1 and len(columns) == 1:
         return f"{columns[0].replace('_', ' ').title()}: {rows[0][0]} (from NETIQ's database, {scope})."
-    if truncated:
-        return (f"The first {len(rows):,} rows from NETIQ's database ({scope}); there are more. "
-                "Ask a narrower question to see the rest.")
-    return f"{len(rows):,} row{'' if len(rows) == 1 else 's'} from NETIQ's database ({scope})."
+    more = " There are more: ask for a narrower question, for example one circle." if truncated else ""
+    return f"{len(rows):,} rows from NETIQ's database ({scope}).{more}"
 
 
 def _not_generated_reply(res: SQLAgentResult, user: UserContext) -> str:
     """Why no SQL was written, in plain words (steps 1-7 stopped)."""
+    if res.validation_status == "DESTRUCTIVE_REQUEST":
+        return DESTRUCTIVE_REPLY
     if res.status == SQLGenerationStatus.NEEDS_CLARIFICATION and res.clarification_question:
         return res.clarification_question
     if res.status == SQLGenerationStatus.UNAUTHORIZED:
@@ -214,14 +208,10 @@ class SQLAgent:
             )
         except Exception as err:  # run_read_only has written the audit line; the user gets the plain reason
             return res.model_copy(update={"execution_status": "FAILED", "answer": blocked_reply(err, user_context)})
-        plan = res.query_plan
-        # The SQL asks for at most effective_row_limit rows, so Oracle never sends one more: reaching that limit means
-        # there may be more, unless the question asked for that many ("top 5 vendors")
-        truncated = out.truncated or (plan.requested_limit is None and len(out.rows) >= plan.effective_row_limit)
         return res.model_copy(update={
             "execution_status": "EXECUTED", "live_execution": True, "columns": out.columns,
-            "rows": [list(r) for r in out.rows], "truncated": truncated,
-            "answer": _describe_rows(out.columns, out.rows, truncated, user_context, plan.effective_circle_scope),
+            "rows": [list(r) for r in out.rows], "truncated": out.truncated,
+            "answer": _describe_rows(out.columns, out.rows, out.truncated, user_context),
         })
 
     async def generate(
@@ -236,6 +226,16 @@ class SQLAgent:
     ) -> SQLAgentResult:
         """Steps 1-7: plan, generate, circle-enforce and validate Oracle SQL. Doesn't run it: run() does."""
         t0 = time.perf_counter()
+        if is_destructive_request(question):  # before the schema, the rules or the model see it
+            reason = "The question asks to delete or change data."
+            audit_log.warning("sql_request_blocked", extra={
+                "user": user_context.username, "question": question, "reason": reason})
+            return SQLAgentResult(
+                status=SQLGenerationStatus.GUARD_REJECTED, question=question,
+                readiness=SchemaReadinessResult(status=SchemaReadinessStatus.UNSUPPORTED, reason=reason),
+                validation_status="DESTRUCTIVE_REQUEST", validation_error=reason,
+                total_latency_ms=int((time.perf_counter() - t0) * 1000), live_execution=False,
+            )
         named = _named_circles(question, intent_result)
         if explicit_circle is None and len(named) == 1 and not (intent_result and intent_result.entities.circles):
             explicit_circle = next(iter(named))  # the reading is missing: the circle comes from the words
