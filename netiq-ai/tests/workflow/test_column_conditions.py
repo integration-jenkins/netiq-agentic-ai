@@ -10,7 +10,7 @@ import app.orchestrator.chat_service as chat_service
 from app.llms.column_conditions import all_column_names, column_names, find_condition
 from scripts.eval_orchestrator import chat_service_without_model
 from scripts.verify_live_apis import check_report, report_flags
-from src.adapters.netiq_http.client import report_request_body
+from src.adapters.netiq_http.client import ColumnNotAppliedError, report_request_body
 from src.schemas.chat import ChatRequest
 from src.schemas.reports import ReportQuery
 from src.schemas.user import UserContext
@@ -136,11 +136,13 @@ def _no_netiq_call(service):
 
 
 @pytest.mark.anyio
-async def test_a_column_netiq_is_not_proved_to_filter_is_refused_without_a_total():
-    service = chat_service_without_model()
-    with _no_netiq_call(service):
+async def test_a_column_netiq_does_not_filter_by_is_refused_without_a_total():
+    service = chat_service_without_model()  # not proved by the live check: the client asks NETIQ itself
+    with mock.patch.object(service.retrieval.http_client, "execute_report_query",
+                           side_effect=ColumnNotAppliedError("NETIQ ignores tacId")) as netiq:
         reply = await _ask("how many 4G cells in Bihar where TAC ID is 41201", service)
-    assert reply.status == "NO_MATCH" and "can't filter 'RAN - Cell 4G' by TAC ID yet" in reply.answer
+    assert (netiq.call_args.kwargs.get("query") or netiq.call_args.args[0]).column_filters[0]["prove"] is True
+    assert reply.status != "SUCCESS" and "can't filter" in reply.answer and "TAC ID" in reply.answer
     assert "1,500" not in reply.answer
 
 

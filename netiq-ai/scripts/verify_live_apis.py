@@ -153,7 +153,8 @@ def check_report(http: httpx.Client, report: dict, circle: str | None = None, ve
         return {**result, "verdict": "NO_DATA", "note": NO_ROWS}
     if not any(v for row in page.data for v in row.values()):  # a summary of zeros: nothing to compare circles with
         return {**result, "verdict": "NO_DATA", "note": ZEROS}
-    expected = [c["dto_accessor"] for c in report.get("columns", []) if c.get("dto_accessor")]
+    # `optional`: on NETIQ's screen, but an older NETIQ doesn't send it ("Processed At"): no reason to fail the report
+    expected = [c["dto_accessor"] for c in report.get("columns", []) if c.get("dto_accessor") and not c.get("optional")]
     mapping = report.get("response_mapping") or {}
     aliases = mapping.get("field_aliases") or {}  # the reader renames these
     sent = set().union(*page.data)  # the fields of every row

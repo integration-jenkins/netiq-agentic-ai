@@ -1246,3 +1246,56 @@ Live check files: `scripts/verify_live_apis.py`, `src/schemas/metadata.py`, `con
   says NETIQ is not answering. A comparison still needs both circles.
 - **Two circles named after an answer about one circle** now give those two. "4G cells in Kerala and Assam" right after a
   Bihar answer used to show Bihar.
+
+## Counts, Totals, Top N and Comparisons (23 Dec)
+
+- **Python does the maths, never the AI model.** The chat gets the numbers from NETIQ, adds them up in Python (Pandas),
+  and writes the answer from the result.
+- **The numbers match NETIQ's screen.** For "vendor wise MW nodes in Gujarat" the chat asks NETIQ for the count of each
+  vendor, then checks that the parts add up to NETIQ's own total for the same report. If they don't, it says so and
+  gives no number.
+- **What you can ask:**
+  - Count by a column: "vendor wise MW nodes in Bihar", "RAN nodes by node type", "circle wise count of ghost nodes".
+    Hinglish works too: "vendor ke hisaab se".
+  - The most, the least or the top few: "which circle has the most RAN nodes?", "top 3 vendors of MW nodes".
+  - How many different: "how many different vendors in RAN nodes?"
+  - The share: "vendor split of RAN nodes" also shows each part in percent.
+  - Average, highest, lowest and sum: "average hop capacity in Bihar". Records without a number are left out, and the
+    answer says how many.
+  - Top records: "top 5 MW capacity hops in Bihar by max capacity".
+  - Side by side: "compare RAN nodes in Bihar and Gujarat", "compare Nokia and Samsung RAN nodes in Maharashtra",
+    "compare MW nodes vendor wise in Bihar and Madhya Pradesh". The answer gives the difference too.
+- **Follow-ups keep the count.** After "vendor wise MW nodes in Bihar" you can say "now for Madhya Pradesh", "which one has
+  the most?", "compare with Gujarat" or "show me the records". Dates, vendors and other conditions still apply.
+- **RAN and MW together:** when you choose "both", the two are counted side by side.
+- **When the chat gives no number, it says why:** there is no such column, the column has too many different values (for
+  example Node ID), or it holds words and not numbers.
+- **Good to know:**
+  - A column with many different values can only be counted when the list has 1,000 records or fewer. Name a circle or
+    add a condition to make it smaller.
+  - Counts by day or month, and trends over time, are not built yet.
+  - The limits are in `configs/limits.yaml` under `aggregation`.
+
+## Fixes from the QA Team's List (23 Dec)
+
+- **Column-wise counts cover the whole report.** "Column wise count of RAN eNodeB" used to count only the rows it had
+  read. It now gives, for each column, how many records have a value and how many are empty, over every record. A column
+  NETIQ can't count is named instead of getting a wrong number.
+- **Column names match NETIQ's screen.** 65 report files gained the columns the screen shows, such as Processed At,
+  Freq Band and Bandwidth. "Column names of ..." also looks at one live record: it adds new columns NETIQ sends (for
+  example Serving Plane) and leaves out those an older NETIQ doesn't send yet. These columns are marked `optional: true`,
+  so a missing one no longer fails the live check.
+- **A total for a named report covers all circles.** After a question about Assam, "Total count of Cabinet report" used to
+  count only Assam. It now counts every circle and says how to get only Assam. Short follow-ups like "how many are
+  there?" still keep the circle.
+- **Counts for one date.** "In cabinet report under created date column total count of 20 Oct 2026" and "record count
+  after applying Created Date = 20 October 2026" now give the count, not the list of columns.
+- **Questions about NETIQ itself.** "What are the disadvantages of NETIQ?" and follow-ups like "about tool" are answered
+  from the documents. They no longer repeat the greeting.
+- **No condition is dropped silently.** "MW nodes where software version is not empty" used to give the total of all
+  nodes. "Software version" now finds the SW Version column, "where vendor is empty" works, and an unknown column gets
+  "has no column called ...".
+- **More columns can be used as conditions.** For a column the live check hasn't covered, the chat first asks NETIQ for a
+  value no record has. If records come back, NETIQ ignores that column, and the chat says so and gives no count.
+- **Column filters use NETIQ's own column names.** On the cabinet and board reports the reply says `node_id`, but NETIQ's
+  filter only knows `nodeId`. The wrong name was ignored without a warning.

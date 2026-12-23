@@ -193,6 +193,41 @@ columns:
   db_column_name: null
   data_type: TIMESTAMP
   verification_status: SOURCE_DERIVED
+- ui_column_id: nodeMacAddress
+  ui_header: Node MAC Address
+  dto_accessor: nodeMacAddress
+  db_column_name: null
+  data_type: null
+  optional: true
+  verification_status: SOURCE_DERIVED
+- ui_column_id: localPortMac
+  ui_header: Local Port MAC Address
+  dto_accessor: localPortMac
+  db_column_name: null
+  data_type: null
+  optional: true
+  verification_status: SOURCE_DERIVED
+- ui_column_id: portMacAddress
+  ui_header: Port MAC Address
+  dto_accessor: portMacAddress
+  db_column_name: null
+  data_type: null
+  optional: true
+  verification_status: SOURCE_DERIVED
+- ui_column_id: neighbourPortMacAddress
+  ui_header: Neighbour Port MAC Address
+  dto_accessor: neighbourPortMacAddress
+  db_column_name: null
+  data_type: null
+  optional: true
+  verification_status: SOURCE_DERIVED
+- ui_column_id: processedAt
+  ui_header: Processed At
+  dto_accessor: processed_at
+  db_column_name: null
+  data_type: null
+  optional: true
+  verification_status: SOURCE_DERIVED
 filters:
 - name: circle
   type: string

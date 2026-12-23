@@ -727,7 +727,7 @@ def _extract_operations_and_limits(
         re.match(r"^\s*(?:how\s+does|explain|what\s+does)\b", question, re.IGNORECASE)
     )
     if not is_conceptual_count_q and re.search(
-        r"\b(?:how\s+many|what\s+is\s+the\s+(?:number|count)\s+of|number\s+of|total\s+count|total\s+number\s+of|"
+        r"\b(?:how\s+many|what\s+is\s+the\s+(?:number|count)\s+of|number\s+of|total\s+count|(?:records?|rows?)\s+count|total\s+number\s+of|"
         r"(?:cell|node|site|link|port|vendor|circle)\s+counts?|count\s+(?:of|duplicate))\b|^\s*count\b",
         question,
         re.IGNORECASE,

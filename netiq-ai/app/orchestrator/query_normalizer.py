@@ -112,9 +112,20 @@ def _word(match: re.Match, shouting: bool) -> str:
     return _correct(word) or original
 
 
+# "after applying the Created Date = 20 Oct 2026 filter", the words of NETIQ's filter box: "where Created Date is 20 Oct 2026"
+_APPLYING = re.compile(r"\b(?:after|by|on|when|with)\s+(?:applying|filtering|selecting|setting)(?:\s+(?:by|on|for))?(?:\s+(?:the|a))?"
+                       r"(?:\s+filters?(?:\s+(?:of|on|as|for|by))?)?\s+(?:the\s+)?", re.IGNORECASE)
+_DATE_EQUALS = re.compile(r"(\bdate)(?:\s*(?:={1,2}|:)\s*|\s+equals?(?:\s+to)?\s+)(?=\d|[a-z]{3,9}\s+\d)", re.IGNORECASE)
+_FILTER_AFTER = re.compile(r"((?:=|\bis|\bwhere\b.*|\bdate)\s+\S.*?\b20\d\d)\s+filters?\b(?:\s+applied)?", re.IGNORECASE)
+
+
+def _filter_words(text: str) -> str:
+    return _FILTER_AFTER.sub(r"\1", _DATE_EQUALS.sub(r"\1 is ", _APPLYING.sub("where ", text)))
+
+
 def normalize_query(text: str) -> str:
     """The question in plain words. Returns the text unchanged when there is nothing to fix."""
-    text = (text or "").strip()
+    text = _filter_words((text or "").strip())
     slang = _lists()[0]
     shouting = text.isupper()
     parts = _QUOTED.split(text)

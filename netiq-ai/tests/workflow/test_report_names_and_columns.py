@@ -6,6 +6,7 @@ from scripts.eval_orchestrator import chat_service_without_model
 from src.schemas.chat import ChatRequest
 from src.schemas.user import UserContext
 from src.settings.loader import load_report_definition
+from tests.fake_netiq import FakeNetiq
 
 PAN = UserContext(username="tester", permitted_circles=["*"])
 
@@ -49,12 +50,11 @@ def test_report_reads_the_fields_netiq_sends(report, fields):
 
 
 @pytest.mark.parametrize("report", ["RAN_NODE_INVENTORY", "RAN_ENODEB", "RAN_GNODEB", "RAN_BTS", "RAN_SRAN"])
-def test_node_reports_list_no_band_field_the_running_netiq_does_not_send(report):
-    # NETIQ's 20 Nov code has band and bandwidth fields on nodes, but the local NETIQ sent none of them (17 Dec): a
-    # listed column NETIQ doesn't send fails the live check, and --write would switch the node report off
-    read = {c["dto_accessor"] for c in load_report_definition(report)["columns"]}
-    assert not {f"freq_band_{t}" for t in ("2g", "4g", "5g")} & read
-    assert not {f"{d}_bandwidth_{t}" for d in ("ul", "dl") for t in ("4g", "5g")} & read
+def test_the_band_columns_of_node_reports_are_optional(report):
+    # They are on NETIQ's screen, but the local NETIQ sent none of them (17 Dec): without the mark the live check fails,
+    # and --write would switch the node report off
+    band = [c for c in load_report_definition(report)["columns"] if c["dto_accessor"].startswith(("freq_band_", "ul_", "dl_"))]
+    assert band and all(c.get("optional") is True for c in band)
 
 
 @pytest.mark.parametrize("report, header, field", [
@@ -78,7 +78,10 @@ def test_audit_lists_netiqs_columns(report, header, field):
 
 
 @pytest.mark.anyio
-async def test_column_names_of_enodeb_are_the_fields_netiq_sends():
-    reply = await chat_service_without_model().process_chat(
-        ChatRequest(query="Give me the column names of RAN eNodeB", session_id="s-enodeb-columns"), PAN)
-    assert reply.report_id == "RAN_ENODEB" and "eNodeB ID" in reply.answer and "Freq Band 4G" not in reply.answer
+@pytest.mark.parametrize("sent", [True, False])
+async def test_column_names_of_enodeb_are_the_fields_netiq_sends(sent):
+    service = chat_service_without_model()
+    service.retrieval.http_client = FakeNetiq([{"circle": "BR", "enodebId": "1", **({"freq_band_4g": None} if sent else {})}])
+    reply = await service.process_chat(
+        ChatRequest(query="Give me the column names of RAN eNodeB", session_id=f"s-enodeb-columns-{sent}"), PAN)
+    assert reply.report_id == "RAN_ENODEB" and "eNodeB ID" in reply.answer and ("Freq Band 4G" in reply.answer) is sent

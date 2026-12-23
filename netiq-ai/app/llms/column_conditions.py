@@ -52,6 +52,10 @@ _UNKNOWN = re.compile(rf"\b(?:where|whose)\s+(?:(?:the|a|an)\s+)?(?P<col>(?!(?:n
 _EMPTY = r"empty|blank|missing|null|not\s+(?:filled(?:\s+in)?|available|present|set|given)"
 _FILLED = r"not\s+(?:empty|blank|null|missing)|filled(?:\s+in)?|present|available|set|given"
 
+# "where flavour is not empty" with a column no report has
+_UNKNOWN_EMPTY = re.compile(r"\b(?:where|whose)\s+(?:(?:the|a|an)\s+)?(?P<col>(?!(?:no|not)\s)[a-z][a-z0-9]*(?:\s+[a-z0-9]+){0,2}?)\s+"
+                            r"(?:is|are)\s+(?P<no>not\s+)?(?P<state>empty|blank|null|filled)\b", re.IGNORECASE)
+
 # Dates as questions write them: 2025-12-01, 01/12/2025 (day first), 1 Dec 2025, 1-Dec-25, Dec 1, 2025, today, kal
 _MONTHS = ("jan", "feb", "mar", "apr", "may", "jun", "jul", "aug", "sep", "oct", "nov", "dec")
 _MON = (r"(?:jan(?:uary)?|feb(?:ruary)?|mar(?:ch)?|apr(?:il)?|may|june?|july?|aug(?:ust)?|sep(?:t(?:ember)?)?"
@@ -226,8 +230,9 @@ def column_names(columns: Iterable[dict[str, Any]]) -> dict[str, str]:
         if not field or field in _FILTERED_ALREADY:
             continue
         for name in (_norm(c.get("ui_header") or ""), _norm(re.sub(r"(?<=[a-z0-9])(?=[A-Z])", " ", field))):
-            if name and name not in _FILTER_WORDS:  # "Circle Name" in a report: still NETIQ's circle filter
-                names.setdefault(name, field)
+            full = re.sub(r"\bsw\b", "software", re.sub(r"\bhw\b", "hardware", name))
+            for said in {name, full} - {"", *_FILTER_WORDS}:  # "Circle Name" in a report: still NETIQ's circle filter
+                names.setdefault(said, field)
     return names
 
 
@@ -479,6 +484,10 @@ def find_condition(question: str, names: Iterable[str], date_names: Iterable[str
             # "with freq band 1800": with no comparison word the value needs a digit or quotes ("with lat long")
             if value is not None and (said_op or m.group("val")[0] in "\"'" or any(ch.isdigit() for ch in value)):
                 return ColumnCondition(_norm(m.group("col")), _op(m), value, m.start(), m.end())
+    m = _UNKNOWN_EMPTY.search(question)
+    if m:
+        empty = (m.group("state").lower() == "filled") == bool(m.group("no"))
+        return ColumnCondition(_norm(m.group("col")), "IS_EMPTY" if empty else "IS_NOT_EMPTY", None, m.start(), m.end())
     m = _UNKNOWN.search(question)
     if m and _value(m) is not None and _norm(m.group("col")) not in _FILTER_WORDS:
         return ColumnCondition(_norm(m.group("col")), _op(m), _value(m), m.start(), m.end())
@@ -534,6 +543,9 @@ def report_column(definition: dict[str, Any], cond: ColumnCondition) -> dict[str
     """The report's column the condition names, or None when the report has no such column. Reports name their dates in
     many ways (Created Date, Insert Date, Detected): "created" finds the report's own; no name at all, its first date."""
     field = column_names(definition.get("columns") or []).get(cond.said)
+    if not field and cond.operator in ("IS_EMPTY", "IS_NOT_EMPTY"):  # "where vendor is empty": not NETIQ's vendor filter
+        field = next((c["dto_accessor"] for c in definition.get("columns") or [] if c.get("dto_accessor")
+                      and cond.said in (c["dto_accessor"].lower(), _norm(c.get("ui_header") or ""))), None)
     if field:
         return next((c for c in definition["columns"] if c["dto_accessor"] == field), None)
     if not (cond.dated or cond.said in (CREATED, UPDATED)):

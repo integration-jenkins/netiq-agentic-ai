@@ -68,7 +68,7 @@ async def test_chat_service_blocks_unimplemented_aggregation_and_cross_user_cont
     # TOP_N must NOT silently return page 1 as a ranking
     r_top = await svc.process_chat(ChatRequest(session_id="shared-sess", query="Show top 1000 MW nodes by capacity."), user=u1)
     assert r_top.status == "NO_MATCH"
-    assert r_top.agent == "NLU_PIPELINE"
+    assert "no column called 'capacity'" in r_top.answer  # since 23 Dec rankings work, but this report has no capacity
     assert r_top.table is None
 
     # Cross-user context isolation: bob in same session_id is blocked

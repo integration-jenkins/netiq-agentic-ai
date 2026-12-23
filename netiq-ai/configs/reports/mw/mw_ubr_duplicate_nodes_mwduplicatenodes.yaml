@@ -79,28 +79,63 @@ columns:
   data_type: null
   verification_status: SOURCE_DERIVED
 - ui_column_id: nmsIp
-  ui_header: EMS/NMS IP
+  ui_header: EMS IP
   dto_accessor: nmsIp
   db_column_name: null
   data_type: null
   verification_status: SOURCE_DERIVED
 - ui_column_id: nmsName
-  ui_header: EMS/NMS Name
+  ui_header: EMS NAME
   dto_accessor: nmsName
   db_column_name: null
   data_type: null
   verification_status: SOURCE_DERIVED
 - ui_column_id: createdDate
-  ui_header: Insert Date
+  ui_header: Created Date
   dto_accessor: createdDate
   db_column_name: null
   data_type: TIMESTAMP
   verification_status: SOURCE_DERIVED
 - ui_column_id: updatedDate
-  ui_header: Update Date
+  ui_header: Last Updated
   dto_accessor: updatedDate
   db_column_name: null
   data_type: TIMESTAMP
+  verification_status: SOURCE_DERIVED
+- ui_column_id: duplicateValue
+  ui_header: DUPLICATE VALUE
+  dto_accessor: duplicateValue
+  db_column_name: null
+  data_type: null
+  optional: true
+  verification_status: SOURCE_DERIVED
+- ui_column_id: issueCategory
+  ui_header: Category
+  dto_accessor: issueCategory
+  db_column_name: null
+  data_type: null
+  optional: true
+  verification_status: SOURCE_DERIVED
+- ui_column_id: duplicateReason
+  ui_header: Sub Category
+  dto_accessor: duplicateReason
+  db_column_name: null
+  data_type: null
+  optional: true
+  verification_status: SOURCE_DERIVED
+- ui_column_id: duplicateCount
+  ui_header: DUPLICATE COUNT
+  dto_accessor: duplicateCount
+  db_column_name: null
+  data_type: null
+  optional: true
+  verification_status: SOURCE_DERIVED
+- ui_column_id: processedAt
+  ui_header: Processed At
+  dto_accessor: processed_at
+  db_column_name: null
+  data_type: null
+  optional: true
   verification_status: SOURCE_DERIVED
 filters:
 - name: circle

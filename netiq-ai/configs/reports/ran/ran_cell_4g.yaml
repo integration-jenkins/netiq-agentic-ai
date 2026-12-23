@@ -236,6 +236,20 @@ columns:
   db_column_name: null
   data_type: TIMESTAMP
   verification_status: SOURCE_DERIVED
+- ui_column_id: freqBand
+  ui_header: Freq Band
+  dto_accessor: freq_band
+  db_column_name: null
+  data_type: null
+  optional: true
+  verification_status: SOURCE_DERIVED
+- ui_column_id: processedAt
+  ui_header: Processed At
+  dto_accessor: processed_at
+  db_column_name: null
+  data_type: null
+  optional: true
+  verification_status: SOURCE_DERIVED
 filters:
 - name: circle
   type: string

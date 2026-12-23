@@ -301,7 +301,7 @@ def test_a_misspelt_month_is_fixed(question):
 async def test_a_circle_wise_count_for_a_date_asks_every_circle_for_that_date():
     (reply,), sent = await _chat("circle wise count of ghost nodes in Punjab and Haryana for 20 Oct 2026")
     assert {q.circle for q in sent} == {"PB", "HR"} and all(_date(q)[2] == "2026-10-20" for q in sent)
-    assert "Created Date is on 20 Oct 2026" in reply.answer and "Overall total: 2" in reply.answer
+    assert "Created Date is on 20 Oct 2026" in reply.answer and "All together: 2 records" in reply.answer
 
 
 @pytest.mark.anyio
@@ -314,7 +314,7 @@ async def test_a_column_wise_count_for_a_date_reads_only_that_date():
 async def test_two_circles_are_compared_for_a_date():
     (reply,), sent = await _chat("compare 4G cells in Delhi and Haryana for 20 Oct 2026")
     assert reply.intent == "COMPARISON" and [(q.circle, _date(q)[2]) for q in sent] == [("DL", "2026-10-20"), ("HR", "2026-10-20")]
-    assert "Created Date is on 20 Oct 2026" in reply.answer and "DL" in reply.answer
+    assert "Created Date is on 20 Oct 2026" in reply.answer and "Delhi 1, Haryana 1" in reply.answer
 
 
 @pytest.mark.anyio

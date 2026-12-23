@@ -9,7 +9,7 @@ from scripts.verify_live_apis import (NO_ROWS, NO_SUCH_CIRCLE, ZEROS, check_repo
 from src.settings.loader import load_report_definition
 
 REPORT = load_report_definition("RAN_ENODEB")
-FULL_ROW = {c["dto_accessor"]: "x" for c in REPORT["columns"] if c.get("dto_accessor")}
+FULL_ROW = {c["dto_accessor"]: "x" for c in REPORT["columns"] if c.get("dto_accessor") and not c.get("optional")}
 NO_DATA = {"success": False, "message": "No Data Found!!", "data": [], "total": 0}
 
 
@@ -219,6 +219,11 @@ def test_a_reply_that_skips_empty_fields_still_gets_the_circle_check():
 
 def test_a_reply_that_skips_empty_fields_but_has_none_of_the_columns_fails():
     assert _check_skips_empty({"somethingElse": "x"})["verdict"] == "FAIL"
+
+
+def test_a_column_an_older_netiq_does_not_send_yet_does_not_fail_the_report():  # "Freq Band 4G", "Processed At"
+    assert any(c.get("optional") for c in REPORT["columns"]) and _check(200, {"success": True, "data": [FULL_ROW], "total": 1})[
+        "verdict"] != "FAIL"
 
 
 def test_a_missing_column_still_fails_a_report_without_the_mark():

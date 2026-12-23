@@ -38,7 +38,7 @@ async def test_the_other_circles_are_shown_and_the_missing_one_is_named(question
 @pytest.mark.anyio
 async def test_circle_wise_totals_name_the_missing_circle():
     reply = await _ask("circle wise count of ghost nodes", ["GJ"])
-    assert reply.status == "PARTIAL" and "BR 1" in reply.answer and "PB 1" in reply.answer and "GJ 0" not in reply.answer
+    assert reply.status == "PARTIAL" and "Bihar 1" in reply.answer and "Punjab 1" in reply.answer and "Gujarat 0" not in reply.answer
     assert "NETIQ didn't answer for Gujarat" in reply.answer
 
 

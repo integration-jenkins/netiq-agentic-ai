@@ -96,12 +96,12 @@ async def test_both_for_a_login_with_several_circles_counts_in_their_circles():
 
 
 @pytest.mark.anyio
-async def test_how_many_types_says_it_cannot_count_types_yet():
+async def test_how_many_types_counts_the_types_of_the_report_chosen():
     service = chat_service_without_model()
     await _chat(service, "how many types of boards are there in netiq")
     reply = await _chat(service, "ran")
     assert reply.report_id == "RAN_BOARD_HARDWARE"
-    assert reply.answer.startswith("I can't count the different types yet.")
+    assert "Board Name" in reply.answer and reply.table.columns[0].label == "Board Name"  # the stand-in rows have none
 
 
 @pytest.mark.anyio

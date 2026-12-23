@@ -157,6 +157,34 @@ columns:
   db_column_name: null
   data_type: TIMESTAMP
   verification_status: SOURCE_DERIVED
+- ui_column_id: freqBand5g
+  ui_header: Freq Band 5G
+  dto_accessor: freq_band_5g
+  db_column_name: null
+  data_type: null
+  optional: true
+  verification_status: SOURCE_DERIVED
+- ui_column_id: ulBandwidth5g
+  ui_header: UL Bandwidth 5G
+  dto_accessor: ul_bandwidth_5g
+  db_column_name: null
+  data_type: null
+  optional: true
+  verification_status: SOURCE_DERIVED
+- ui_column_id: dlBandwidth5g
+  ui_header: DL Bandwidth 5G
+  dto_accessor: dl_bandwidth_5g
+  db_column_name: null
+  data_type: null
+  optional: true
+  verification_status: SOURCE_DERIVED
+- ui_column_id: processedAt
+  ui_header: Processed At
+  dto_accessor: processed_at
+  db_column_name: null
+  data_type: null
+  optional: true
+  verification_status: SOURCE_DERIVED
 filters:
 - name: circle
   type: string

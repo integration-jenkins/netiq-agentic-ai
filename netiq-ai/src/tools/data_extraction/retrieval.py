@@ -97,7 +97,7 @@ def saved_query(report_id: str, circle: str | None, applied_filters: dict[str, A
     filters = dict(applied_filters or {})
     return ReportQuery(report_id=report_id, circle=circle, column_filters=filters.pop("columns", None) or [],
                        columns=filters.pop("show_columns", None) or [], circles=filters.pop("circles", None) or [],
-                       filters={k: v for k, v in filters.items() if k != "missing_circles"}, **page)
+                       filters={k: v for k, v in filters.items() if k not in ("missing_circles", "group_total")}, **page)
 
 
 def _with_columns(query: ReportQuery, page: ReportPage) -> ReportPage:

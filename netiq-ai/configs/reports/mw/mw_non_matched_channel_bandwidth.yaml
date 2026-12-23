@@ -101,25 +101,25 @@ columns:
   data_type: null
   verification_status: SOURCE_DERIVED
 - ui_column_id: plannedTxFreq
-  ui_header: Planned Tx Freq
+  ui_header: Planned TX (MHz)
   dto_accessor: plannedTxFreq
   db_column_name: null
   data_type: null
   verification_status: SOURCE_DERIVED
 - ui_column_id: plannedRxFreq
-  ui_header: Planned Rx Freq
+  ui_header: Planned RX (MHz)
   dto_accessor: plannedRxFreq
   db_column_name: null
   data_type: null
   verification_status: SOURCE_DERIVED
 - ui_column_id: configuredTxFreq
-  ui_header: Configured Tx Freq
+  ui_header: Configured TX (MHz)
   dto_accessor: configuredTxFreq
   db_column_name: null
   data_type: null
   verification_status: SOURCE_DERIVED
 - ui_column_id: configuredRxFreq
-  ui_header: Configured Rx Freq
+  ui_header: Configured RX (MHz)
   dto_accessor: configuredRxFreq
   db_column_name: null
   data_type: null
@@ -149,13 +149,13 @@ columns:
   data_type: null
   verification_status: SOURCE_DERIVED
 - ui_column_id: plannedChannel
-  ui_header: Planned Channel
+  ui_header: Planned Channel (MHz)
   dto_accessor: plannedChannel
   db_column_name: null
   data_type: null
   verification_status: SOURCE_DERIVED
 - ui_column_id: configuredChannel
-  ui_header: Configured Channel
+  ui_header: Configured Channel (MHz)
   dto_accessor: configuredChannel
   db_column_name: null
   data_type: null
@@ -185,13 +185,13 @@ columns:
   data_type: null
   verification_status: SOURCE_DERIVED
 - ui_column_id: overallValidationStatus
-  ui_header: Overall Validation Status
+  ui_header: Overall Status
   dto_accessor: overallValidationStatus
   db_column_name: null
   data_type: null
   verification_status: SOURCE_DERIVED
 - ui_column_id: validationTimestamp
-  ui_header: Validation Timestamp
+  ui_header: Validation Time
   dto_accessor: validationTimestamp
   db_column_name: null
   data_type: TIMESTAMP
@@ -201,6 +201,13 @@ columns:
   dto_accessor: category
   db_column_name: null
   data_type: null
+  verification_status: SOURCE_DERIVED
+- ui_column_id: processedAt
+  ui_header: Processed At
+  dto_accessor: processed_at
+  db_column_name: null
+  data_type: null
+  optional: true
   verification_status: SOURCE_DERIVED
 filters:
 - name: circle

@@ -151,25 +151,25 @@ columns:
   data_type: null
   verification_status: SOURCE_DERIVED
 - ui_column_id: lastUpdatedDate
-  ui_header: Last Updated Date
+  ui_header: UPDATE DATE
   dto_accessor: lastUpdatedDate
   db_column_name: null
   data_type: TIMESTAMP
   verification_status: SOURCE_DERIVED
 - ui_column_id: createdDate
-  ui_header: Created Date
+  ui_header: INSERT Date
   dto_accessor: createdDate
   db_column_name: null
   data_type: TIMESTAMP
   verification_status: SOURCE_DERIVED
 - ui_column_id: nmsName
-  ui_header: Nms Name
+  ui_header: EMS Name
   dto_accessor: nmsName
   db_column_name: null
   data_type: null
   verification_status: SOURCE_DERIVED
 - ui_column_id: nmsIp
-  ui_header: Nms Ip
+  ui_header: EMS IP
   dto_accessor: nmsIp
   db_column_name: null
   data_type: null
@@ -245,6 +245,13 @@ columns:
   dto_accessor: non_uniform_data
   db_column_name: null
   data_type: null
+  verification_status: SOURCE_DERIVED
+- ui_column_id: processedAt
+  ui_header: Processed At
+  dto_accessor: processed_at
+  db_column_name: null
+  data_type: null
+  optional: true
   verification_status: SOURCE_DERIVED
 filters:
 - name: circle

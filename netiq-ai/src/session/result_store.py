@@ -58,6 +58,7 @@ class SessionConversationState:
     last_conditions: list[Any] = field(default_factory=list)  # the last question's column conditions and dates: kept when
     #                                                           the chat asks "RAN or MW?" and the next reply answers it
     last_dates: list[Any] = field(default_factory=list)  # the last date asked, for "this date"
+    last_aggregation: Any = None  # what the last question counted ("by vendor"): "now for Kerala" and "top 3" keep it
     asked_report_for_date: bool = False  # the last answer was "Which report do you want for 20 Oct 2026?"
     last_page: int = 0  # the page the last report showed, for a typed "next page"
     messages: list[dict[str, str]] = field(default_factory=list)
@@ -186,7 +187,8 @@ class ResultStore:
                 state.last_report_id = report_id
             if report_name is not None:
                 state.last_report_name = report_name
-            if circle is not None:
+            if circle is not None or (result_id is not None and filters is not None):
+                # an answer for several or all circles clears the older one, so "next page" can't go back to it
                 state.last_circle = circle
             if domain is not None:
                 state.last_domain = domain

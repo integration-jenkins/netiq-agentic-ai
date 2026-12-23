@@ -20,3 +20,9 @@ limits:
   sql: # the SQL Agent's read-only runs on Oracle
     max_rows: 1000 # most rows one query may return; a bigger limit in the query is refused
     timeout_seconds: 30 # longest one call to the database may take
+  aggregation: # counts, group-by, top-N and comparisons (Pandas on NETIQ's own totals)
+    parallel_calls: 3 # NETIQ calls at the same time for one question
+    max_values: 40 # most different values a big report is split into
+    max_rounds: 12 # most times NETIQ is asked for values not seen yet
+    max_rows: 1000 # a report NETIQ can't split is read row by row up to this many records
+    max_calls: 60 # most counts for one table (4G and 5G cells in 23 circles = 46)

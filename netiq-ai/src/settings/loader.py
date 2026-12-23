@@ -142,6 +142,13 @@ def load_business_rules() -> BusinessRules:
         raise ConfigurationError(f"Invalid business rules in {path}: {e}") from e
 
 
+def netiq_column_key(definition: dict[str, Any], field: str) -> str:
+    """NETIQ's own name for a report's column, as its column filter takes it: "node_id" of the cabinet report is
+    "nodeId" there. NETIQ skips a name it doesn't know. "Circle" is only the reply's spelling of "circle"."""
+    sent = ((definition.get("response_mapping") or {}).get("field_aliases") or {}).get(field)
+    return sent if isinstance(sent, str) and sent.lower() != field.lower() else field
+
+
 def load_report_definition(report_id: str) -> dict[str, Any]:
     """Load an individual report definition by report ID or report code.
     

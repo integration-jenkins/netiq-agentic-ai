@@ -15,13 +15,13 @@ def test_individual_reports_loadable():
     ran_cell = load_report_definition("RAN_CELL_4G")
     assert ran_cell["id"] == "RAN_CELL_4G"
     assert ran_cell["domain"] == "RAN"
-    assert len(ran_cell["columns"]) == 28
+    assert len(ran_cell["columns"]) == 30
     assert ran_cell["verification"]["report_identity"] == "SOURCE_DERIVED"
     assert ran_cell["verification"]["response_schema"] == "UNVERIFIED"
 
     mw_node = load_report_definition("MW_UBR_NODE_INVENTORY")
     assert mw_node["domain"] == "MW / UBR"
-    assert len(mw_node["columns"]) == 15
+    assert len(mw_node["columns"]) == 16
 
 
 def test_reconciliation_anomalies_recorded():

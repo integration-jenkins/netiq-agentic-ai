@@ -9,15 +9,7 @@ from scripts.eval_orchestrator import chat_service_without_model, load_cases, ru
 
 MUST_PASS = [case for case in load_cases() if case.get("must_pass")]
 
-# Must-pass cases the intent step (Prince's hybrid NLU) does not hand on to the report flow without the AI model.
-# Known failures until the intent step handles them; remove a line when its case passes again.
-_INTENT_STEP_GAPS = {
-    "ORC-0500": "no request word ('... dikhao'): the intent step waits for the AI model, then sends it to the documents",
-    "ORC-0573": "'planned vs configured' is read as a comparison with one side missing: waits for the AI model",
-    "ORC-0669": "follow-up 'compare with Bihar' is refused as a multi-operand comparison (left for row 3.4)",
-}
-CASES = [pytest.param(case, id=case["id"], marks=[pytest.mark.xfail(reason=_INTENT_STEP_GAPS[case["id"]], strict=False)]
-                      if case["id"] in _INTENT_STEP_GAPS else []) for case in MUST_PASS]
+CASES = [pytest.param(case, id=case["id"]) for case in MUST_PASS]
 
 
 def test_the_test_set_has_must_pass_cases():

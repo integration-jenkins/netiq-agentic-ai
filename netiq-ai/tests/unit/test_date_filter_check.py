@@ -6,7 +6,7 @@ import httpx
 import pytest
 
 import src.adapters.netiq_http.client as client_mod
-from src.adapters.netiq_http.client import DateNotAppliedError, NetIQHttpClient
+from src.adapters.netiq_http.client import ColumnNotAppliedError, DateNotAppliedError, NetIQHttpClient
 from src.adapters.netiq_http.response_adapters import ResponseAdapterRegistry, india_time
 from src.schemas.reports import ReportQuery
 from src.settings.env import ApiMode
@@ -28,7 +28,7 @@ def _netiq(monkeypatch, on_day, total, ignores=False, **api):
     def reply(request):
         col = json.loads(request.content)["columns"][0]
         asked.append(col)
-        rows = on_day if ignores or "2026-10-20" in col.values() else []
+        rows = on_day if ignores or "2026-10-20" in col.values() or col["operator"] == "IS_NOT_EMPTY" else []
         return httpx.Response(200, json={"success": True, "data": rows, "total": total if rows else 0,
                                          "message": "" if rows else "No Data Found!!"})
     client = NetIQHttpClient(mode=ApiMode.LIVE, transport=httpx.MockTransport(reply))
@@ -48,6 +48,23 @@ async def test_a_date_netiq_applies_is_checked_once(monkeypatch):
     assert len(asked) == 2 and asked[1]["value"] == "1900-01-01"  # the date no record has
     await _ask(client)
     assert len(asked) == 3  # already proved: not asked again
+
+
+NODE = {"key": "nodeName", "field": "node_name", "header": "Node Name", "date": False, "operator": "IS_NOT_EMPTY", "prove": True}
+
+
+@pytest.mark.anyio
+@pytest.mark.parametrize("ignores", [False, True])
+async def test_another_column_is_checked_once_with_a_value_no_record_has(monkeypatch, ignores):
+    client, asked = _netiq(monkeypatch, [ON_DAY, ON_DAY], total=500, ignores=ignores)
+    query = ReportQuery(report_id="RAN_CABINET_HARDWARE", circle="AS", size=2, column_filters=[NODE])
+    if ignores:
+        with pytest.raises(ColumnNotAppliedError):
+            await client.execute_report_query(query, user_permitted_circles=["*"])
+        return
+    for _ in range(2):
+        assert (await client.execute_report_query(query, user_permitted_circles=["*"])).pagination.totalRecords == 500
+    assert [c["operator"] for c in asked] == ["IS_NOT_EMPTY", "EQUALS", "IS_NOT_EMPTY"] and "prove" not in asked[0]
 
 
 @pytest.mark.anyio

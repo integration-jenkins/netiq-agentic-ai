@@ -235,6 +235,10 @@ class SearchNotAppliedError(NetIQClientError):
     """NETIQ's search box or ID column does nothing on this report: it sent records for an ID no record has."""
 
 
+class ColumnNotAppliedError(NetIQClientError):
+    """NETIQ can't filter this report by the column asked: it sent records for a value no record has."""
+
+
 class CircleRequiredError(NetIQClientError):
     """The user may see several circles (not all) and no circle was chosen, so NETIQ is not called.
 
@@ -374,6 +378,7 @@ class NetIQHttpClient:
             page = await self._execute_report_query(query, user_permitted_circles, correlation_id)
             await self._check_dates(query, page, user_permitted_circles, correlation_id)
             await self._check_search(query, page, user_permitted_circles, correlation_id)
+            await self._check_columns(query, page, user_permitted_circles, correlation_id)
         except Exception as exc:
             log.warning("netiq_api_call", extra={**fields, "status": "error", "error_type": type(exc).__name__,
                                                  "error": str(exc)[:300],
@@ -430,6 +435,24 @@ class NetIQHttpClient:
         if none.data:
             raise SearchNotAppliedError(f"NETIQ ignores the search on '{query.report_id}'")
         self._proved.add(proof)
+
+    async def _check_columns(self, query: ReportQuery, page: ReportPage, user_permitted_circles: list[str] | None,
+                             correlation_id: str | None) -> None:
+        """Raise ColumnNotAppliedError unless NETIQ filters by each column condition marked `prove` (one the live check
+        hasn't proven): a value no record has must find nothing. Asked once per report and column."""
+        for cond in query.column_filters:
+            proof = (query.report_id, cond["key"], "VALUE")
+            if self.mode != ApiMode.LIVE or not page.data or not cond.get("prove") or proof in self._proved:
+                continue
+            try:
+                none = await self._execute_report_query(query.model_copy(update={"page": 0, "size": 1, "column_filters": [
+                    {**{k: v for k, v in cond.items() if k not in ("fromDate", "toDate")}, "operator": "EQUALS", "value": "1900-01-01"}]}),
+                    user_permitted_circles, correlation_id)
+            except NetIQClientError as exc:
+                raise ColumnNotAppliedError(f"NETIQ fails on {cond['key']} of '{query.report_id}'") from exc
+            if none.data:
+                raise ColumnNotAppliedError(f"NETIQ ignores {cond['key']} on '{query.report_id}'")
+            self._proved.add(proof)
 
     async def _execute_report_query(
         self,
