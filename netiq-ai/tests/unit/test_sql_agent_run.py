@@ -115,7 +115,7 @@ async def test_switch_on_runs_the_checked_sql_with_the_circle_binds(live_on):
     assert res.execution_status == "EXECUTED" and res.live_execution is True
     assert oracle.calls[0][0] == "SET TRANSACTION READ ONLY"
     assert oracle.calls[1] == (res.final_sql, res.bind_parameters) and res.bind_parameters["auth_circle_1"] == "DL"
-    assert res.rows == [[7]] and res.answer.startswith("Cells: 7")
+    assert res.rows == [[7]] and res.answer == "Cells in Delhi: 7."
 
 
 @pytest.mark.anyio
@@ -123,7 +123,7 @@ async def test_no_rows_says_so_and_invents_nothing(live_on):
     oracle = _Oracle(columns=("CELL_NAME",), rows=[])
     res = await SQLAgent().run("List 4G cells in Delhi", user_context=DL_USER, connect=lambda: oracle)
     assert res.execution_status == "EXECUTED" and res.rows == []
-    assert res.answer == "NETIQ's database has no matching records for this in your circles (DL)."
+    assert res.answer == "NETIQ's database has no matching records for this in Delhi."  # the circle searched
 
 
 @pytest.mark.anyio
@@ -283,3 +283,68 @@ async def test_an_mw_condition_the_rules_dont_know_goes_to_the_model():
                                                     user_context=UserContext(username="br", roles=["analyst"],
                                                                              permitted_circles=["BR"]))
     assert res.generation_path == "LLM" and "1024QAM" in res.final_sql
+
+
+# 22 Dec (server): "100 rows ... Total matching records: 100" for Nokia 4G cells in Bihar. The SQL asks for at most 100
+# rows, so Oracle never sends a 101st and "there are more" never showed; "(all circles)" read as the data's scope.
+PAN = UserContext(username="pan", roles=["analyst"], permitted_circles=["*"])
+
+
+@pytest.mark.anyio
+async def test_hitting_the_default_row_limit_says_there_are_more_and_names_the_circle(live_on):
+    oracle = _Oracle(columns=("CELL_NAME",), rows=[(f"C{i}",) for i in range(100)])  # as Oracle sends: FETCH FIRST 100
+    res = await SQLAgent().run("List 4G cells in Bihar", user_context=PAN, connect=lambda: oracle)
+    assert res.execution_status == "EXECUTED" and len(res.rows) == 100 and res.truncated is True
+    assert "first 100" in res.answer and "there are more" in res.answer
+    assert "Bihar" in res.answer and "all circles" not in res.answer
+
+
+@pytest.mark.anyio
+async def test_fewer_rows_than_the_limit_are_the_whole_answer(live_on):
+    oracle = _Oracle(columns=("VENDOR", "RECORD_COUNT"), rows=[("Ceragon", 49995), ("Cambium", 2425), ("Radwin", 60)])
+    res = await SQLAgent().run("Vendor wise count of MW nodes in Bihar", user_context=PAN, connect=lambda: oracle)
+    assert res.truncated is False
+    assert res.answer == "Records by vendor in Bihar: Ceragon 49,995, Cambium 2,425 and Radwin 60."
+
+
+@pytest.mark.anyio
+async def test_rows_the_question_asked_for_are_not_more(live_on):
+    oracle = _Oracle(columns=("VENDOR", "RECORD_COUNT"), rows=[(f"V{i}", 100 - i) for i in range(5)])
+    res = await SQLAgent().run("Top 5 vendors by MW nodes in Gujarat", user_context=PAN, connect=lambda: oracle)
+    assert res.query_plan.requested_limit == 5 and len(res.rows) == res.query_plan.effective_row_limit
+    assert res.truncated is False and "there are more" not in res.answer and "Only" not in res.answer
+
+
+# 22 Dec (server): "top 5 vendors by MW nodes in PB and HR" said "2 rows from NETIQ's database (all circles)": the SQL
+# searched Punjab and Haryana, but the answer named neither the circles nor the numbers
+@pytest.mark.anyio
+async def test_the_answer_gives_the_numbers_and_the_circles_the_sql_searched(live_on):
+    model = _Model("SELECT VENDOR, COUNT(*) AS MW_NODE_COUNT FROM NODE_MW_DATA WHERE (STATUS IS NULL OR STATUS <> 'DELETE') "
+                   "AND CIRCLE IN ('HR', 'PB') GROUP BY VENDOR ORDER BY MW_NODE_COUNT DESC FETCH FIRST 5 ROWS ONLY")
+    oracle = _Oracle(columns=("VENDOR", "MW_NODE_COUNT"), rows=[("Ceragon", 167), ("Cambium", 1)])
+    res = await SQLAgent(llm_client=model).run("top 5 vendors by MW nodes in PB and HR", user_context=PAN,
+                                               connect=lambda: oracle)
+    assert "FETCH FIRST 5 ROWS ONLY" in model.requests[0]
+    assert res.answer == "MW nodes by vendor in Haryana and Punjab: Ceragon 167 and Cambium 1. Only 2 vendors found."
+
+
+@pytest.mark.anyio
+async def test_a_circle_the_sql_does_not_search_is_not_claimed(live_on):
+    model = _Model("SELECT VENDOR, COUNT(*) AS MW_NODE_COUNT FROM NODE_MW_DATA WHERE (STATUS IS NULL OR STATUS <> 'DELETE') "
+                   "GROUP BY VENDOR ORDER BY MW_NODE_COUNT DESC FETCH FIRST 5 ROWS ONLY")
+    oracle = _Oracle(columns=("VENDOR", "MW_NODE_COUNT"), rows=[("Ceragon", 167)])
+    res = await SQLAgent(llm_client=model).run("top 5 vendors by MW nodes in PB and HR", user_context=PAN,
+                                               connect=lambda: oracle)
+    assert "Punjab" not in res.answer and "all circles" in res.answer
+
+
+@pytest.mark.anyio
+@pytest.mark.parametrize("question, circle, limit", [
+    ("Top 5 vendors by MW nodes in Gujarat", "GJ", 5),  # the old word list had no Gujarat: every circle was searched
+    ("top 3 vendors by MW nodes in Tamil Nadu", "TN", 3),  # nor two-word names
+    ("Which vendor has the most MW nodes in Bihar?", "BR", 1),
+])
+async def test_without_a_question_reading_the_circle_and_the_top_n_come_from_the_words(question, circle, limit):
+    res = await SQLAgent(llm_client=_Model()).generate(question, user_context=PAN)
+    assert res.query_plan.effective_circle_scope == (circle,) and res.query_plan.requested_limit == limit
+    assert circle in res.bind_parameters.values() and f"FETCH FIRST {limit} ROWS ONLY" in res.final_sql

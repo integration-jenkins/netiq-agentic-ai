@@ -22,6 +22,8 @@ verification:
 api:
   method: POST
   path: /api/nodes/reports/ip-data
+  # IDs NETIQ's search box finds on this report (from its code, 23 Dec)
+  search_finds: [site, node]
   path_template: /api/nodes/reports/{reportType}
   request_dto: ReportRequest
   paged: true
@@ -30,6 +32,11 @@ api:
   production_eligible: false
   verification_status: UNVERIFIED
   controller: ReportController.java
+  # Dates NETIQ filters this report by (from its code, 23 Dec): {reply field: NETIQ's own key}
+  date_filters:
+    createdDate: createdDate
+    lastUpdatedDate: lastUpdatedDate
+  date_filter_note: "NETIQ's date filter for IPs also counts an IP whose node has that date, as on the NETIQ screen."
 columns:
 - ui_column_id: area
   ui_header: Circle
@@ -143,13 +150,13 @@ columns:
   ui_header: Created Date
   dto_accessor: createdDate
   db_column_name: null
-  data_type: null
+  data_type: TIMESTAMP
   verification_status: SOURCE_DERIVED
 - ui_column_id: lastUpdatedDate
   ui_header: Last Updated
   dto_accessor: lastUpdatedDate
   db_column_name: null
-  data_type: null
+  data_type: TIMESTAMP
   verification_status: SOURCE_DERIVED
 - ui_column_id: macAddress
   ui_header: MAC Address

@@ -753,7 +753,7 @@ The chatbot can now answer report questions with real data from NETIQ instead of
   - "site map of <site ID>" now finds the site ID without the words "site id".
   - "how fresh is the data in NETIQ?" and "when was the data last updated" go to the documents.
   - "thanks" gets "You're welcome!" instead of the hello message.
-  - Dates: "last 3 months", "past 2 weeks" and Hinglish "pichle 2 hafte", "pichle 5 din" are now understood as dates. Before, they were ignored and the chatbot showed every record as if the date had been applied. Filtering by date is not built yet, so a question with a date now gets a plain "I can't filter by date yet" reply, not a technical message. When the question also asks for data NETIQ can't give (for example removed sites), that more useful reply comes first.
+  - Dates: "last 3 months", "past 2 weeks" and Hinglish "pichle 2 hafte", "pichle 5 din" are now understood as dates. Before, they were ignored and the chatbot showed every record as if the date had been applied. Filtering by date is not built yet, so a question with a date now gets a plain "I can't filter by date yet" reply, not a technical message. When the question also asks for data NETIQ can't give (for example removed sites), that more useful reply comes first. (Since 23 Dec dates do filter: see "Dates Without a Column Name".)
   - A second round of 56 everyday questions found 9 more misses, now fixed:
     - More everyday wordings pick the right report: "MW links with degraded RSL", "IPs without gateway" (or VLAN), "standalone sites" (and standalone RAN sites, standalone sites without GPS), "4G duplicate cells" (also 2G and 5G, without the word "audit"), "hardware without serial number", "end to end service report" (also "e2e"). Before, the first one showed all MW links with no warning.
     - "dependent sites for site <ID>": NETIQ looks this up by an L2 POP or L3 AGW node, so the answer now asks for the node ID, not "filtering not ready yet".
@@ -1104,3 +1104,145 @@ Live check files: `scripts/verify_live_apis.py`, `src/schemas/metadata.py`, `con
 - **NETIQ's tables under another owner.** When the read-only user doesn't own the NETIQ tables, set `ORACLE_SCHEMA`
   in `.env` to NETIQ's schema name, and table names are read from there. Only a plain schema name is accepted.
 
+## Chat Fixes From Server Testing (22 Dec)
+
+- **"Why can't I see all circles?" gets the right answer.** It used to list NETIQ's 23 circles. Now it explains
+  that a user's role decides which circles they see, and that an administrator can give more access. "How many
+  circles are there?" still lists the circles.
+- **A condition is no longer dropped.** "Show MW links with 1024QAM in Bihar" used to show every Bihar MW link,
+  because the report can't filter by modulation. The same happened with "inactive", "locked", "active", "up" and
+  "down". Now the chat says plainly that the report can't filter by that word, and the SQL Agent answers from NETIQ's
+  database when it is switched on. Words a report is about ("degraded RSL links", "duplicate IP") and "list down"
+  (meaning "list") still get their report.
+- **SQL answers say more clearly what they show.** When the database has more rows than the 100 shown, the answer
+  says "The first 100 rows ...; there are more" and the table's total says Unknown (it used to say 100). The answer
+  names the circle searched ("Bihar") instead of "all circles", which only described what the user may see.
+
+## Report Retrieval (22 Dec)
+
+- **Users with several circles get all of their circles.** A user who may see, say, Bihar and Gujarat used to be asked
+  "Which circle do you want?" Now the chat asks NETIQ for each of their circles one by one and shows the records
+  together: "There are 730 records in RAN - Ghost Node in your circles (Bihar, Gujarat)". NETIQ is never asked for
+  every circle at once, so no one sees a circle they don't have. "Next page" carries on from one circle into the
+  next, and a short reply like "Delhi" then shows just that circle.
+- **A question can name several circles.** "How many ghost nodes are there in Bihar and Gujarat" used to say "I can
+  show one circle at a time". Now it answers for both: "There are 730 records in RAN - Ghost Node in Bihar and
+  Gujarat". A circle the user may not see is still refused. Full circle names ("Gujarat", "Tamil Nadu") are now read
+  everywhere, and Hinglish time words ("is week", "pichle mahine", "aaj") are read like "this week", so the chat says
+  it can't filter by date yet instead of quietly dropping them. (Since 23 Dec dates do filter: see
+  "Dates Without a Column Name".)
+- **Only the columns you ask for.** "Show only node id and node name of ghost nodes in Bihar" now shows just those
+  two columns instead of all 37. Column names can be written as NETIQ shows them ("Node ID") or in the plural, and
+  "next page" keeps the same columns. Words that aren't columns ("only Nokia ghost nodes") still work as before.
+- **"Show only ..." with a new report is a new question.** After MW nodes in Maharashtra, "show only node id and node
+  name of ghost nodes in Assam" used to search the MW table on screen and find nothing. Now it fetches the ghost nodes.
+  "Show only Nokia" still filters the table on screen.
+- **The table's page buttons and the NETIQ Excel file keep the question's condition.** Page 2 of "4G cells where cell
+  name contains patna" used to come back without the condition. Now it keeps it, and the picked columns too.
+- **No data is an empty answer, not an error.** When none of a user's circles has records, the answer says no records
+  were found.
+- **SQL answers give the result in words.** "Top 5 vendors by MW nodes in PB and HR" used to say "2 rows from NETIQ's
+  database (all circles)". Now it says "MW nodes by vendor in Haryana and Punjab: Ceragon 167 and Cambium 1. Only 2
+  vendors found." The answer names only the circles the database query really searched. "Top 5" now gets 5 rows
+  (it got 1 when the AI model was off), and "Gujarat" or "Tamil Nadu" written in full is no longer missed.
+- **The chat now knows the MW and UBR reports guide.** The NETIQ team's guide to the 16 MW and UBR reports (what
+  each report is for, what every column means and why it is used) is now in the chat's knowledge base, next to the
+  solution document and the user manual. "What does Node Category mean in the MW node report?" now answers "MW for
+  microwave or UBR for unlicensed band radio". The file is data/knowledge/NETIQ_MW_UBR_Reports_Guide_Knowledge_Base.md.
+  After deploying, rebuild the knowledge index on the server: `python -m scripts.ingest_knowledge --force`.
+
+## Database Safety Fixes (22 Dec)
+
+- **Ordinary questions are no longer refused as "delete" requests.** The new check that refuses "delete all ghost
+  nodes" also refused "please clear my doubt about sites", "sites ke baare me doubt clear kar do", "clear chat
+  history" and "who can grant me access on Bihar circle?", answering "I never delete, truncate, drop or change
+  anything". These now go through as normal questions. Real delete and change requests are still refused, and a pasted
+  `GRANT` (for example "grant dba to ...") is now caught too.
+- **The script that creates the read-only database login is easier and safer to run**
+  (`deploy/oracle_read_only_user.sql`). It asks once for the schema that owns the NETIQ tables (it used to ask once
+  for every table, 63 times), hides the password while it is typed, and no longer prints it on the screen. A test
+  checks that the script gives read access to exactly the tables the SQL Agent may use, and nothing more.
+- **Before deploying:** the SQL Agent now runs nothing when its database login owns a table or can write. If the
+  server's login is the one that owns NETIQ's tables, answers from the database will stop with "The database login
+  isn't read-only". Ask the database team to run the script, then put the new login in `.env` (`ORACLE_USER`,
+  `ORACLE_PASSWORD`) and the owner's name in `ORACLE_SCHEMA`.
+
+## Txn Types and "My Circles" (22 Dec)
+
+- **Txn now has its two types, MW and UBR, like NETIQ's Type switch (ALL / MW / UBR).** Asking for MW used to bring
+  MW and UBR together, because most Txn reports in NETIQ filter only by that switch. Now "UBR ports in Delhi" or
+  "MW duplicate nodes in Kerala" asks NETIQ for that type only, the same way NETIQ's own screen does, and the answer
+  names it: "Here's Txn → UBR - Port Inventory in Delhi". This also works for the Txn dashboard, the next page and
+  Excel exports.
+- **"Txn" means MW and UBR together.** "Show Txn nodes in Gujarat" now lists all MW and UBR nodes (it used to open
+  the Txn dashboard). "MW and UBR nodes" also gets all of them; before, NETIQ could find none. To "RAN or MW / UBR,
+  or both?" you can now answer "Txn", "MW" or "UBR".
+- **"How many circles do I have access to?" is answered from your login**: "You have access to 3 circles: Haryana,
+  Kerala and Punjab." Other wordings work too, such as "what are my circles", "which circles can I see" and "mujhe
+  kitne circles ka access hai". "Why can't I see all circles?" still explains that your role decides this, and now
+  also names your circles.
+
+## "All Circle" Questions (23 Dec)
+
+- **"For All circle" now means every circle.** After "5G cell count of AS circle", the question "Total count of
+  Cabinet report for All circle" answered for Assam again, because only "all circles" was understood. Now "all
+  circle", "all the circles", "every circle" and Hinglish "sabhi / saare circles" work too.
+- **A login with some circles gets all of its circles.** "Ghost nodes for all circles" used to be refused for such a
+  login ("I can't do that kind of filtering"). Now it gets its circles together, for example "in your circles
+  (Bihar, Gujarat)".
+- **"Cabinet count for all the circles" asks for cabinets**, not for the list of NETIQ's circles.
+
+## Dates Without a Column Name (23 Dec)
+
+- **You no longer have to name the date column.** "How many records are in the Cabinet Report for 20 October 2026?"
+  used to count every record. Now the chat uses **Created Date**, or **Last Updated** when you say "updated",
+  "changed" or "modified". The answer says which one it used: "where Created Date is on 20 Oct 2026".
+- **Normal date wording works**: "20/10/2026", "20 October", "yesterday", "last 7 days", "October 2026", "from 1 to
+  20 Oct 2026" and Hinglish "20 October ka data". Day comes before month. Misspelt months are fixed. "Last week" means
+  the last 7 days and "last month" the last 30 days, counted back from today.
+- **The report is remembered.** After a cabinet report, "Give me all records for 20 Oct 2026" is about cabinets, with
+  the same circle. "This date" means the last date you asked for. With no earlier report, the chat asks which one.
+- **69 reports can be filtered by date**, on the dates NETIQ itself can filter by. The chat first checks that NETIQ
+  really applied the date. If not, it says so and gives no count.
+- **A date is never dropped silently.** The chat says so when a report can't be filtered by date (for example the site
+  map), when a date doesn't exist (31 Feb), or when two separate dates are asked for. The stitching report can't be
+  combined with a date yet.
+- **Dates are shown in India time**, as on NETIQ's screen. The table and the Excel files made by the chat used to show
+  them 5.5 hours early, sometimes on the day before.
+- **Good to know:** for 2G, 4G and 5G cells, RAN IP inventory and audit mapping rules, NETIQ also matches the dates of
+  the node or site, so its count can include records created on another day. The answer says this.
+- **"MW links with worsening RSL" is no longer answered with a list of all links.** NETIQ's reports hold no signal
+  history, so the chat says it can't do trends over time.
+
+## Site and Node IDs in a Question (23 Dec)
+
+- **An ID now works without the word "site".** "MP7788 what change last 30 days" used to ignore MP7788 and show the
+  changes of every site, and "cabinets of PB1234" showed every cabinet in Punjab. Now the chat asks NETIQ's own search
+  box for that ID, and the answer says so: "where ID or name contains PB1234". NETIQ's own ID forms work too, such as
+  "42326_DL", "BSPAT-12_BR" and "MRBTS-123456".
+- **"How many 5G cells are present at site 42326_DL?" is answered.** The chat used to say it can't look up one site.
+- **It works on 30 reports**, among them RAN nodes, 4G and 5G cells, cabinets and IPs, MW ports, VLANs, IPs and links,
+  and network changes. The ID can be combined with a date, and it is kept for the next page and for "RAN or MW?".
+  "Now for PB5678" changes only the ID.
+- **An ID is never dropped silently.** Where NETIQ can't look an ID up (for example FTTH hardware or wireline nodes),
+  the chat says so and shows no list. It also checks once per report that NETIQ really looks the ID up.
+- **One ID at a time.** The search finds every ID that contains the text, so "MP7788" also finds "MP77881".
+- **For network changes**, NETIQ searches the IDs and names of nodes and cells, not the site ID. The answer says this
+  when nothing is found.
+
+## Site IDs on More Reports, Dated Counts per Circle, and Missing Circles (23 Dec)
+
+- **Site IDs now work on MW nodes, RAN and MW boards, core IP and 2G cells.** NETIQ's search box doesn't look at the
+  site ID there, so the chat uses NETIQ's Site ID column instead: "MW nodes at site BHDPA-12_BR".
+- **MW capacity hops by site or node ID** are answered from NETIQ's link report, which finds a site at either end of a
+  link. The answer says so.
+- **Circle-wise counts, column-wise counts and comparisons can have a date.** Try "circle wise count of RAN nodes for 20
+  Oct 2026" or "compare 4G cells in Delhi and Haryana for 20 Oct 2026". Every circle is counted for that date only.
+- **"Show only Nokia ghost nodes in Assam" works as a first question.** It used to ask for an earlier answer. "Show only
+  Nokia" alone still filters the last answer.
+- **One circle that doesn't answer no longer fails the whole answer.** When several circles are asked together, the chat
+  shows the others and names the missing one: "NETIQ didn't answer for Gujarat, so its records are not in this answer."
+  "How many are there?" and the Excel file's details page name it too. If no circle answers, or three fail, the chat
+  says NETIQ is not answering. A comparison still needs both circles.
+- **Two circles named after an answer about one circle** now give those two. "4G cells in Kerala and Assam" right after a
+  Bihar answer used to show Bihar.

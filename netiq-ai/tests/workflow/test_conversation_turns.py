@@ -4,6 +4,8 @@ from unittest import mock
 
 import pytest
 
+from tests.workflow.test_date_questions import _chat as _dated_chat
+
 from scripts.eval_orchestrator import chat_service_without_model
 from src.schemas.chat import ChatRequest
 from src.schemas.user import UserContext
@@ -101,20 +103,20 @@ async def test_a_new_how_many_question_is_not_read_as_a_count_of_the_last_answer
 
 @pytest.mark.anyio
 @pytest.mark.parametrize("user", [PAN, MULTI])
-async def test_two_circles_in_one_question_ask_for_one_circle(user):
+async def test_two_circles_in_one_question_are_each_asked_never_all_circles(user):
     service = chat_service_without_model()
-    with mock.patch.object(service.retrieval.http_client, "execute_report_query",
-                           side_effect=AssertionError("never all circles for two named circles")):
+    http = service.retrieval.http_client
+    with mock.patch.object(http, "execute_report_query", wraps=http.execute_report_query) as call:
         reply = await service.process_chat(ChatRequest(query="Show eNodeB in BR and DL", session_id=f"s-two-{user.username}"), user)
-    assert reply.status == "AMBIGUOUS" and "one circle at a time" in reply.answer
-    assert "BR" in reply.answer and "DL" in reply.answer
+    assert reply.status == "SUCCESS" and "in Bihar and Delhi" in reply.answer
+    assert [(c.kwargs.get("query") or c.args[0]).circle for c in call.call_args_list] == ["BR", "DL"]
 
 
 @pytest.mark.anyio
-async def test_two_circles_as_the_answer_to_which_circle_ask_for_one_circle():
+async def test_two_circles_after_the_joined_answer_show_that_report_for_both():
     _, _, (asked, reply) = await _chat("Show MW node inventory", "BR and DL", user=MULTI)
-    assert "Which circle do you want" in asked.answer
-    assert reply.status == "AMBIGUOUS" and "one circle at a time" in reply.answer
+    assert "in your circles (Bihar, Delhi, Uttar Pradesh)" in asked.answer
+    assert reply.status == "SUCCESS" and reply.report_id == asked.report_id and "in Bihar and Delhi" in reply.answer
 
 
 @pytest.mark.anyio
@@ -182,3 +184,39 @@ async def test_explain_that_after_a_documents_answer_does_not_explain_an_older_r
     _, _, (*_, knowledge, reply) = await _chat("Show cells in Bihar", "4G", "What does EARFCN mean?", "explain that")
     assert knowledge.agent == "KNOWLEDGE_AGENT"
     assert "This answer comes from" not in reply.answer
+
+
+@pytest.mark.anyio
+@pytest.mark.parametrize("question, report, circle, vendor", [
+    ("show only Nokia ghost nodes in Assam", "RAN_GHOST_NODE", "AS", "Nokia"), ("only 4G cells in Kerala", "RAN_CELL_4G", "KL", None),
+    ("sirf MW nodes in Odisha", "MW_UBR_NODE_INVENTORY", "OR", None),
+])
+@pytest.mark.parametrize("before", [[], ["cabinet report in Bihar"]])
+async def test_show_only_with_its_own_report_is_a_new_question(question, report, circle, vendor, before):
+    replies, sent = await _dated_chat(*before, question)
+    assert (replies[-1].status, replies[-1].report_id, sent[-1].circle) == ("SUCCESS", report, circle)
+    assert vendor is None or sent[-1].filters.get("vendor", "").lower() == vendor.lower()
+
+
+@pytest.mark.anyio
+async def test_show_only_with_no_report_still_needs_an_earlier_answer():
+    (first,), sent = await _dated_chat("show only Nokia")
+    assert first.status == "AMBIGUOUS" and not sent
+    replies, sent = await _dated_chat("4G cells in Assam", "show only 5G cells")
+    assert replies[1].report_id == "RAN_CELL_5G" and sent[1].circle == "AS"
+
+
+@pytest.mark.anyio
+@pytest.mark.parametrize("question, circles", [
+    ("only 4G cells in Kerala and Assam", {"KL", "AS"}), ("4G cells in Kerala and Assam", {"KL", "AS"}),  # was Bihar
+    ("only 4G cells in all circles", {None}), ("only 4G cells", {"BR"}),
+])
+async def test_a_new_report_after_one_circle_uses_the_circles_the_question_names(question, circles):
+    replies, sent = await _dated_chat("cabinet report in Bihar", question)
+    assert replies[1].report_id == "RAN_CELL_4G" and {q.circle for q in sent[1:]} == circles
+
+
+@pytest.mark.anyio
+async def test_show_only_with_another_report_leaves_the_last_one():
+    replies, sent = await _dated_chat("cabinet report in Bihar", "show only Nokia ghost nodes")
+    assert replies[1].report_id == "RAN_GHOST_NODE" and sent[1].circle == "BR" and sent[1].filters["vendor"] == "Nokia"

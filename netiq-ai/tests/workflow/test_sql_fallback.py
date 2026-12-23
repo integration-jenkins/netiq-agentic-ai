@@ -25,7 +25,7 @@ class _FakeSQLAgent:
         return SimpleNamespace(status=SQLGenerationStatus.SUCCESS,
                                execution_status="EXECUTED" if self.executed else "FAILED",
                                columns=["SITE_ID", "SECTORS"], rows=[["BR0456", 3]], truncated=False,
-                               answer="1 rows from NETIQ's database (your circles (BR)).")
+                               answer="Sectors by site ID in Bihar: BR0456 3.")
 
 
 async def _ask(monkeypatch, question, switch_on=True, executed=True):
@@ -42,7 +42,7 @@ async def test_no_report_answers_so_the_sql_agent_does(monkeypatch):
     assert agent.questions == [(NO_REPORT, "fallback")]
     assert (reply.status, reply.intent, reply.agent) == ("SUCCESS", "SQL", "SQL_AGENT")
     assert reply.table.rows == [{"SITE_ID": "BR0456", "SECTORS": 3}]
-    assert "NETIQ's database (read only)" in reply.answer
+    assert reply.answer == "Sectors by site ID in Bihar: BR0456 3. (From NETIQ's database, read-only.)"
 
 
 @pytest.mark.anyio

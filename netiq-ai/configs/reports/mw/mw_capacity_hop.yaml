@@ -21,6 +21,8 @@ verification:
 api:
   method: POST
   path: /api/nodes/reports/mw-hop-config-report
+  # A hop has two sites and NETIQ can't look for one at both ends here; its link report has the same hops and can (23 Dec)
+  ids_in_report: MW_TRANSMISSION_LINK_INVENTORY
   path_template: /api/nodes/reports/{reportType}
   request_dto: ReportRequest
   paged: true

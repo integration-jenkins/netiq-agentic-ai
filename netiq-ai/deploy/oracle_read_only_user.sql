@@ -1,7 +1,12 @@
 -- The only Oracle login the SQL Agent should use. Run as a DBA in SQL*Plus, never as the app.
 -- It owns nothing and can only read, so no question, model output or app bug can delete, truncate or drop anything.
--- &netiq_owner = schema that owns the NETIQ tables. Put the same name in ORACLE_SCHEMA in .env.
+-- It asks once for the schema that owns the NETIQ tables (put the same name in ORACLE_SCHEMA in .env) and for the new
+-- login's password, which is not shown. VERIFY OFF: SQL*Plus would otherwise print each line with the password in it.
+SET VERIFY OFF
+ACCEPT netiq_owner CHAR PROMPT 'Schema that owns the NETIQ tables: '
+ACCEPT password CHAR PROMPT 'Password for netiq_ai_ro: ' HIDE
 CREATE USER netiq_ai_ro IDENTIFIED BY "&password";
+UNDEFINE password
 GRANT CREATE SESSION TO netiq_ai_ro;
 
 -- One line per table in configs/sql_allowlist.yaml. SELECT only: never a role, never ANY privileges.

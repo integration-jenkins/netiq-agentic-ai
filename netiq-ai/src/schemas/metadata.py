@@ -150,6 +150,16 @@ class ApiEndpointMetadata(BaseModel):
                                            "link_ids, name: the API's name for it, in: path|query}")
     body_extra: dict[str, Any] = Field(default_factory=dict, description="POST: fixed fields added to the report body "
                                        "(a Network Health tile: auditSubCategory, nodeCategory)")
+    date_filters: dict[str, str] = Field(default_factory=dict, description="Dates NETIQ filters this report by, from "
+                                         "NETIQ's code: {reply field: NETIQ's key}. Checked each time one is asked")
+    date_filter_note: str | None = Field(default=None, description="What NETIQ's date filter also counts, said in the answer")
+    search_finds: list[str] = Field(default_factory=list, description="IDs NETIQ's search box (filters.search) finds on "
+                                    "this report, from its code: site, node, cell. Checked the first time one is asked")
+    id_columns: dict[str, str] = Field(default_factory=dict, description="IDs the search box doesn't find on this report, "
+                                       "asked with NETIQ's column filter instead: {site|node|cell: NETIQ's own key}")
+    ids_in_report: str | None = Field(default=None, description="NETIQ can't look one ID up in this report: the report "
+                                      "with the same records that can")
+    search_note: str | None = Field(default=None, description="Where NETIQ's search looks, said when it finds nothing")
     request_dto: str | None = Field(default=None, description="Java request DTO class (e.g., 'ReportRequest', 'AuditReportRequest')")
     paged: bool = Field(default=True, description="Whether endpoint returns paginated results")
     page_size: int = Field(default=50, description="Default page size for queries")

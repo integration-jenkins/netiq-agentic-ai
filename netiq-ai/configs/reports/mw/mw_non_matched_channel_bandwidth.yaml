@@ -30,6 +30,9 @@ api:
   verification_status: VERIFIED
   controller: AuditReportController.java
   vendor_filter: false
+  # Dates NETIQ filters this report by (from its code, 23 Dec): {reply field: NETIQ's own key}
+  date_filters:
+    validationTimestamp: validationTimestamp
 columns:
 - ui_column_id: recordId
   ui_header: Record Id
@@ -191,7 +194,7 @@ columns:
   ui_header: Validation Timestamp
   dto_accessor: validationTimestamp
   db_column_name: null
-  data_type: null
+  data_type: TIMESTAMP
   verification_status: SOURCE_DERIVED
 - ui_column_id: category
   ui_header: Category

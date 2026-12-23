@@ -56,8 +56,9 @@ def build_sql_query_plan(
             ops.append("COUNT")
         if "vendor" in q_lower and "GROUP_BY" not in ops:
             ops.append("GROUP_BY")
-        if req_limit is None:
-            req_limit = 1
+        if req_limit is None:  # no question reading: "top 5" is 5, "the most" is 1
+            top = re.search(r"\btop\s+(\d+)", q_lower)
+            req_limit = int(top[1]) if top else 1
     if not ops:
         ops.append("LIST")
 

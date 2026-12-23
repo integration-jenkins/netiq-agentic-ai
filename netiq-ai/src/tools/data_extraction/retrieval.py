@@ -20,11 +20,19 @@ Key Guarantees:
 """
 
 import copy
+import re
 from typing import Any
-from src.adapters.netiq_http.client import NetIQHttpClient
+from src.adapters.netiq_http.client import BackendTimeoutError, BackendUnavailableError, NetIQHttpClient
+from src.adapters.netiq_http.response_adapters import NetiqReportError
 from src.schemas.errors import ErrorCode, StandardError
 from src.schemas.reports import ReportPage, ReportPagination, ReportQuery, ReportStatus
-from src.settings.loader import load_limits_config
+from src.settings.loader import load_limits_config, load_report_definition
+
+
+# NETIQ gave no answer for one circle: the other circles can still be shown. A refused circle or a filter NETIQ didn't
+# apply is never skipped. After this many circles NETIQ is down: stop, don't wait for each one to time out.
+NO_ANSWER_ERRORS = (BackendTimeoutError, BackendUnavailableError, NetiqReportError)
+MAX_FAILED_CIRCLES = 3
 
 
 class RetrievalError(Exception):
@@ -40,6 +48,62 @@ class ContradictoryPaginationError(RetrievalError):
 class PaginationLimitExceededError(RetrievalError):
     """Raised when a query attempts to retrieve data beyond configured safety ceilings."""
     pass
+
+
+class UnknownColumnError(RetrievalError):
+    """A column was asked for that the report doesn't have."""
+
+
+def joined_circles(circle: str | None, user_permitted_circles: list[str] | None,
+                   asked: list[str] | tuple[str, ...] = ()) -> list[str]:
+    """The circles answered together: the ones a question names ("in PB and HR"), or all of a user's circles when
+    they may see several (not all) and named none."""
+    if circle:
+        return []
+    if len(asked) > 1:
+        return list(dict.fromkeys(asked))
+    circles = [c.strip() for c in user_permitted_circles or []]
+    return [] if len(circles) < 2 or "*" in circles else circles
+
+
+def _squash(name: str) -> str:
+    return re.sub(r"[^a-z0-9]", "", name.lower())
+
+
+def column_keys(report_id: str, names: list[str], row_keys: list[str] | tuple[str, ...] = ()) -> list[str]:
+    """The row field of each asked column, in the asked order: "Node ID" (the header NETIQ shows), "nodeId" (its field)
+    or "node ids" all give nodeId. Raises UnknownColumnError for a name the report doesn't have."""
+    definition = load_report_definition(report_id)
+    aliases = (definition.get("response_mapping") or {}).get("field_aliases") or {}
+    fields: dict[str, list[str]] = {}
+    for col in definition.get("columns") or []:
+        keys = [k for k in (aliases.get(col.get("dto_accessor")), col.get("ui_column_id"), col.get("dto_accessor")) if k]
+        for name in (col.get("ui_header"), *keys):
+            if name:
+                fields.setdefault(_squash(name), keys)
+    for key in row_keys:  # a field NETIQ sends that the report file doesn't list
+        fields.setdefault(_squash(key), [key])
+    picked = []
+    for name in names:
+        keys = fields.get(_squash(name)) or fields.get(_squash(name).removesuffix("s"))
+        if not keys:
+            raise UnknownColumnError(f"No column '{name}' in '{definition.get('name') or report_id}'.")
+        picked.append(next((k for k in keys if k in row_keys), keys[0]))
+    return list(dict.fromkeys(picked))
+
+
+def saved_query(report_id: str, circle: str | None, applied_filters: dict[str, Any] | None, **page: int) -> ReportQuery:
+    """The NETIQ query of a saved answer: its filters, its column conditions ("columns") and its picked columns."""
+    filters = dict(applied_filters or {})
+    return ReportQuery(report_id=report_id, circle=circle, column_filters=filters.pop("columns", None) or [],
+                       columns=filters.pop("show_columns", None) or [], circles=filters.pop("circles", None) or [],
+                       filters={k: v for k, v in filters.items() if k != "missing_circles"}, **page)
+
+
+def _with_columns(query: ReportQuery, page: ReportPage) -> ReportPage:
+    """The page with only the asked columns (`query.columns`); NETIQ itself always sends every column."""
+    keys = column_keys(query.report_id, query.columns, list(dict.fromkeys(k for row in page.data for k in row)))
+    return page.model_copy(update={"data": [{k: row.get(k) for k in keys} for row in page.data]})
 
 
 class ReportRetrievalService:
@@ -83,13 +147,65 @@ class ReportRetrievalService:
         if query.size > self.max_page_size:
             query = query.model_copy(update={"size": self.max_page_size})
 
+        circles = joined_circles(query.circle, user_permitted_circles, query.circles)
+        if circles:  # NETIQ answers a call without a circle with every circle: ask each circle on its own instead
+            return await self._joined_page(query, circles, user_permitted_circles, correlation_id)
         page = await self.http_client.execute_report_query(
             query=query,
             user_permitted_circles=user_permitted_circles,
             correlation_id=correlation_id,
         )
         self._validate_pagination_consistency(page.pagination, len(page.data))
-        return page
+        return _with_columns(query, page) if query.columns else page
+
+    async def _joined_page(self, query: ReportQuery, circles: list[str], user_permitted_circles: list[str] | None,
+                           correlation_id: str | None) -> ReportPage:
+        """One page of the circles read one after another, as if they were one report (page 2 runs on into the next
+        circle). The total is the circles' totals added up."""
+        end = (query.page + 1) * query.size
+        joined = await self._every_circle(query.model_copy(update={"page": 0}), circles, query.page + 1, end,
+                                          user_permitted_circles, correlation_id)
+        rows, total = joined.data[end - query.size:end], joined.pagination.totalRecords
+        return ReportPage(reportId=joined.reportId, domain=joined.domain, circle=None, data=rows, source=joined.source,
+                          failed_circles=joined.failed_circles,
+                          status=ReportStatus.PARTIAL if joined.failed_circles else ReportStatus.SUCCESS,
+                          pagination=ReportPagination(page=query.page, size=query.size, returnedRecords=len(rows),
+                                                      totalRecords=total, hasNext=joined.pagination.hasNext
+                                                      if total is None else end < total))
+
+    async def _every_circle(self, query: ReportQuery, circles: list[str], max_pages: int, max_records: int,
+                            user_permitted_circles: list[str] | None, correlation_id: str | None) -> ReportPage:
+        """Every page of each circle, one circle after another, sharing one row limit. Each circle is asked at least
+        once, so its total is known. With `query.skip_failed_circles`, a circle NETIQ doesn't answer for is left out
+        and named in `failed_circles`."""
+        # ponytail: a circle that fails on page 1 and answers on page 2 shifts the rows; keep the skipped circles with
+        # the answer if that bites
+        rows: list[dict[str, Any]] = []
+        totals: list[int | None] = []
+        failed: list[str] = []
+        partial = more = False
+        first = None
+        for circle in circles:
+            room = max_records - len(rows)
+            ask = query.model_copy(update={"circle": circle, "circles": [], **({"size": 1} if room <= 0 else {})})
+            try:
+                page = await self._read_pages(ask, max_pages, max(room, 1), user_permitted_circles, correlation_id)
+            except NO_ANSWER_ERRORS:
+                failed.append(circle)
+                if not query.skip_failed_circles or len(failed) in (len(circles), MAX_FAILED_CIRCLES):
+                    raise
+                continue
+            first = first or page
+            rows += page.data[:max(room, 0)]
+            totals.append(page.pagination.totalRecords)
+            partial = partial or page.status == ReportStatus.PARTIAL or len(page.data) > room
+            more = more or page.pagination.hasNext
+        total = None if None in totals else sum(totals)
+        return ReportPage(reportId=first.reportId, domain=first.domain, circle=None, data=rows, source=first.source,
+                          status=ReportStatus.PARTIAL if partial or failed else ReportStatus.SUCCESS,
+                          failed_circles=failed,
+                          pagination=ReportPagination(page=0, size=len(rows) or query.size, returnedRecords=len(rows),
+                                                      totalRecords=total, hasNext=partial or more))
 
     async def retrieve_bounded_dataset(
         self,
@@ -121,7 +237,18 @@ class ReportRetrievalService:
         effective_max_pages = min(max_pages or self.max_retrieval_pages, self.max_retrieval_pages)
         effective_max_records = min(max_records or self.max_retrieval_records, self.max_retrieval_records)
 
-        current_query = query.model_copy(update={"page": query.page or 0, "size": min(query.size, self.max_page_size)})
+        query = query.model_copy(update={"page": query.page or 0, "size": min(query.size, self.max_page_size),
+                                         "skip_failed_circles": False})  # a file or a column count needs every circle
+        circles = joined_circles(query.circle, user_permitted_circles, query.circles)
+        if circles:
+            return await self._every_circle(query, circles, effective_max_pages, effective_max_records,
+                                            user_permitted_circles, correlation_id)
+        return await self._read_pages(query, effective_max_pages, effective_max_records, user_permitted_circles,
+                                      correlation_id)
+
+    async def _read_pages(self, current_query: ReportQuery, effective_max_pages: int, effective_max_records: int,
+                          user_permitted_circles: list[str] | None, correlation_id: str | None) -> ReportPage:
+        """Pages of one circle (or of every circle, for a user who may see all) one after another, within the limits."""
         first_page = await self.get_single_page(
             query=current_query,
             user_permitted_circles=user_permitted_circles,

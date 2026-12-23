@@ -55,6 +55,10 @@ class ReportQuery(BaseModel):
 
     report_id: str = Field(..., description="Unique report identifier from catalog (e.g., 'RAN_CELL_4G')")
     circle: str | None = Field(default=None, description="Telecom circle identifier (e.g., 'DELHI', 'BR')")
+    circles: list[str] = Field(default_factory=list,
+                               description="Circles answered together (\"in PB and HR\"): each asked on its own, then joined")
+    skip_failed_circles: bool = Field(default=False, description="Joined circles: leave out one NETIQ doesn't answer for "
+                                      "(ReportPage.failed_circles names it) instead of failing the whole page")
     page: int = Field(default=0, ge=0, description="0-indexed page number (must be >= 0)")
     size: int = Field(default=50, gt=0, le=1000, description="Requested page size limit (positive integer)")
     filters: dict[str, Any] = Field(default_factory=dict, description="Report-specific filter criteria")
@@ -120,6 +124,8 @@ class ReportPage(BaseModel):
     data: list[dict[str, Any]] = Field(default_factory=list, description="Tabular record rows with normalized aliases")
     pagination: ReportPagination = Field(..., description="Pagination metadata")
     source: ReportSource = Field(..., description="Audit and provenance metadata")
+    failed_circles: list[str] = Field(default_factory=list, description="Joined circles NETIQ didn't answer for: their "
+                                      "records are not in `data` or the total")
 
     @model_validator(mode="after")
     def validate_payload_consistency(self) -> "ReportPage":

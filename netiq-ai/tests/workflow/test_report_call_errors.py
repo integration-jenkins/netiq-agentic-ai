@@ -109,24 +109,27 @@ async def test_capped_result_is_partial_with_an_export_tip():
 
 
 @pytest.mark.anyio
-async def test_user_with_several_circles_is_asked_for_one_instead_of_getting_every_circle():
-    """Real path, no stand-in client: with no circle NETIQ would send all circles (its APIs need no login)."""
+async def test_user_with_several_circles_gets_their_own_circles_never_every_circle():
+    """Real path, no stand-in client: with no circle NETIQ would send all circles (its APIs need no login), so each of
+    the user's circles is asked on its own and the answers are joined (22 Dec: no more "Which circle?")."""
     service = chat_service_without_model()
     user = UserContext(username="analyst", permitted_circles=["DL", "MH"])
-    reply = await service.process_chat(ChatRequest(query="Show 4G cells", session_id="s-circle"), user)
-    assert "Which circle do you want" in reply.answer
-    assert reply.table is None and not reply.structured_data
+    http = service.retrieval.http_client
+    with mock.patch.object(http, "execute_report_query", wraps=http.execute_report_query) as call:
+        reply = await service.process_chat(ChatRequest(query="Show 4G cells", session_id="s-circle"), user)
+    assert reply.status == "SUCCESS" and "in your circles (Delhi, Maharashtra)" in reply.answer
+    assert [(c.kwargs.get("query") or c.args[0]).circle for c in call.call_args_list] == ["DL", "MH"]
     named = await service.process_chat(ChatRequest(query="Show 4G cells in DL circle", session_id="s-circle2"), user)
     assert named.status == "SUCCESS" and named.applied_filters.get("circle") == "DL"
 
 
 @pytest.mark.anyio
 @pytest.mark.parametrize("answer", ["DL", "Delhi", "in DL"])
-async def test_a_short_circle_answer_to_which_circle_gets_the_report(answer):
+async def test_a_short_circle_answer_after_the_joined_answer_narrows_to_that_circle(answer):
     service = chat_service_without_model()
     user = UserContext(username="analyst", permitted_circles=["DL", "MH"])
     asked = await service.process_chat(ChatRequest(query="Show 4G cells", session_id=f"s-reply-{answer}"), user)
-    assert "Which circle do you want" in asked.answer
+    assert "in your circles (Delhi, Maharashtra)" in asked.answer
     reply = await service.process_chat(ChatRequest(query=answer, session_id=f"s-reply-{answer}"), user)
     assert reply.status == "SUCCESS" and reply.applied_filters.get("circle") == "DL"
     assert reply.report_id == asked.report_id

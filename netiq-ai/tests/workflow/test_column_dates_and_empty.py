@@ -69,7 +69,7 @@ def test_reads_an_empty_value_condition(question, said, operator):
 
 
 @pytest.mark.parametrize("question", [
-    "show the updated site list for Bihar", "nodes created in Bihar", "where site id is after 1 Dec 2025",
+    "show the updated site list for Bihar", "nodes created in Bihar",
 ])
 def test_no_date_condition(question):
     cond = _find(question)

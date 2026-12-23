@@ -213,6 +213,24 @@ def test_operations_limits_sort_and_export() -> None:
     assert export_res.entities.export_format == "XLSX"
 
 
+@pytest.mark.parametrize("question, period", [
+    ("Assam RAN me is week koi anomaly aayi kya", "THIS_WEEK"),  # 22 Dec: "is week" was missed, the answer dropped it
+    ("is hafte Bihar me kitne naye sites aaye", "THIS_WEEK"),
+    ("Delhi me is mahine kitne ghost nodes aaye", "THIS_MONTH"),
+    ("pichle hafte Gujarat me kitne links down hue", "LAST_WEEK"),
+    ("Odisha me pichle mahine kitne naye sites aaye", "LAST_MONTH"),
+    ("aaj Bihar me kitne alarms aaye", "TODAY"),
+])
+def test_hinglish_time_words_are_read_like_the_english_ones(question, period) -> None:
+    tr = extract_entities_deterministic(question, reference_date=date(2026, 12, 22)).entities.time_range
+    assert tr is not None and tr.relative_period == period
+
+
+@pytest.mark.parametrize("question", ["What is week wise trend of ghost nodes", "Show ghost nodes kal tak ka data"])
+def test_words_that_only_look_like_time_words_are_not_dates(question) -> None:
+    assert extract_entities_deterministic(question, reference_date=date(2026, 12, 22)).entities.time_range is None
+
+
 def test_missing_concept_and_time_range_extraction() -> None:
     ref = date(2026, 12, 8)
     res = extract_entities_deterministic(

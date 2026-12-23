@@ -11,6 +11,7 @@ from __future__ import annotations
 import asyncio
 import re
 import time
+from decimal import Decimal
 from typing import Any
 
 import sqlglot
@@ -126,15 +127,65 @@ def _loose_or(sql: str) -> bool:
     return any(isinstance(w.this, exp.Or) for w in tree.find_all(exp.Where))
 
 
-def _describe_rows(columns: list[str], rows: list[tuple], truncated: bool, user: UserContext) -> str:
-    """Step 9: say plainly what came back. No rows: say so, never invent any."""
-    scope = "all circles" if "*" in user.permitted_circles else "your circles (" + ", ".join(user.permitted_circles) + ")"
+def _and(items: list[str]) -> str:
+    return items[0] if len(items) == 1 else ", ".join(items[:-1]) + " and " + items[-1]
+
+
+def _words(column: str) -> str:
+    """SITE_ID -> "site ID": short words (MW, ID, 4G) keep their capitals."""
+    return " ".join(w if len(w) <= 2 or any(ch.isdigit() for ch in w) else w.lower()
+                    for w in re.split(r"[^A-Za-z0-9]+", column) if w)
+
+
+def _plural(noun: str, n: int = 2) -> str:
+    return noun if n == 1 or noun.endswith("s") else noun + "s"
+
+
+def _counted(column: str) -> str:
+    """What a count column counts: MW_NODE_COUNT -> "MW nodes", CELLS -> "cells", COUNT(*) -> "records"."""
+    words = [w for w in re.split(r"[^A-Za-z0-9]+", column.upper())
+             if w and w not in ("COUNT", "TOTAL", "NO", "OF", "NUM", "NUMBER", "RECORD", "RECORDS")]
+    return _plural(_words("_".join(words))) if words else "records"
+
+
+def _is_number(value: Any) -> bool:
+    return isinstance(value, (int, float, Decimal)) and not isinstance(value, bool)
+
+
+def _shown(value: Any) -> str:
+    return f"{value:,}" if _is_number(value) else str(value)
+
+
+def _describe_rows(columns: list[str], rows: list[tuple], truncated: bool, user: UserContext,
+                   circles: tuple[str, ...] = (), asked: int | None = None) -> str:
+    """Step 9: the answer in words: "MW nodes by vendor in Haryana and Punjab: Ceragon 167 and Cambium 1." No rows:
+    say so, never invent any. The scope is the circles the SQL searched; only without one, what the user may see."""
+    from src.session.identity import circle_name
+
+    if circles:
+        scope = _and(sorted(circle_name(c) for c in circles))
+    else:
+        scope = "all circles" if "*" in user.permitted_circles else \
+            f"your circles ({_and(sorted(circle_name(c) for c in user.permitted_circles))})"
     if not rows:
         return f"NETIQ's database has no matching records for this in {scope}."
+    more = (f" These are the first {len(rows):,}; there are more. Ask a narrower question to see the rest."
+            if truncated else "")
     if len(rows) == 1 and len(columns) == 1:
-        return f"{columns[0].replace('_', ' ').title()}: {rows[0][0]} (from NETIQ's database, {scope})."
-    more = " There are more: ask for a narrower question, for example one circle." if truncated else ""
-    return f"{len(rows):,} rows from NETIQ's database ({scope}).{more}"
+        value = rows[0][0]
+        name = _counted(columns[0]) if _is_number(value) else _words(columns[0])
+        return f"{name[:1].upper()}{name[1:]} in {scope}: {_shown(value)}."
+    if len(columns) == 2 and all(_is_number(r[1]) for r in rows):  # a count per vendor, per circle, ...
+        items = [f"{r[0]} {_shown(r[1])}" for r in rows[:10]]
+        listed = _and(items) if len(rows) <= 10 else ", ".join(items) + f" and {len(rows) - 10:,} more in the table"
+        name, group = _counted(columns[1]), _words(columns[0])
+        only = (f" Only {len(rows)} {_plural(group, len(rows))} found." if asked and len(rows) < asked and not truncated
+                else "")
+        return f"{name[:1].upper()}{name[1:]} by {group} in {scope}: {listed}.{only}{more}"
+    if truncated:
+        return (f"Here are the first {len(rows):,} records in {scope}; there are more. "
+                "Ask a narrower question to see the rest.")
+    return f"Found {len(rows):,} {_plural('record', len(rows))} in {scope}; they're in the table below."
 
 
 def _not_generated_reply(res: SQLAgentResult, user: UserContext) -> str:
@@ -208,10 +259,19 @@ class SQLAgent:
             )
         except Exception as err:  # run_read_only has written the audit line; the user gets the plain reason
             return res.model_copy(update={"execution_status": "FAILED", "answer": blocked_reply(err, user_context)})
+        plan = res.query_plan
+        # The SQL asks for at most effective_row_limit rows, so Oracle never sends one more: reaching that limit means
+        # there may be more, unless the question asked for that many ("top 5 vendors")
+        truncated = out.truncated or (plan.requested_limit is None and len(out.rows) >= plan.effective_row_limit)
+        # The circles the SQL really searched: the plan's, or the ones the model was told to filter on and did (22 Dec:
+        # "in PB and HR" was searched but the answer said "all circles")
+        bound = {str(v) for v in (res.bind_parameters or {}).values()}
+        searched = plan.effective_circle_scope or tuple(
+            c for c in _named_circles(question, intent_result) if f"'{c}'" in res.final_sql or c in bound)
         return res.model_copy(update={
             "execution_status": "EXECUTED", "live_execution": True, "columns": out.columns,
-            "rows": [list(r) for r in out.rows], "truncated": out.truncated,
-            "answer": _describe_rows(out.columns, out.rows, out.truncated, user_context),
+            "rows": [list(r) for r in out.rows], "truncated": truncated,
+            "answer": _describe_rows(out.columns, out.rows, truncated, user_context, searched, plan.requested_limit),
         })
 
     async def generate(

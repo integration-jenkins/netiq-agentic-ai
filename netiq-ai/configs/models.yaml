@@ -104,6 +104,7 @@ models:
     documents:
       - "NETIQ_Solution_Document_Knowledge_Base.md"
       - "NETIQ_User_Manual_Knowledge_Base.md"
+      - "NETIQ_MW_UBR_Reports_Guide_Knowledge_Base.md"  # the NETIQ team's guide to the MW/UBR reports and columns
     # New collection name: the old "netiq_official_manuals" holds the PDF-based chunks and is left untouched.
     collection: "netiq_official_manuals_md"
     persist_directory: "data/chromadb"

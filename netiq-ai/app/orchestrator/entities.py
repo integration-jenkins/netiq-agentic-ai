@@ -94,6 +94,9 @@ CANONICAL_CIRCLE_ALIAS_MAP: dict[str, str] = _build_canonical_circle_alias_map()
 
 _ALL_CIRCLE_SCOPE_PHRASES: tuple[str, ...] = (
     "ALL CIRCLES",
+    # 23 Dec server: "cabinet report for All circle" kept the last circle; Hinglish sabhi / saare = all
+    "ALL CIRCLE", "ALL THE CIRCLES", "ALL THE CIRCLE", "EVERY CIRCLE",
+    "SABHI CIRCLES", "SABHI CIRCLE", "SAARE CIRCLES", "SAARE CIRCLE", "SARE CIRCLES", "SARE CIRCLE",
     "ALL_CIRCLES",
     "ALL-CIRCLES",
     "PAN INDIA",
@@ -674,12 +677,14 @@ def _extract_time_range(
             return tr
 
     for pat, token, offset in (
-        (re.compile(r"\btoday\b", re.IGNORECASE), "TODAY", 0),
+        # Hinglish too: aaj (today), is hafte (this week), pichle mahine (last month); not "kal" (yesterday or
+        # tomorrow) and not "is week wise"
+        (re.compile(r"\b(?:today|aaj)\b", re.IGNORECASE), "TODAY", 0),
         (re.compile(r"\byesterday\b", re.IGNORECASE), "YESTERDAY", 1),
-        (re.compile(r"\bthis\s+week\b", re.IGNORECASE), "THIS_WEEK", None),
-        (re.compile(r"\blast\s+week\b", re.IGNORECASE), "LAST_WEEK", 7),
-        (re.compile(r"\bthis\s+month\b", re.IGNORECASE), "THIS_MONTH", None),
-        (re.compile(r"\blast\s+month\b", re.IGNORECASE), "LAST_MONTH", 30),
+        (re.compile(r"\b(?:this|is)\s+(?:week|hafte|hafta)\b(?!\s*-?\s*wise)", re.IGNORECASE), "THIS_WEEK", None),
+        (re.compile(r"\b(?:last|pichh?le)\s+(?:week|hafte|hafta)\b", re.IGNORECASE), "LAST_WEEK", 7),
+        (re.compile(r"\b(?:this|is)\s+(?:month|mahine|mahina)\b(?!\s*-?\s*wise)", re.IGNORECASE), "THIS_MONTH", None),
+        (re.compile(r"\b(?:last|pichh?le)\s+(?:month|mahine|mahina)\b", re.IGNORECASE), "LAST_MONTH", 30),
     ):
         m = pat.search(question)
         if m:

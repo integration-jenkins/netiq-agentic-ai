@@ -63,12 +63,12 @@ async def test_column_wise_counts_are_reported_from_retrieved_rows():
 
 
 @pytest.mark.anyio
-async def test_mw_site_count_is_the_mw_ubr_site_inventory_and_says_ubr_is_included():
+async def test_mw_site_count_is_mw_sites_only_and_says_how_to_count_both():
     service = chat_service_without_model()
     result = await ask(service, "feedback-mw-only", "total count of MW Site Reports in BR")
     assert result.status == "SUCCESS" and result.report_id == "MW_UBR_SITE_INVENTORY"
-    assert "MW / UBR" in result.answer
-    assert any("includes UBR sites" in w for w in result.warnings)
+    assert "Txn → MW - Site Inventory" in result.answer  # NETIQ's Txn Type switch: MW only (22 Dec)
+    assert any("a question without MW or UBR counts both" in w for w in result.warnings)
 
 
 @pytest.mark.anyio

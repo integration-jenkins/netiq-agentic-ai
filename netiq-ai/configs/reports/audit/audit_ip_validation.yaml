@@ -29,6 +29,10 @@ api:
   production_eligible: false
   verification_status: UNVERIFIED
   controller: AuditReportController.java
+  # Dates NETIQ filters this report by (from its code, 23 Dec): {reply field: NETIQ's own key}
+  date_filters:
+    insertDate: insertDate
+    updateDate: updateDate
 columns:
 - ui_column_id: circle
   ui_header: Circle
@@ -118,13 +122,13 @@ columns:
   ui_header: Insert Date
   dto_accessor: insertDate
   db_column_name: null
-  data_type: null
+  data_type: TIMESTAMP
   verification_status: SOURCE_DERIVED
 - ui_column_id: updateDate
   ui_header: Update Date
   dto_accessor: updateDate
   db_column_name: null
-  data_type: null
+  data_type: TIMESTAMP
   verification_status: SOURCE_DERIVED
 filters:
 - name: circle

@@ -35,7 +35,7 @@ async def _ask(question, expect_call=None):
      "nearby channel checks"),
     ("How many HOP's are identified as High- Low Violated Hop's in Bihar? Share list of HOP's with Correct Action.",
      "high-low frequency checks"),
-    ("How many Hop's new addded in Bihar in last 15days? What is current NMS availbility status of them.", "last 15days"),
+    ("How many Hop's new addded in Bihar in last 15days? What is current NMS availbility status of them.", "by date"),
     ("Which New live HOPs RSL degrade >+-5dbm under 3 month ?", "RSL change checks"),
     ("Which sites in Bihar have 4G configured, and which do not?", "'with and without' lists"),
     ("Which sites, RAN nodes and cells depend on hop BR-HOP-1001, and is an alternate path mapped for them?", "can't"),

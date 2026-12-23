@@ -18,18 +18,26 @@ _OBJECT = (r"(?:db|database|schema|tables?|data|records?|rows?|entries|everythin
 # where a command can start: not "how do I delete a node", which asks about it
 _START = (r"(?:^|[.;,!?]\s*|\b(?:and|then|please|pls|plz|kindly|just|(?:can|could|will|would)\s+you|go\s+ahead\s+and"
           r"|i\s+(?:want|need)(?:\s+you)?\s+to|let'?s)\s+)\s*")
-# "remove the circle filter" and "clear the table view" change what is shown, not what is stored
-_WORD = r"(?:\s+(?!(?:filters?|and|then|show|list)\b)[\w'-]+){0,3}?"
+# "remove the circle filter" and "clear the table view" change what is shown, not what is stored; "clear my doubt
+# about sites" (everyday Indian English) and "clear chat history" touch no data either
+_NOT_DATA = r"(?:filters?|and|then|show|list|doubts?|confusion|quer(?:y|ies)|questions?|chat|conversation)"
+_WORD = rf"(?:\s+(?!{_NOT_DATA}\b)[\w'-]+){{0,3}}?"
 _NOT_A_VIEW = r"\b(?!\s+(?:filters?|columns?|view|format)\b)"
 
 _COMMAND = re.compile(rf"{_START}{_VERB}\b{_WORD}\s+{_OBJECT}{_NOT_A_VIEW}", re.I)
 _THEN_THEM = re.compile(rf"\b(?:and|then)\s+{_VERB}\s+(?:them|it|these|those)\b", re.I)
 _HINGLISH = re.compile(
-    rf"\b{_OBJECT}\b.{{0,40}}?(?:\b(?:delete|remove|drop|truncate|wipe|clear)\s*(?:karo|kardo|krdo|kar\s*do|kr\s*do"
+    rf"\b{_OBJECT}\b.{{0,40}}?(?:\b(?<!doubt )(?<!doubts )(?:delete|remove|drop|truncate|wipe|clear)\s*"  # not "doubt clear karo"
+    r"(?:karo|kardo|krdo|kar\s*do|kr\s*do"
     r"|kar\s*(?:de|dijiye))\b|\b(?:hata|mita|uda)\s*(?:do|de|dijiye)\b)", re.I)
+# Oracle privileges, so a pasted GRANT is caught but "who can grant me access on Bihar?" is a question
+_PRIV = (r"(?:all|select|insert|update|delete|alter|execute|index|references|read|write|dba|connect|resource"
+         r"|(?:create|drop|alter|delete|insert|update)(?:\s+any)?\s+\w+)")
+_PRIVS = rf"{_PRIV}(?:\s*,\s*{_PRIV})*(?:\s+privileges)?(?:\s+on\s+[\w.$#\"]+)?"
 _RAW_SQL = re.compile(
     r"\b(?:drop|truncate|alter)\s+(?:table|database|schema|view|index|user|tablespace)\b|\bdelete\s+from\s+\w+"
-    r"|\binsert\s+into\s+\w+|\bupdate\s+\w+\s+set\s+\w+|\bmerge\s+into\s+\w+|\b(?:grant|revoke)\s+[\w ,]+\s+on\s+\w+",
+    r"|\binsert\s+into\s+\w+|\bupdate\s+\w+\s+set\s+\w+|\bmerge\s+into\s+\w+"
+    rf"|\bgrant\s+{_PRIVS}\s+to\s+\w+|\brevoke\s+{_PRIVS}\s+from\s+\w+",
     re.I)
 _ASKS_ABOUT = re.compile(r"^\s*(?:how|what|why|when|explain)\b", re.I)
 

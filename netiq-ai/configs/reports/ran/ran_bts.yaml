@@ -21,6 +21,8 @@ verification:
 api:
   method: POST
   path: /api/nodes/reports/node-report
+  # IDs NETIQ's search box finds on this report (from its code, 23 Dec)
+  search_finds: [site, node]
   path_template: /api/nodes/reports/{reportType}
   request_dto: ReportRequest
   node_type: BTS  # sent as top-level nodeType (Java NodeType enum); node-report is shared by 6 reports
@@ -43,6 +45,10 @@ api:
     - nmsName
     - createdDate
     - lastUpdatedDate
+  # Dates NETIQ filters this report by (from its code, 23 Dec): {reply field: NETIQ's own key}
+  date_filters:
+    createdDate: createdDate
+    lastUpdatedDate: lastUpdatedDate
 columns:
 - ui_column_id: Circle
   ui_header: Circle

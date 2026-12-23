@@ -29,6 +29,7 @@ from src.schemas.intent import (
     FollowUpContext,
     IntentCategory,
     IntentExtractionDraft,
+    RequestedCircleScope,
     RequestedOperation,
     SubRequest,
 )
@@ -203,7 +204,7 @@ _COMBINED_SPLIT_RE = re.compile(
 )
 _CLARIFICATION_SHORT_ANSWER_RE = re.compile(
     r"^(?:east|west|up\s+east|up\s+west|ue|uw|nokia|ericsson|huawei|zte|samsung|"
-    r"ran|mw|ubr|ftth|wireline|2g|3g|4g|5g|both|count|list|excel|xlsx|explanation|summary)\s*[.?!]*$",
+    r"ran|mw|ubr|txn|tnx|ftth|wireline|2g|3g|4g|5g|both|count|list|excel|xlsx|explanation|summary)\s*[.?!]*$",
     re.IGNORECASE,
 )
 # A circle given as the answer to "Which circle?": "DL", "Delhi", "in DL", "for Mumbai circle", or several: "BR and DL"
@@ -595,7 +596,11 @@ class IntentClassifier:
             )
 
         # 3. Follow-up Context Expressions ("Now the same for Punjab", "What about Ericsson?")
-        if _FOLLOWUP_CONTEXT_RE.search(stripped) or (
+        # "show only Nokia ghost nodes in Assam" names its report and circle: a new question, not a follow-up
+        new_question = self._report_selector.only_names_report(stripped) and (
+            bool(det.entities.circles) or det.entities.requested_circle_scope == RequestedCircleScope.ALL
+            or not (context_hint and context_hint.context_fresh and context_hint.has_previous_result))
+        if (_FOLLOWUP_CONTEXT_RE.search(stripped) and not new_question) or (
             context_hint is not None and context_hint.context_fresh and context_hint.has_previous_result
             and _is_circle_followup(stripped)
         ):

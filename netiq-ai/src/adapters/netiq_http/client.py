@@ -25,6 +25,7 @@ Key Guarantees:
 import json
 import logging
 import time
+from datetime import date, timedelta
 from pathlib import Path
 from typing import Any
 from urllib.parse import quote
@@ -41,6 +42,7 @@ from src.adapters.netiq_http.response_adapters import (
     BaseResponseAdapter,
     MalformedResponseError,
     ResponseAdapterRegistry,
+    india_time,
 )
 from src.observability.correlation import request_id
 from src.schemas.errors import ErrorCode, StandardError
@@ -54,26 +56,38 @@ from src.settings.loader import load_limits_config, load_report_definition
 
 log = logging.getLogger(__name__)  # -> logs/tools.log
 
+# A date no record has, for each way a date is asked: NETIQ must answer it with no rows
+_NO_SUCH_DATE = {"EQUALS": {"value": "1900-01-01"}, "AFTER": {"value": "2100-01-01"}, "BEFORE": {"value": "1900-01-01"},
+                 "BETWEEN": {"fromDate": "1900-01-01", "toDate": "1900-01-02"}}
+
+
+def _on_date(day: str, cond: dict[str, Any], slack: int = 0) -> bool:
+    """A record's day (yyyy-mm-dd) meets the date condition, give or take `slack` days."""
+    def moved(value: str, days: int) -> str:
+        return (date.fromisoformat(value) + timedelta(days=days)).isoformat()
+    op, value = cond["operator"], cond.get("value")
+    if op == "AFTER":
+        return day >= moved(value, -slack)
+    if op == "BEFORE":
+        return day < moved(value, slack)
+    first, last = (cond["fromDate"], cond["toDate"]) if op == "BETWEEN" else (value, value)
+    return moved(first, -slack) <= day <= moved(last, slack)
+
 
 def _mock_matches(row: dict[str, Any], cond: dict[str, Any]) -> bool:
     """One column condition on one fixture row, the way NETIQ's buildRobustPredicate applies it: EQUALS letter for
     letter (numbers as numbers, a date for its whole day), CONTAINS in any case, GREATER/LESS_THAN as numbers, AFTER
     from the start of that day, BEFORE that day, BETWEEN both days included, IS_EMPTY also for "NA", "N/A", "null", "-"."""
+    if cond["key"] == "search":
+        return any(str(cond["value"]).lower() in str(v).lower() for v in row.values())
     have, want, op = row.get(cond.get("field") or cond["key"]), cond.get("value"), cond["operator"]
     if op in ("IS_EMPTY", "IS_NOT_EMPTY"):
         empty = have is None or str(have).strip().lower() in ("", "na", "n/a", "null", "-")
         return empty == (op == "IS_EMPTY")
     if have is None:
         return False
-    day = str(have)[:10]
-    if op == "AFTER":
-        return day >= want
-    if op == "BEFORE":
-        return day < want
-    if op == "BETWEEN":
-        return cond["fromDate"] <= day <= cond["toDate"]
-    if op == "EQUALS" and cond.get("date"):
-        return day == want
+    if op in ("AFTER", "BEFORE", "BETWEEN") or (op == "EQUALS" and cond.get("date")):
+        return _on_date(str(india_time(have))[:10], cond)
     try:
         a, b = float(have), float(want)
     except (TypeError, ValueError):
@@ -97,17 +111,29 @@ def report_request_body(query: ReportQuery, api_meta: dict[str, Any], circle: st
     send both, and only the checked `circle`. Vendor/technology/subCategory are read from `filters`. A null `columns`
     or `filters` gives a bare HTTP 500, and a null overrides Java's own defaults, so unset values are left out.
     Java `columns` are column filters ({key, operator, value}), not column names: the question's column conditions.
+    An ID in the question (key "search") goes to NETIQ's own search box, `filters.search`.
+    Txn (MW and UBR): NETIQ's Type switch (ALL / MW / UBR) is `filters.subCategory`; most Txn reports ignore
+    `technology`, so one type asked is sent as subCategory too, and both types are ALL (nothing sent).
     """
     filters = {k: v[0] if isinstance(v, list) and len(v) == 1 else v
                for k, v in query.filters.items() if v is not None and k != "circle"}
+    tech = filters.get("technology")
+    kinds = {p.strip().upper() for t in (tech if isinstance(tech, list) else [tech]) if isinstance(t, str)
+             for p in t.split("/")}
+    if kinds and kinds <= {"MW", "UBR"}:
+        if len(kinds) == 1:
+            filters["subCategory"] = kinds.pop()
+        else:  # NETIQ would read the list as the one text "[MW, UBR]" and find nothing
+            del filters["technology"]
     if circle:
         filters["circle"] = circle
+    filters.update({"search": c["value"] for c in query.column_filters if c["key"] == "search"})
     body = {
         "page": query.page,
         "size": query.size,
         "filters": filters,
         "columns": [{k: c[k] for k in ("key", "operator", "value", "fromDate", "toDate") if c.get(k) is not None}
-                    for c in query.column_filters],
+                    for c in query.column_filters if c["key"] != "search"],
         **{k: v for k, v in (("circle", circle), ("sortBy", query.sort_by),
                              ("sortDirection", query.sort_direction)) if v is not None},
     }
@@ -201,6 +227,14 @@ class NeedsRecheckError(NetIQClientError):
     They were never checked (does NETIQ apply the circle? are the columns right?), so they are not shown."""
 
 
+class DateNotAppliedError(NetIQClientError):
+    """NETIQ sent records of other dates than the one asked: it skips a column it doesn't filter by, without saying so."""
+
+
+class SearchNotAppliedError(NetIQClientError):
+    """NETIQ's search box or ID column does nothing on this report: it sent records for an ID no record has."""
+
+
 class CircleRequiredError(NetIQClientError):
     """The user may see several circles (not all) and no circle was chosen, so NETIQ is not called.
 
@@ -229,6 +263,7 @@ class NetIQHttpClient:
         """
         self.base_url = (base_url or settings.netiq_api_base_url).rstrip("/")
         self.mode = mode or settings.netiq_api_mode
+        self._proved: set[tuple[str, str, str]] = set()  # (report, column, operator) NETIQ was seen to apply
         self.allowlist_policy = allowlist_policy or default_allowlist_policy
         self._limits = load_limits_config()
 
@@ -337,6 +372,8 @@ class NetIQHttpClient:
         fields = {"report_id": query.report_id, "mode": self.mode.value, "circle": query.circle}
         try:
             page = await self._execute_report_query(query, user_permitted_circles, correlation_id)
+            await self._check_dates(query, page, user_permitted_circles, correlation_id)
+            await self._check_search(query, page, user_permitted_circles, correlation_id)
         except Exception as exc:
             log.warning("netiq_api_call", extra={**fields, "status": "error", "error_type": type(exc).__name__,
                                                  "error": str(exc)[:300],
@@ -345,6 +382,54 @@ class NetIQHttpClient:
         log.info("netiq_api_call", extra={**fields, "status": "ok", "rows": len(page.data),
                                           "latency_ms": round((time.perf_counter() - started) * 1000)})
         return page
+
+    async def _check_dates(self, query: ReportQuery, page: ReportPage, user_permitted_circles: list[str] | None,
+                           correlation_id: str | None) -> None:
+        """Raise DateNotAppliedError unless NETIQ really applied each date of the query, so no total counts other dates.
+
+        The rows must be of the date (a day of slack: a NETIQ server may count a day in UTC). When there are more
+        records than rows, the same question for a date no record has must give nothing; asked once per report and
+        column. The live check's own proof (`api.column_filter`) needs neither.
+        """
+        definition = load_report_definition(query.report_id)
+        api = definition.get("api") or {}
+        dates = [c for c in query.column_filters if c.get("date") and c["operator"] in _NO_SUCH_DATE]
+        if self.mode != ApiMode.LIVE or not page.data or not dates or api.get("column_filter") is True:
+            return
+        aliases = (definition.get("response_mapping") or {}).get("field_aliases") or {}
+        for cond in dates:
+            proof = (query.report_id, cond["key"], cond["operator"])
+            days = [str(row.get(aliases.get(cond["field"], cond["field"])) or "")[:10] for row in page.data]
+            # A report whose filter also matches the node's date rightly shows cells of other dates
+            if not api.get("date_filter_note") and any(d and not _on_date(d, cond, slack=1) for d in days):
+                raise DateNotAppliedError(f"NETIQ sent other dates for '{query.report_id}' {cond['key']}")
+            total = page.pagination.totalRecords
+            if proof in self._proved or (total is not None and total <= len(days)
+                                               and all(d and _on_date(d, cond) for d in days)):
+                continue
+            none = await self._execute_report_query(
+                query.model_copy(update={"page": 0, "size": 1, "column_filters": [{**cond, **_NO_SUCH_DATE[cond["operator"]]}]}),
+                user_permitted_circles, correlation_id)
+            if none.data:
+                raise DateNotAppliedError(f"NETIQ ignores {cond['key']} on '{query.report_id}'")
+            self._proved.add(proof)
+
+    async def _check_search(self, query: ReportQuery, page: ReportPage, user_permitted_circles: list[str] | None,
+                            correlation_id: str | None) -> None:
+        """Raise SearchNotAppliedError unless NETIQ looks the ID up on this report (its search box, or the ID column):
+        an ID no record has must find nothing. Asked once per report; some reports take the search and ignore it."""
+        search = [c for c in query.column_filters if c.get("id")]
+        if self.mode != ApiMode.LIVE or not page.data or not search:
+            return
+        proof = (query.report_id, search[0]["key"], "CONTAINS")
+        if proof in self._proved:
+            return
+        none = await self._execute_report_query(
+            query.model_copy(update={"page": 0, "size": 1, "column_filters": [{**search[0], "value": "zz-no-such-id-zz"}]}),
+            user_permitted_circles, correlation_id)
+        if none.data:
+            raise SearchNotAppliedError(f"NETIQ ignores the search on '{query.report_id}'")
+        self._proved.add(proof)
 
     async def _execute_report_query(
         self,

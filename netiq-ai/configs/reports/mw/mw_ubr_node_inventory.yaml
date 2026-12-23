@@ -22,6 +22,10 @@ verification:
 api:
   method: POST
   path: /api/nodes/reports/mw-node
+  # IDs NETIQ's search box finds on this report (from its code, 23 Dec)
+  search_finds: [node]
+  # IDs NETIQ's search box doesn't find here, asked with its column filter (from its code, 23 Dec): {ID: NETIQ's key}
+  id_columns: {site: siteId}
   path_template: /api/nodes/reports/{reportType}
   request_dto: ReportRequest
   paged: true
@@ -31,6 +35,10 @@ api:
   verification_status: VERIFIED
   controller: ReportController.java
   vendor_filter: false
+  # Dates NETIQ filters this report by (from its code, 23 Dec): {reply field: NETIQ's own key}
+  date_filters:
+    createdDate: createdDate
+    lastUpdateDate: lastUpdateDate
 columns:
 - ui_column_id: Circle
   ui_header: Circle
@@ -114,13 +122,13 @@ columns:
   ui_header: Insert Date
   dto_accessor: createdDate
   db_column_name: null
-  data_type: null
+  data_type: TIMESTAMP
   verification_status: SOURCE_DERIVED
 - ui_column_id: lastUpdateDate
   ui_header: Update Date
   dto_accessor: lastUpdateDate
   db_column_name: null
-  data_type: null
+  data_type: TIMESTAMP
   verification_status: SOURCE_DERIVED
 filters:
 - name: circle

@@ -22,13 +22,15 @@ api:
   method: GET
   path: /api/dashboard/Txn
   path_template: /api/dashboard/Txn
-  request_dto: Query parameters circle, vendor (domain, project, subcategory not used)
+  request_dto: Query parameters circle, vendor, subcategory (ALL / MW / UBR; domain and project not used)
   paged: false
   page_size: 50
   read_only: true
   production_eligible: false
   verification_status: UNVERIFIED
   controller: DashboardController.java
+  param_names:
+    subCategory: subcategory  # DashboardController reads only this spelling
 columns:
 - ui_column_id: issue
   ui_header: Audit Issue
@@ -47,6 +49,10 @@ filters:
   type: string
   required: false
   guidance: Server-side circle scope
+- name: technology
+  type: string
+  required: false
+  guidance: Txn type MW or UBR (NETIQ's Type switch), sent as subcategory; none = ALL
 response_mapping:
   # auditInsight is one object {"Duplicate Node": 15, "Orphan Nodes": 240, ...}: each key becomes one row (issue, count)
   rows_path: auditInsight

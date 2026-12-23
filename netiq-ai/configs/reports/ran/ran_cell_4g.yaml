@@ -22,6 +22,8 @@ verification:
 api:
   method: POST
   path: /api/nodes/reports/4g
+  # IDs NETIQ's search box finds on this report (from its code, 23 Dec)
+  search_finds: [site, node, cell]
   path_template: /api/nodes/reports/{reportType}
   request_dto: ReportRequest
   paged: true
@@ -60,6 +62,11 @@ api:
     - mnc
     - createdDate
     - lastUpdatedDate
+  # Dates NETIQ filters this report by (from its code, 23 Dec): {reply field: NETIQ's own key}
+  date_filters:
+    createdDate: createdDate
+    lastUpdatedDate: lastUpdatedDate
+  date_filter_note: "NETIQ's date filter for cells also counts a cell whose node or site has that date, as on the NETIQ screen."
 columns:
 - ui_column_id: Circle
   ui_header: Circle

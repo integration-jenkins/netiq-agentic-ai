@@ -89,3 +89,21 @@ def test_re_reading_an_unchanged_file_gives_the_same_chunk_ids(tmp_path: Path):
     f = tmp_path / "doc.md"
     f.write_text(DOC, encoding="utf-8")
     assert [r[0] for r in _markdown_records(f, 1100, 180)] == [r[0] for r in _markdown_records(f, 1100, 180)]
+
+
+GUIDE = Path(__file__).resolve().parents[2] / "data" / "knowledge" / "NETIQ_MW_UBR_Reports_Guide_Knowledge_Base.md"
+
+
+def test_the_mw_ubr_reports_guide_is_indexed_with_one_section_per_report():
+    """The NETIQ team's MW/UBR reports guide (22 Dec): what each of its 16 reports and their columns mean."""
+    from app.knowledge.vector_store import _paths
+
+    assert GUIDE in _paths()[1]  # listed in configs/models.yaml
+    records = _markdown_records(GUIDE, 1100, 180)
+    reports = {m["section_title"] for _, _, m in records if m.get("section", "").count(".") == 2 or m.get("section") == "2.5"}
+    assert len(reports) == 16 and {"MW Node Report", "UBR Link Inventory Report"} <= reports
+    node = [text for _, text, m in records if m.get("section") == "2.1.1"]
+    assert any("NODE CATEGORY" in t and "MW for microwave or UBR" in t for t in node)
+    link = [text for _, text, m in records if m.get("section") == "2.4.1"]
+    assert len(link) > 1 and all("MW Link Inventory Report" in t for t in link)  # each piece of the table names its report
+    assert not any("Prepared by" in text for _, text, _ in records)

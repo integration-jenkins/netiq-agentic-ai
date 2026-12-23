@@ -21,6 +21,8 @@ verification:
 api:
   method: POST
   path: /api/nodes/reports/node-report
+  # IDs NETIQ's search box finds on this report (from its code, 23 Dec)
+  search_finds: [site, node]
   path_template: /api/nodes/reports/{reportType}
   request_dto: ReportRequest
   node_type: GHOST  # sent as top-level nodeType (Java NodeType enum); node-report is shared by 6 reports
@@ -31,6 +33,10 @@ api:
   verification_status: VERIFIED
   controller: ReportController.java
   vendor_filter: true
+  # Dates NETIQ filters this report by (from its code, 23 Dec): {reply field: NETIQ's own key}
+  date_filters:
+    createdDate: createdDate
+    lastUpdatedDate: lastUpdatedDate
 columns:
 - ui_column_id: Circle
   ui_header: Circle
@@ -96,13 +102,13 @@ columns:
   ui_header: Created Date
   dto_accessor: createdDate
   db_column_name: null
-  data_type: null
+  data_type: TIMESTAMP
   verification_status: SOURCE_DERIVED
 - ui_column_id: lastUpdatedDate
   ui_header: Last Updated
   dto_accessor: lastUpdatedDate
   db_column_name: null
-  data_type: null
+  data_type: TIMESTAMP
   verification_status: SOURCE_DERIVED
 filters:
 - name: circle

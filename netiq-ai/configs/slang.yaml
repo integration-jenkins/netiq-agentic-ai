@@ -85,7 +85,7 @@ vocabulary: [show, list, give, count, total, number, many, compare, comparison, 
   available, capacity, information, explain, between, site, sites, cell, cells, node, nodes, link, links,
   vendor, vendors, circle, circles, inventory, audit, mismatch, missing, ghost, transmission, wireline,
   microwave, stitching, parameter, parameters, network, equipment, router, switch, board, boards, port, ports,
-  time, today, yesterday, tomorrow, previous, please, excel, delhi, mumbai, kolkata, chennai, bihar, gujarat,
+  time, today, yesterday, tomorrow, january, february, august, september, october, november, december, previous, please, excel, delhi, mumbai, kolkata, chennai, bihar, gujarat,
   haryana, punjab, kerala, assam, odisha, karnataka, rajasthan, maharashtra, ericsson, nokia, huawei, samsung]
 
 # Real words (mostly Hinglish and telecom) that the English dictionary does not know. Never "corrected".

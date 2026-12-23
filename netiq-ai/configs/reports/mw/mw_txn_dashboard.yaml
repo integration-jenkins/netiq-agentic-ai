@@ -22,13 +22,15 @@ api:
   method: GET
   path: /api/dashboard/Txn
   path_template: /api/dashboard/Txn
-  request_dto: Query parameters circle, vendor (domain, project, subcategory not used)
+  request_dto: Query parameters circle, vendor, subcategory (ALL / MW / UBR; domain and project not used)
   paged: false
   page_size: 50
   read_only: true
   production_eligible: false
   verification_status: UNVERIFIED
   controller: DashboardController.java
+  param_names:
+    subCategory: subcategory  # DashboardController reads only this spelling
 columns:
 - ui_column_id: section
   ui_header: Section
@@ -69,6 +71,10 @@ filters:
   type: string
   required: false
   guidance: Vendor filter where applicable
+- name: technology
+  type: string
+  required: false
+  guidance: Txn type MW or UBR (NETIQ's Type switch), sent as subcategory; none = ALL
 response_mapping:
   # NETIQ's dashboard is one nested object: each summary section (NODE_INVENTORY, SITE_INVENTORY...) has a list of
   # tiles {title, value, prevValue, changePercent, icon}; every tile is one row, with its section's name

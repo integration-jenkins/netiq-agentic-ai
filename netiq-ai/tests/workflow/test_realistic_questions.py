@@ -108,13 +108,13 @@ async def test_report_name_runs_when_the_model_asks_to_clarify():
 
 
 @pytest.mark.anyio
-async def test_last_three_months_gets_a_plain_no_dates_yet_reply():
+async def test_last_three_months_filters_by_created_date():
     assert extract_entities_deterministic("ghost nodes past two weeks").entities.time_range.relative_period == "LAST_2_WEEKS"
     assert extract_entities_deterministic("bihar mein pichle 2 hafte ke naye nodes").entities.time_range.relative_period == "LAST_2_WEEKS"
     svc = chat_service_without_model()
     reply = await _ask(svc, "s-real-months", "show ghost nodes in bihar for the last 3 months")
-    assert reply.status == "NO_MATCH" and not reply.table and "can't filter by date yet, so I can't answer for 'last 3 months'" in reply.answer
-    # a business word NETIQ can't give says more than "no dates yet"
+    assert reply.report_id == "RAN_GHOST_NODE" and "Created Date is on or after" in reply.answer
+    # a business word NETIQ can't give is still refused, with a date too
     removed = await _ask(svc, "s-real-removed", "How many sites have been removed since past 3 weeks in UW circle")
     assert "Removed site" in removed.answer and removed.applied_filters.get("circle") == "UW"
 

@@ -21,6 +21,8 @@ verification:
 api:
   method: POST
   path: /api/nodes/reports/mw-transceiver
+  # IDs NETIQ's search box finds on this report (from its code, 23 Dec)
+  search_finds: [site, node]
   path_template: /api/nodes/reports/{reportType}
   request_dto: ReportRequest
   paged: true
@@ -29,6 +31,10 @@ api:
   production_eligible: false
   verification_status: UNVERIFIED
   controller: ReportController.java
+  # Dates NETIQ filters this report by (from its code, 23 Dec): {reply field: NETIQ's own key}
+  date_filters:
+    createdDate: createdDate
+    lastUpdateDate: lastUpdateDate
 columns:
 - ui_column_id: circle
   ui_header: CIRCLE
@@ -148,13 +154,13 @@ columns:
   ui_header: CREATED DATE
   dto_accessor: createdDate
   db_column_name: null
-  data_type: null
+  data_type: TIMESTAMP
   verification_status: SOURCE_DERIVED
 - ui_column_id: lastUpdateDate
   ui_header: LAST UPDATED
   dto_accessor: lastUpdateDate
   db_column_name: null
-  data_type: null
+  data_type: TIMESTAMP
   verification_status: SOURCE_DERIVED
 filters:
 - name: circle

@@ -86,14 +86,13 @@ async def test_answer_both_gives_each_count_and_the_total():
 
 
 @pytest.mark.anyio
-async def test_both_for_a_login_with_several_circles_asks_the_circle_then_counts_there():
+async def test_both_for_a_login_with_several_circles_counts_in_their_circles():
     user = UserContext(username="domains2", permitted_circles=["BR", "DL"])
     service = chat_service_without_model()
     await _chat(service, "show me the nodes", "s-dom2", user)
-    asked = await _chat(service, "both", "s-dom2", user)
-    assert asked.status == "ERROR" and "Which circle" in asked.answer
-    reply = await _chat(service, "bihar", "s-dom2", user)
-    assert reply.status == "SUCCESS" and "in Bihar" in reply.answer and "Total:" in reply.answer
+    reply = await _chat(service, "both", "s-dom2", user)
+    assert reply.status == "SUCCESS" and "Records in your circles (Bihar, Delhi):" in reply.answer
+    assert "Total:" in reply.answer
 
 
 @pytest.mark.anyio

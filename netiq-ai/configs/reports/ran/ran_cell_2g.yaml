@@ -21,6 +21,8 @@ verification:
 api:
   method: POST
   path: /api/nodes/reports/2g
+  # IDs NETIQ's search box doesn't find here, asked with its column filter (from its code, 23 Dec): {ID: NETIQ's key}
+  id_columns: {site: siteId, cell: cellId}
   path_template: /api/nodes/reports/{reportType}
   request_dto: ReportRequest
   paged: true
@@ -57,6 +59,11 @@ api:
     - nmsName
     - createdDate
     - lastUpdatedDate
+  # Dates NETIQ filters this report by (from its code, 23 Dec): {reply field: NETIQ's own key}
+  date_filters:
+    createdDate: createdDate
+    lastUpdatedDate: lastUpdatedDate
+  date_filter_note: "NETIQ's date filter for cells also counts a cell whose node or site has that date, as on the NETIQ screen."
 columns:
 - ui_column_id: Circle
   ui_header: Circle

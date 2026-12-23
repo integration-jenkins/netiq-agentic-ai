@@ -67,7 +67,7 @@ _EXTRA_WORDS: dict[str, tuple[str, ...]] = {
                              "baseline se mismatch", "mismatch against baseline", "mismatch with baseline",
                              "deviate from baseline", "baseline deviation", "baseline discrepancy", "audit discrepancy"),
     "AI_RAN_GPS_IMPUTATION": ("lat long", "missing gps"),
-    "NETWORK_CHANGE_DETAILS": ("changed", "added", "removed", "name change"),
+    "NETWORK_CHANGE_DETAILS": ("changed", "added", "removed", "name change", "configuration change", "config change"),
     "MW_CONFIGURATION_VALIDATION": ("modulation", "channel spacing"),
     "MW_PLANNED_VS_CONFIGURED": ("w r t planned", "wrt planned", "against planned", "than planned", "from planned",
                                  "compared to planned"),  # "hops running on low capacity w.r.t planned"
@@ -114,6 +114,9 @@ _EXTRA_WORDS: dict[str, tuple[str, ...]] = {
     "AUDIT_MISSING_FIELDS": ("missing field detector",),  # NETIQ's name only: "missing fields" alone is in other questions
     "AUDIT_IP_VALIDATION": ("ip address validation",),  # "IP Address Validator"
 }
+_ONLY = re.compile(r"^\s*(?:(?:show|give)\s+(?:me\s+)?)?(?:only|just|sirf|bas)\s+(?:show\s+(?:me\s+)?)?", re.IGNORECASE)
+_TECH_OR_VENDOR = re.compile(r"\b(?:2g|3g|4g|5g|mw|ubr|ftth|nokia|ericsson|huawei|zte|samsung)\b", re.IGNORECASE)
+_AT_SITE = re.compile(r"\b(?:at|on|of|for|from|in)\s+(?:the\s+)?site(?:\s+id)?\s+(?=[\w.-]*\d)[\w.-]{5,}", re.IGNORECASE)
 _DEFAULT_DOMAIN_WORD = "ran"  # a question that names no domain means RAN, so "ran" missing from it is no penalty
 # ...except for data both RAN and MW/UBR hold: then the question that names neither domain asks "RAN, MW/UBR or both?"
 _RAN_AND_MW = {
@@ -218,6 +221,13 @@ class ReportSelector:
             self._index = (name_words, keys, weight)
         return self._index
 
+    def only_names_report(self, question: str) -> bool:
+        """"show only Nokia ghost nodes in Assam", "only 4G cells": the words after "only" name a report themselves, so it
+        can be a question of its own. "show only Nokia", "only 4G" need the answer before them."""
+        rest = _ONLY.sub("", question)
+        return (rest != question and self.select_report(rest).status == "MATCH"
+                and self.select_report(_TECH_OR_VENDOR.sub(" ", rest)).status != "NO_MATCH")
+
     def missing_value_reports(self) -> set[str]:
         """NETIQ's reports about missing values ("nodes without name", "cells missing TAC"): a question that picks one
         asks for that report, not for an "is empty" condition on another report."""
@@ -229,6 +239,12 @@ class ReportSelector:
         catalog = self._get_catalog()
         if not catalog:
             return ReportSelectionResult(status="NO_MATCH", explanation="Report catalog is empty or unavailable.")
+
+        rest = _AT_SITE.sub(" ", query)
+        if rest != query:  # "MW nodes at site AB1234": "site" says where, it doesn't name the report
+            found = self.select_report(rest)
+            if found.status != "NO_MATCH":
+                return found
 
         q = query.lower()
         wants_summary = bool(_SUMMARY_WORDS.search(q))
@@ -267,6 +283,8 @@ class ReportSelector:
 
         name_words, keys, weight = self._get_index()
         q_words = _words(re.sub(r"\bend[\s-]*to[\s-]*end\b", "e2e", q))  # "end" and "to" alone are filler words
+        if "txn" in q_words and not {"mw", "ubr"} & set(q_words):  # Txn is MW and UBR together (NETIQ's Type: ALL)
+            q_words += ["mw", "ubr"]  # at the end, so phrases such as "txn orphan node" still match
         q_text = f" {' '.join(q_words)} "
         q_set = set(q_words)
 

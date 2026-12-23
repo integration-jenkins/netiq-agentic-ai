@@ -108,7 +108,7 @@ reports:
   report_code: mw-site
   folder: mw
   file_path: configs/reports/mw/mw_ubr_site_inventory.yaml
-  answer_note: NETIQ keeps MW and UBR sites in one Site Inventory, so this count includes UBR sites.
+  answer_note: NETIQ keeps MW and UBR sites in one Site Inventory; a question without MW or UBR counts both.
   columns_count: 11
   api_endpoint: POST /api/nodes/reports/mw-site
   production_eligible: false

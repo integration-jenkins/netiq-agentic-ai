@@ -13,7 +13,7 @@ from src.session.result_store import (
     default_result_store,
 )
 from src.settings.loader import ConfigurationError
-from src.tools.data_extraction.retrieval import ReportRetrievalService
+from src.tools.data_extraction.retrieval import ReportRetrievalService, saved_query
 
 _retrieval_service = ReportRetrievalService()
 _auth_service = AuthorizationService()
@@ -51,8 +51,7 @@ async def get_paginated_result(
     searching = bool(search and search.strip())
     if not searching and result.report_id and (result.total_records or 0) > len(result.rows):
         # The chat saved only the page NETIQ sent: ask NETIQ for this page, same report, circle and filters
-        query = ReportQuery(report_id=result.report_id, circle=result.circle, filters=result.applied_filters,
-                            page=page, size=size)
+        query = saved_query(result.report_id, result.circle, result.applied_filters, page=page, size=size)
         try:
             netiq_page = await _retrieval_service.get_single_page(query=query,
                                                                   user_permitted_circles=user.permitted_circles)

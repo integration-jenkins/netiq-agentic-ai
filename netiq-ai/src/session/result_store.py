@@ -55,6 +55,10 @@ class SessionConversationState:
     last_result_id: str | None = None
     last_answer_result_id: str | None = None  # the latest answer's result; cleared when a new question starts
     last_filters: dict[str, Any] = field(default_factory=dict)
+    last_conditions: list[Any] = field(default_factory=list)  # the last question's column conditions and dates: kept when
+    #                                                           the chat asks "RAN or MW?" and the next reply answers it
+    last_dates: list[Any] = field(default_factory=list)  # the last date asked, for "this date"
+    asked_report_for_date: bool = False  # the last answer was "Which report do you want for 20 Oct 2026?"
     last_page: int = 0  # the page the last report showed, for a typed "next page"
     messages: list[dict[str, str]] = field(default_factory=list)
     updated_at: float = field(default_factory=time.time)

@@ -21,6 +21,8 @@ verification:
 api:
   method: POST
   path: /api/nodes/reports/mw-hard-cab
+  # IDs NETIQ's search box finds on this report (from its code, 23 Dec)
+  search_finds: [node]
   path_template: /api/nodes/reports/{reportType}
   request_dto: ReportRequest
   paged: true
@@ -30,6 +32,10 @@ api:
   verification_status: VERIFIED
   controller: ReportController.java
   vendor_filter: false
+  # Dates NETIQ filters this report by (from its code, 23 Dec): {reply field: NETIQ's own key}
+  date_filters:
+    createdDate: createdDate
+    lastUpdated: lastUpdated
 columns:
 - ui_column_id: Circle
   ui_header: Circle
@@ -125,13 +131,13 @@ columns:
   ui_header: INSERT DATE
   dto_accessor: createdDate
   db_column_name: null
-  data_type: null
+  data_type: TIMESTAMP
   verification_status: SOURCE_DERIVED
 - ui_column_id: lastUpdated
   ui_header: Last Updated
   dto_accessor: lastUpdated
   db_column_name: null
-  data_type: null
+  data_type: TIMESTAMP
   verification_status: SOURCE_DERIVED
 - ui_column_id: auditStatus
   ui_header: Audit Status

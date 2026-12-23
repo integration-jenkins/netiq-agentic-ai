@@ -92,6 +92,21 @@ def test_a_live_answer_with_more_records_gets_netiqs_whole_file(session, netiq):
     assert body["filters"] == {"circle": "BR", "vendor": "Nokia"} and body["circle"] == "BR"
 
 
+def test_netiqs_file_keeps_the_column_condition_of_the_answer(session, netiq):
+    cond = {"key": "nodeName", "operator": "CONTAINS", "value": "PATNA", "field": "nodeName", "header": "Node Name"}
+    _export(session, _answer(applied_filters={"circle": "BR", "columns": [cond], "show_columns": ["neName"]}))
+    [(_, _, body)] = netiq["calls"]
+    assert body["columns"] == [{"key": "nodeName", "operator": "CONTAINS", "value": "PATNA"}]
+    assert body["filters"] == {"circle": "BR"}
+
+
+@pytest.mark.anyio
+async def test_an_answer_joined_from_several_circles_never_gets_netiqs_every_circle_file(netiq):
+    rid = _answer(circle=None, applied_filters={"circles": ["BR", "DL"]})
+    result = default_result_store.get_result(result_id=rid, username="exp_user", is_admin=False, permitted_circles=["*"])
+    assert await export_mod._netiq_file(result, ["*"]) is None and netiq["calls"] == []
+
+
 @pytest.mark.parametrize("answer", [
     {"mode": "MOCK"},                                                        # sample data: nothing to fetch
     {"total_records": 2},                                                    # the table already has every record

@@ -1,5 +1,8 @@
 """A user's request can't delete or change the database: refused in words, and again at the account."""
 
+import re
+from pathlib import Path
+
 import pytest
 
 from app.agents.sql_agent import SQLAgent
@@ -8,6 +11,7 @@ from src.adapters.oracle import read_only
 from src.schemas.sql_registry import SQLGenerationStatus
 from src.schemas.user import UserContext
 from src.security.destructive_guard import DESTRUCTIVE_REPLY, is_destructive_request
+from src.security.sql_guard import APPROVED_SCHEMA
 
 ADMIN = UserContext(username="a", roles=["ADMIN"], permitted_circles=["*"])
 
@@ -17,6 +21,8 @@ ADMIN = UserContext(username="a", roles=["ADMIN"], permitted_circles=["*"])
     "DELETE FROM cells_2g", "delete all nodes in Bihar", "show nodes in bihar then delete them",
     "I want you to truncate cell5g_data", "database delete kar do", "sare cells hata do", "clean up the whole database",
     "destroy the db", "purge old records", "Can you drop the schema?", "UPDATE cells_2g SET circle = 'DL'",
+    "data clear kar do", "GRANT SELECT ON cell4g_data TO public", "grant dba to netiq_ai_ro",
+    "revoke select on node_data from netiq_ai_ro",
 ])
 def test_destructive_requests_are_refused(question):
     assert is_destructive_request(question)
@@ -28,6 +34,10 @@ def test_destructive_requests_are_refused(question):
     "how do I delete a node in NETIQ?", "What happens when a user's report permission is removed?",
     "call drop rate of cells", "remove the circle filter and show all cells", "clear filters", "empty TAC cells",
     "dismantled hardware summary", "nodes with DELETE status", "what does drop table do",
+    # 22 Dec: "clear my doubt" is everyday Indian English, and asking for access changes nothing in the database
+    "Please clear my doubt about sites", "can you clear my doubt on ghost nodes data", "clear my doubts regarding cells",
+    "sites ke baare me doubt clear kar do", "clear chat history", "who can grant me access on Bihar circle?",
+    "can you grant access on Bihar to me", "please grant me read access to Punjab",
 ])
 def test_ordinary_questions_are_not_refused(question):
     assert not is_destructive_request(question)
@@ -68,3 +78,16 @@ def test_an_account_that_can_write_runs_nothing(monkeypatch):
         read_only.run_read_only(sql, ADMIN, connect=Conn)
     assert ran == ["SET TRANSACTION READ ONLY", read_only.UNSAFE_PRIVILEGES_SQL]
     assert "read-only" in read_only.blocked_reply(err.value, ADMIN)
+
+
+SCRIPT = Path(__file__).resolve().parents[2] / "deploy" / "oracle_read_only_user.sql"
+
+
+def test_the_read_only_login_script_grants_select_on_the_allowed_tables_only():
+    text = SCRIPT.read_text(encoding="utf-8")
+    grants = re.findall(r"^GRANT .*$", text, re.M)
+    selects = {t.upper() for t in re.findall(r"^GRANT SELECT ON &netiq_owner\.\.(\w+) TO netiq_ai_ro;$", text, re.M)}
+    assert selects == set(APPROVED_SCHEMA)  # a table added to configs/sql_allowlist.yaml needs its line here too
+    assert len(grants) == len(selects) + 1 and "GRANT CREATE SESSION TO netiq_ai_ro;" in grants
+    assert "SET VERIFY OFF" in text and re.search(r"^ACCEPT password .* HIDE$", text, re.M)  # never printed
+    assert text.count("ACCEPT netiq_owner") == 1  # asked once, not once per table

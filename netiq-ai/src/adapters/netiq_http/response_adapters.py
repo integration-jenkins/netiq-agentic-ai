@@ -21,6 +21,8 @@ Key Guarantees:
    same normalization code paths as live backend data.
 """
 
+from datetime import datetime, timedelta, timezone
+import re
 from typing import Any
 from src.schemas.errors import ErrorCode, StandardError
 from src.schemas.metadata import ReportDefinition
@@ -43,6 +45,23 @@ class MalformedResponseError(Exception):
 
 class NetiqReportError(Exception):
     """NETIQ answered `success: false` with a message other than "No Data Found!!" (it caught its own failure)."""
+
+
+INDIA = timezone(timedelta(hours=5, minutes=30))
+_TIMESTAMP = re.compile(r"\d{4}-\d\d-\d\dT\d\d:\d\d(?::\d\d(?:\.\d+)?)?(?:Z|[+-]\d\d:?\d\d)?")
+
+
+def india_time(value: Any) -> Any:
+    """A timestamp from NETIQ as its screen shows it, in India time: "2026-11-20T19:45:00.000+00:00" is
+    "2026-11-21 01:15:00". NETIQ also counts a day in India time, so the UTC day would not match its own filter.
+    A timestamp without a zone is already local; anything else is returned as it is."""
+    if not isinstance(value, str) or not _TIMESTAMP.fullmatch(value):
+        return value
+    try:
+        moment = datetime.fromisoformat(value)
+    except ValueError:
+        return value
+    return (moment.astimezone(INDIA) if moment.tzinfo else moment).strftime("%Y-%m-%d %H:%M:%S")
 
 
 def extract_dotted_path(data: Any, path: str | None, default: Any = None) -> Any:
@@ -246,6 +265,7 @@ class PaginatedInventoryResponseAdapter(BaseResponseAdapter):
             aliases = self.mapping.get("field_aliases") or {}
             keep = [aliases.get(c["dto_accessor"], c["dto_accessor"]) for c in self.report_dict.get("columns", [])]
             normalized_rows = [{k: r[k] for k in keep if k in r} if isinstance(r, dict) else r for r in normalized_rows]
+        normalized_rows = [{k: india_time(v) for k, v in r.items()} if isinstance(r, dict) else r for r in normalized_rows]
 
         # Extract pagination fields using safe dotted-paths
         total_path = self.mapping.get("total_path", "pagination.totalRecords")

@@ -22,6 +22,8 @@ verification:
 api:
   method: POST
   path: /api/nodes/reports/prediction-all-missing
+  # IDs NETIQ's search box finds on this report (from its code, 23 Dec)
+  search_finds: [site, node, cell]
   path_template: /api/nodes/reports/{reportType}
   request_dto: ReportRequest
   paged: true
@@ -31,6 +33,9 @@ api:
   verification_status: VERIFIED
   controller: ReportController.java
   vendor_filter: false
+  # Dates NETIQ filters this report by (from its code, 23 Dec): {reply field: NETIQ's own key}
+  date_filters:
+    lastUpdatedDate: lastUpdatedDate
 columns:
 - ui_column_id: technology
   ui_header: Technology
@@ -78,7 +83,7 @@ columns:
   ui_header: Last Updated
   dto_accessor: lastUpdatedDate
   db_column_name: null
-  data_type: null
+  data_type: TIMESTAMP
   verification_status: SOURCE_DERIVED
 filters:
 - name: circle

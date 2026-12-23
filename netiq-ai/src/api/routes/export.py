@@ -7,7 +7,7 @@ from fastapi.responses import FileResponse
 
 from src.adapters.netiq_http.client import NetIQHttpClient
 from src.schemas.export import ExportRequest, ExportResponse
-from src.schemas.reports import ReportQuery
+from src.tools.data_extraction.retrieval import saved_query
 from src.security.authentication import AuthManager, AuthenticationError
 from src.session.identity import session_user_context
 from src.session.result_store import (
@@ -35,9 +35,10 @@ async def _netiq_file(result: VerifiedResult, permitted_circles: list[str]) -> b
     """
     total = result.total_records
     if (result.mode != "LIVE" or not result.report_id or total is None or total <= len(result.rows)
-            or total > _netiq.export_max_records or "followup_filter" in result.applied_filters):
+            or total > _netiq.export_max_records or "followup_filter" in result.applied_filters
+            or result.applied_filters.get("circles")):  # several circles joined: NETIQ's file would hold every circle
         return None
-    query = ReportQuery(report_id=result.report_id, circle=result.circle, filters=result.applied_filters)
+    query = saved_query(result.report_id, result.circle, result.applied_filters)
     try:
         return await _netiq.export_report_file(query, permitted_circles)
     except Exception as err:  # logged in tools.log; our own file (first page + the real total) is the fallback

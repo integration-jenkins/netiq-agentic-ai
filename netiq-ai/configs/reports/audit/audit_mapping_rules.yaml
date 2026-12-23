@@ -30,6 +30,11 @@ api:
   verification_status: VERIFIED
   controller: AuditReportController.java
   vendor_filter: true
+  # Dates NETIQ filters this report by (from its code, 23 Dec): {reply field: NETIQ's own key}
+  date_filters:
+    createdDate: createdDate
+    lastUpdatedDate: lastUpdatedDate
+  date_filter_note: "NETIQ's date filter here also counts a node whose site has that date, as on the NETIQ screen."
 columns:
 - ui_column_id: nodeId
   ui_header: Node Id
@@ -149,13 +154,13 @@ columns:
   ui_header: Last Updated Date
   dto_accessor: lastUpdatedDate
   db_column_name: null
-  data_type: null
+  data_type: TIMESTAMP
   verification_status: SOURCE_DERIVED
 - ui_column_id: createdDate
   ui_header: Created Date
   dto_accessor: createdDate
   db_column_name: null
-  data_type: null
+  data_type: TIMESTAMP
   verification_status: SOURCE_DERIVED
 - ui_column_id: nmsName
   ui_header: Nms Name

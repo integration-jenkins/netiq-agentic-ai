@@ -52,3 +52,28 @@ def test_a_result_netiq_sent_whole_is_still_sliced_without_calling_netiq(monkeyp
     # searching filters only the rows on screen, as before
     r = client.get(f"/v1/results/{_saved(total=99).result_id}", params={"page": 0, "size": 5, "search": "n1"})
     assert [x["nodeName"] for x in r.json()["rows"]] == ["N1"]
+
+
+def test_the_next_page_keeps_the_column_condition_and_the_picked_columns(monkeypatch):
+    asked = []
+
+    class _Page:
+        data = [{"nodeName": "PATNA_2"}]
+        pagination = ReportPagination(page=1, size=2, returnedRecords=1, totalRecords=3, hasNext=False)
+
+    async def fake_page(query, user_permitted_circles=None, correlation_id=None):
+        asked.append(query)
+        return _Page()
+    monkeypatch.setattr(reports_route._retrieval_service, "get_single_page", fake_page)
+    cond = {"key": "nodeName", "operator": "CONTAINS", "value": "PATNA", "field": "nodeName", "header": "Node Name"}
+    saved = default_result_store.save_result(
+        owner_username="analyst_user", report_id="RAN_GHOST_NODE", report_name="RAN - Ghost Node", circle="BR",
+        domain="RAN", columns=[], rows=[{"nodeName": "PATNA_0"}, {"nodeName": "PATNA_1"}], sources=[],
+        applied_filters={"circle": "BR", "columns": [cond], "show_columns": ["nodeName"],
+                         "circles": ["BR", "GJ"]}, data_version=None,
+        data_as_of=None, mode="MOCK", total_records=3)
+    r = client.get(f"/v1/results/{saved.result_id}", params={"page": 1, "size": 2})
+    assert r.status_code == 200
+    (query,) = asked
+    assert query.column_filters == [cond] and query.columns == ["nodeName"] and set(query.filters) == {"circle"}
+    assert query.circles == ["BR", "GJ"]
