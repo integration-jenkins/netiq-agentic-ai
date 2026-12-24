@@ -43,6 +43,7 @@ from app.llms.report_selector import (
 from app.orchestrator.aggregation import (VENDORS, Aggregation, _and, _records, find_aggregation, same_data, say_counts,
                                           say_figures, say_side_by_side, split_column)
 from app.orchestrator.entities import _CANONICAL_VENDORS, extract_entities_deterministic
+from app.orchestrator import result_filter
 from app.orchestrator.intent_understanding import IntentUnderstandingService
 from app.orchestrator.planner import PlanValidationError, default_orchestration_planner, unavailable_reason
 from app.orchestrator.query_normalizer import close_words, normalize_query
@@ -101,7 +102,7 @@ from src.settings.loader import load_business_rules, load_catalog_config, load_r
 from src.tools.data_extraction.aggregation import (BLANK, CannotCountError, ReportAggregator, count_non_null_by_column,
                                                    number_summary, side_by_side)
 from src.tools.data_extraction.retrieval import (MAX_FAILED_CIRCLES, NO_ANSWER_ERRORS, ContradictoryPaginationError, ReportRetrievalService, UnknownColumnError,
-                                                column_keys, joined_circles)
+                                                column_keys, joined_circles, saved_query)
 
 log = logging.getLogger(__name__)
 
@@ -133,10 +134,12 @@ _REPORT_ERRORS: list[tuple[type[Exception], ErrorCode, str]] = [
      "Please ask the NETIQ team to rerun the live check for it."),
     (NetIQClientError, ErrorCode.UNSUPPORTED_OPERATION, "I couldn't get '{name}' from NETIQ: the report call failed."),
 ]
+_STARTS_A_FILTER = re.compile(r"\s*(?:(?:show|give)\s+(?:me\s+)?)?(?:only|just|sirf|except|excluding|exclude|filter|where)\b",
+                              re.IGNORECASE)
 _REPORT_ERROR_TYPES = tuple(cls for cls, _, _ in _REPORT_ERRORS)
 # Keys in the request's filters that choose the report, or carry its column conditions ("next page"): they are not
 # NETIQ filters, so they are never sent as filters (the conditions go in NETIQ's own `columns`).
-_ROUTING_KEYS = {"report_id", "domain", "columns", "show_columns", "circles", "missing_circles", "group_total"}
+_ROUTING_KEYS = {"report_id", "domain", "columns", "show_columns", "circles", "missing_circles", "group_total", "followup_filter"}
 _PARTIAL_NOTE = ("Only part of the result is shown: the safety limit on rows was reached. "
                  "Export the result, or narrow the question (circle, vendor, date).")
 
@@ -1299,7 +1302,7 @@ class ChatService:
         vendor = (prev.applied_filters or {}).get("vendor")
         circle += f" (only {vendor})" if isinstance(vendor, str) else ""
         term = (prev.applied_filters or {}).get("followup_filter")
-        circle += f" (only rows containing '{term}')" if term else ""
+        circle += f" ({term})" if term else ""
         where = [describe(f) for f in (prev.applied_filters or {}).get("columns") or []]
         circle += f" where {' and '.join(where)}" if where else ""
         total = (prev.applied_filters or {}).get("group_total", prev.total_records)  # a count by vendor: every record
@@ -1332,7 +1335,7 @@ class ChatService:
         parts = [f"This answer comes from {report}" + (f" for circle {prev.circle}." if prev.circle else ".")]
         if about:
             parts.append(f"The report holds: {about}")
-        labels = {"followup_filter": "only rows containing", "missing_circles": "no answer from NETIQ for", "group_total": "records counted"}
+        labels = {"followup_filter": "filtered to", "missing_circles": "no answer from NETIQ for", "group_total": "records counted"}
         shown = [" and ".join(describe(f) for f in v) if k == "columns" else f"{labels.get(k, k)} {v}"
                  for k, v in prev.applied_filters.items() if k != "circle" and v]
         if shown:
@@ -1493,6 +1496,17 @@ class ChatService:
 
     async def process_chat(self, request: ChatRequest, user: UserContext) -> ChatResponse:
         """API first. A data question no NETIQ report could answer goes to the SQL Agent (read-only database)."""
+        request = request.model_copy(update={"session_id": request.session_id or f"session-{uuid.uuid4().hex[:10]}"})
+        refined = await self._refine_reply(request, user)  # "only Nokia", "hide vendor": cut the answer shown
+        if refined is not None:
+            return refined
+        split = result_filter.split_question(request.query)
+        if split:  # "ghost nodes in Bihar sorted by node name": fetch the data, then cut it
+            reply = await self._process_chat_api_first(request.model_copy(update={"query": split[0]}), user)
+            if reply.result_id and reply.table and reply.status == "SUCCESS":
+                cut = await self._refine_reply(request.model_copy(update={"query": split[1]}), user, asked=request.query)
+                if cut is not None:
+                    return cut
         reply = await self._process_chat_api_first(request, user)
         if not _wants_sql_fallback(reply, request.query):
             return reply
@@ -1553,6 +1567,9 @@ class ChatService:
                 "pagination": {**(request.pagination or {}), "page": page}})
             query = request.query
             q_lower = query.lower()
+        if page is not None and session_state.refined and session_state.refined[2] == session_state.last_result_id:
+            return self._selector_reply(request, session_id, t0, "NO_MATCH", "The filtered table is whole: there is no "
+                                        "next page. Say 'clear filters' for the full list.")
         if page is not None and session_state.last_aggregation:
             return self._selector_reply(request, session_id, t0, "NO_MATCH", "The last answer was a count, and its table is "
                                         "whole: there is no next page. Ask 'show me the records' for the list behind it.")
@@ -1606,7 +1623,7 @@ class ChatService:
                 agg = session_state.last_aggregation = replace(asked_agg, limit=agg.limit, ascending=agg.ascending, distinct=False)
             if session_state.last_report_id:  # "vendor wise": the last report, its circle and its conditions
                 kept = {k: v for k, v in session_state.last_filters.items()
-                        if k not in ("group_total", "missing_circles", "show_columns")}
+                        if k not in ("group_total", "missing_circles", "show_columns", "followup_filter")}
                 before = [kept["circle"]] if kept.get("circle") else list(kept.get("circles") or [])
                 if agg and agg.versus == ("circle",) and len(names_circle) == 1 and before and names_circle[0] not in before:
                     kept.pop("circle", None)
@@ -3247,6 +3264,139 @@ class ChatService:
             report_id=report_id, applied_filters=applied, warnings=warnings, limitations=warnings, mode=mode, structured_data=rows,
             execution_time_ms=int((time.perf_counter() - t0) * 1000),
         )
+
+    async def _all_rows(self, prev: Any, permitted_circles: list[str], request_id: str) -> list[dict[str, Any]]:
+        """Every record of a saved answer (it may hold only the first page), up to the retrieval limit. When NETIQ
+        can't give them, the rows already held; the caller says how many records were searched."""
+        if not prev.report_id or prev.total_records is None or prev.total_records <= len(prev.rows) \
+                or prev.total_records > self.retrieval.max_retrieval_records:  # too many to read: keep the shown rows
+            return prev.rows
+        filters = {k: v for k, v in prev.applied_filters.items() if k not in ("followup_filter", "show_columns")}
+        try:
+            query = saved_query(prev.report_id, prev.circle, filters, page=0, size=self.retrieval.max_page_size)
+            page = await self.retrieval.retrieve_bounded_dataset(
+                query=query, user_permitted_circles=permitted_circles, correlation_id=request_id)
+        except _REPORT_ERROR_TYPES as err:
+            log.warning("filter_full_read_failed", extra={"error_type": type(err).__name__})
+            return prev.rows
+        rows = list(page.data)
+        picked = prev.applied_filters.get("show_columns")
+        if picked:
+            rows = [{k: r.get(k) for k in picked} for r in rows]
+        return rows if len(rows) >= len(prev.rows) else prev.rows
+
+    async def _refine_reply(self, request: ChatRequest, user: UserContext, asked: str | None = None) -> ChatResponse | None:
+        """The follow-up as a filter on the answer shown (rows, columns, sort, first N), or None for any other question.
+        Follow-ups add up ("only Nokia", then "show only node name") until "clear filters" or a new question."""
+        t0 = time.perf_counter()
+        permitted_circles = list(user.permitted_circles)
+        if not permitted_circles and not user.is_admin:
+            return None
+        session_id = request.session_id
+        state = default_result_store.get_or_create_session(session_id, user.username)
+        if not state.last_result_id or state.last_aggregation is not None or (
+                state.messages and state.messages[-1]["content"].rstrip().endswith("?")):
+            return None
+        chained = state.refined is not None and state.refined[2] == state.last_result_id
+        base_id, spec_so_far = (state.refined[0], state.refined[1]) if chained else (
+            state.last_result_id, result_filter.Spec())
+        try:
+            prev = default_result_store.get_result(result_id=base_id, username=user.username,
+                                                   is_admin=user.is_admin, permitted_circles=permitted_circles)
+        except (ResultNotFoundError, ResultAccessDeniedError):
+            return None
+        picked_report = (request.filters or {}).get("report_id")
+        if not prev.rows or not prev.columns or (picked_report and picked_report != prev.report_id) \
+                or (request.circle and prev.circle and request.circle != prev.circle):
+            return None
+        circle_names = {c: circle_name(c) for c in CANONICAL_GEOGRAPHIC_CIRCLES}
+        columns = [(c.field, c.label) for c in prev.columns]
+        read = lambda rows: result_filter.parse(request.query, columns, rows,  # noqa: E731
+                                                circle_names=circle_names, vendors=_CANONICAL_VENDORS)
+        partial = prev.total_records is not None and prev.total_records > len(prev.rows)
+        rows = prev.rows
+        spec = read(rows)
+        if spec is None and partial and _STARTS_A_FILTER.match(request.query) and len(request.query.split()) <= 12:
+            # the value may be on a later page ("only Huawei"): read every record, then read the words again
+            rows = await self._all_rows(prev, permitted_circles, request.request_id)
+            spec = read(rows)
+        if spec is None or (spec.reset and not chained):
+            return None
+        # A circle, vendor or technology alone that NETIQ filters itself: the usual follow-up asks NETIQ again
+        only_rows = spec.conditions and not (spec.columns or spec.hidden or spec.sort or spec.limit)
+        if only_rows and len(spec.conditions) == 1 and len(spec.conditions[0].values) == 1 and not spec.conditions[0].negate:
+            cond, api = spec.conditions[0], (load_report_definition(prev.report_id) or {}).get("api") or {} \
+                if prev.report_id else {}
+            name = " ".join(cond.fields).lower()
+            if cond.op == "EQ" and (("circle" in name and cond.values[0] in circle_names)
+                                    or "technology" in name
+                                    or ("vendor" in name and api.get("vendor_filter") is True)):
+                return None
+        if partial and prev.total_records > self.retrieval.max_retrieval_records and spec.conditions \
+                and re.search(r"\b(where|whose|with)\b", request.query, re.IGNORECASE):
+            return None  # too many records to read here: the usual follow-up asks NETIQ to filter all of them
+        if rows is prev.rows and partial:
+            rows = await self._all_rows(prev, permitted_circles, request.request_id)
+
+        spec = result_filter.Spec() if spec.reset else spec_so_far.merge(spec)
+        fields = [f for f, _ in columns]
+        if any("vendor" in f.lower() for c in spec.conditions for f in c.fields) \
+                and not any(v for r in rows for k, v in r.items() if "vendor" in k.lower()):
+            return None  # the records hold no vendor: the usual follow-up says so
+        found, shown, matched = result_filter.apply(spec, rows, fields, circle_names)
+        labels = dict(columns)
+        said = result_filter.describe(spec, labels, circle_names)
+        by_field = {c.field: c for c in prev.columns}
+        table_columns = [by_field[f] for f in shown]
+        searched_all = not partial or len(rows) >= prev.total_records
+
+        new_filters = dict(prev.applied_filters)
+        if said:
+            new_filters["followup_filter"] = said
+        saved = default_result_store.save_result(
+            owner_username=user.username, report_id=prev.report_id, report_name=prev.report_name, circle=prev.circle,
+            domain=prev.domain, columns=table_columns, rows=found, sources=prev.sources, applied_filters=new_filters,
+            data_version=prev.data_version, data_as_of=prev.data_as_of, mode=prev.mode,
+            total_records=len(found) if searched_all else None)
+
+        name = prev.report_name or "the last answer"
+        if not said:
+            answer = f"Filters cleared. Here's {name} again: {len(found):,} record{'' if len(found) == 1 else 's'}."
+        elif spec.conditions:
+            answer = f"Filtered '{name}' for '{said}': {matched:,} matching record{'' if matched == 1 else 's'}."
+        else:
+            answer = f"Here's {name} ({said}): {len(found):,} record{'' if len(found) == 1 else 's'}."
+        if spec.conditions and spec.limit:
+            answer += f" Showing {len(found):,} of them."
+        if not searched_all:
+            answer += (f" This covers only the {len(rows):,} records shown; NETIQ has {prev.total_records:,} in all. "
+                       "Add a circle, date or column condition to your question to narrow it.")
+        answer += _missing(prev.applied_filters.get("missing_circles") or [])
+        question = asked or request.query
+        default_result_store.update_session(session_id=session_id, owner_username=user.username, user_question=question,
+                                            assistant_answer=answer, result_id=saved.result_id, filters=new_filters)
+        state.refined = (base_id if chained else self._keep_base(prev, rows, user), spec, saved.result_id)
+        return ChatResponse(
+            request_id=request.request_id, session_id=session_id, result_id=saved.result_id,
+            status="SUCCESS" if found else "EMPTY", intent="REPORT", agent="REPORT_AGENT", answer=answer,
+            metrics=[MetricCard(label="Filtered Records", value=len(found)),
+                     MetricCard(label="Records Searched", value=len(rows))],
+            table=TablePayload(columns=table_columns, rows=found, pagination=ReportPagination(
+                page=0, size=max(len(found), 1), returnedRecords=len(found), totalRecords=len(found), hasNext=False)),
+            sources=prev.sources, export=ExportInfo(available=True, resultId=saved.result_id, formats=["XLSX"]),
+            mode=prev.mode, structured_data=found, report_id=prev.report_id, applied_filters=new_filters,
+            execution_time_ms=int((time.perf_counter() - t0) * 1000),
+        )
+
+    def _keep_base(self, prev: Any, rows: list[dict[str, Any]], user: UserContext) -> str:
+        """The unfiltered answer the next follow-ups cut again, with every record read for it."""
+        if len(rows) <= len(prev.rows):
+            return prev.result_id
+        return default_result_store.save_result(
+            owner_username=user.username, report_id=prev.report_id, report_name=prev.report_name, circle=prev.circle,
+            domain=prev.domain, columns=prev.columns, rows=rows, sources=prev.sources,
+            applied_filters=prev.applied_filters, data_version=prev.data_version, data_as_of=prev.data_as_of,
+            mode=prev.mode, total_records=prev.total_records).result_id
 
     async def _handle_followup_filter(
         self,

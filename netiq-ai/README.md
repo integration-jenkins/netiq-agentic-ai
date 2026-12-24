@@ -1299,3 +1299,21 @@ Live check files: `scripts/verify_live_apis.py`, `src/schemas/metadata.py`, `con
   value no record has. If records come back, NETIQ ignores that column, and the chat says so and gives no count.
 - **Column filters use NETIQ's own column names.** On the cabinet and board reports the reply says `node_id`, but NETIQ's
   filter only knows `nodeId`. The wrong name was ignored without a warning.
+
+## Filtering an Answer in Plain Words
+
+After a report answer, ask for just the part you want. No AI model is used (`app/orchestrator/result_filter.py`).
+
+| Ask | What you get |
+|---|---|
+| `only Nokia`, `Nokia or Ericsson only`, `except Huawei` | Rows by vendor or any other column value |
+| `only Bihar and Delhi` | Rows of those circles |
+| `where vendor is not Nokia`, `node name contains PAT`, `capacity <= 200`, `where vendor is empty` | Rows by a condition |
+| `show only node id and vendor`, `hide circle column` | Only those columns |
+| `sort by node name desc`, `top 5 by capacity`, `first 10` | Ordered or shortened rows |
+| `clear filters` | The full answer again |
+
+- Follow-ups add up until you clear them or ask a new question. The Excel button exports what is shown.
+- A new question can say it too: `ghost nodes in Bihar sorted by node name`, `node id and vendor columns of MW node inventory in Bihar`.
+- Answers up to `max_retrieval_records` (1,000) are read in full before filtering. For bigger ones the answer says it covers only the records shown; add a circle, date or `where ...` condition so NETIQ filters all of them.
+- Words the filter doesn't fully understand are handled as a normal question.

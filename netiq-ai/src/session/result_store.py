@@ -59,6 +59,7 @@ class SessionConversationState:
     #                                                           the chat asks "RAN or MW?" and the next reply answers it
     last_dates: list[Any] = field(default_factory=list)  # the last date asked, for "this date"
     last_aggregation: Any = None  # what the last question counted ("by vendor"): "now for Kerala" and "top 3" keep it
+    refined: Any = None  # (unfiltered result_id, result_filter.Spec, the filtered result_id it gave)
     asked_report_for_date: bool = False  # the last answer was "Which report do you want for 20 Oct 2026?"
     last_page: int = 0  # the page the last report showed, for a typed "next page"
     messages: list[dict[str, str]] = field(default_factory=list)
