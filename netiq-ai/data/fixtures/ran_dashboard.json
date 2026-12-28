@@ -68,18 +68,237 @@
         },
         "status": "Excellent"
       }
+    },
+    "NMS_INVENTORY": {
+      "total": 4,
+      "kpis": [
+        {
+          "title": "Total Nms",
+          "value": "4",
+          "prevValue": "4",
+          "changePercent": "+0.00%",
+          "icon": "BarChart"
+        },
+        {
+          "title": "New Discovered Nms",
+          "value": "1",
+          "prevValue": "0",
+          "changePercent": "+0.00%",
+          "icon": "BarChart"
+        },
+        {
+          "title": "Updated Nms",
+          "value": "2",
+          "prevValue": "1",
+          "changePercent": "+0.00%",
+          "icon": "BarChart"
+        },
+        {
+          "title": "Deleted Nms",
+          "value": "0",
+          "prevValue": "0",
+          "changePercent": "+0.00%",
+          "icon": "BarChart"
+        }
+      ],
+      "health": {
+        "health": 75.0,
+        "details": {
+          "totalNms": 4,
+          "deletedNms": 0,
+          "notUpdatedNms": 1
+        },
+        "status": "Good"
+      }
     }
   },
   "auditSummary": [
     {
+      "name": "Missing Hardware",
+      "total": 900,
+      "consistent": 225
+    },
+    {
+      "name": "Nomenclature Issue",
+      "total": 310,
+      "consistent": 77
+    },
+    {
       "name": "GPS issue",
+      "total": 41,
+      "consistent": 10
+    },
+    {
+      "name": "Duplicate Node",
       "total": 12,
       "consistent": 3
+    },
+    {
+      "name": "Duplicate IP",
+      "total": 3,
+      "consistent": 0
+    },
+    {
+      "name": "2G Compliance",
+      "total": 2,
+      "consistent": 0
     }
   ],
   "nodeDistribution": {
     "BTS": 300,
     "ENODEB": 500,
     "GNODEB": 100
+  },
+  "auditInsight": {
+    "Missing Hardware": 900,
+    "Nomenclature Issue": 310,
+    "GPS issue": 41,
+    "Duplicate Node": 12,
+    "Duplicate IP": 3
+  },
+  "aiInference": {
+    "CORRECT_SITE": 300,
+    "SITE_BY_NODE": 40,
+    "SITE_BY_CELL": 20,
+    "PREDICTED_SITE": 30,
+    "AI_INFERRED": 30,
+    "CELL_ONLY": 10,
+    "TOTAL_NODES": 1200,
+    "CORRECT_NODES": 1140,
+    "NON_UNIFORM_NODES": 60,
+    "AI_PREDICTED_NODES": 60,
+    "PREDICTION_ACCURACY_NODE": 95,
+    "TOTAL_CELLS": 5000,
+    "CORRECT_CELLS": 4500,
+    "NON_UNIFORM_CELLS": 500,
+    "AI_PREDICTED_CELLS": 500,
+    "PREDICTION_ACCURACY_CELL": 90
+  },
+  "ipsummary": {
+    "2G": {
+      "issueSummary": {
+        "Nodes with Missing IPs": 1,
+        "Duplicate IPs": 2,
+        "Missing Gateway": 0,
+        "Missing VLAN": 2,
+        "Missing Core Details": 3
+      },
+      "planeSummary": [
+        {
+          "technology": "2G",
+          "planeTypeMapped": "ABIS IPs",
+          "totalCount": 100,
+          "percentage": 50.0
+        },
+        {
+          "technology": "2G",
+          "planeTypeMapped": "M Plane",
+          "totalCount": 100,
+          "percentage": 50.0
+        }
+      ]
+    },
+    "4G": {
+      "issueSummary": {
+        "Nodes with Missing IPs": 5,
+        "Duplicate IPs": 10,
+        "Missing Gateway": 0,
+        "Missing VLAN": 6,
+        "Missing Core Details": 7
+      },
+      "planeSummary": [
+        {
+          "technology": "4G",
+          "planeTypeMapped": "User Plane",
+          "totalCount": 500,
+          "percentage": 50.0
+        },
+        {
+          "technology": "4G",
+          "planeTypeMapped": "Control Plane",
+          "totalCount": 500,
+          "percentage": 50.0
+        },
+        {
+          "technology": "4G",
+          "planeTypeMapped": "M Plane",
+          "totalCount": 500,
+          "percentage": 50.0
+        }
+      ]
+    },
+    "5G": {
+      "issueSummary": {
+        "Nodes with Missing IPs": 3,
+        "Duplicate IPs": 6,
+        "Missing Gateway": 0,
+        "Missing VLAN": 4,
+        "Missing Core Details": 5
+      },
+      "planeSummary": [
+        {
+          "technology": "5G",
+          "planeTypeMapped": "User Plane",
+          "totalCount": 300,
+          "percentage": 50.0
+        },
+        {
+          "technology": "5G",
+          "planeTypeMapped": "Control Plane",
+          "totalCount": 300,
+          "percentage": 50.0
+        },
+        {
+          "technology": "5G",
+          "planeTypeMapped": "M Plane",
+          "totalCount": 300,
+          "percentage": 50.0
+        }
+      ]
+    }
+  },
+  "cellDistribution": {
+    "2G": {
+      "FDD": 900
+    },
+    "4G": {
+      "FDD": 2500,
+      "TDD": 800
+    },
+    "5G": {
+      "TDD": 800
+    }
+  },
+  "nodeChangeSummary": {
+    "BTS": {
+      "nodeType": "BTS",
+      "totalNodes": 300,
+      "changedVsPrevious": 6,
+      "technologyChange": 1,
+      "idChange": 2,
+      "nameChange": 3,
+      "stable": 294,
+      "technologyChangeApplicable": true
+    },
+    "ENODEB": {
+      "nodeType": "ENODEB",
+      "totalNodes": 500,
+      "changedVsPrevious": 12,
+      "technologyChange": 2,
+      "idChange": 4,
+      "nameChange": 6,
+      "stable": 488,
+      "technologyChangeApplicable": true
+    }
+  },
+  "cellChangeSummary": {
+    "CELL 4G": {
+      "cellType": "4G",
+      "totalCells": 3300,
+      "changedVsPrevious": 30,
+      "cellIdChange": 10,
+      "cellNameChange": 20,
+      "stable": 3270
+    }
   }
 }

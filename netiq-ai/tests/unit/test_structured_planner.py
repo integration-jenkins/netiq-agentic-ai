@@ -182,13 +182,13 @@ def test_sql_step_rejected_even_for_admin_when_sql_is_off(monkeypatch):
         OrchestrationPlanner().validate_plan(_one_step(report_id=None, tool="sql_retrieval"), user=admin)
 
 
-@pytest.mark.parametrize("report_id, reason", [
-    ("AI_SITE_INFERENCE", "no API"),
-    ("MW_CONFIGURATION_VALIDATION", "not finished"),  # the stitching report is set up (18 Dec)
-])
-def test_report_that_cannot_be_called_is_rejected(report_id, reason):
-    with pytest.raises(PlanValidationError, match=reason):
-        OrchestrationPlanner().validate_plan(_one_step(report_id))
+def test_report_that_cannot_be_called_is_rejected(monkeypatch):
+    from app.orchestrator import planner as planner_module
+    with pytest.raises(PlanValidationError, match="not finished"):  # the stitching report is set up (18 Dec)
+        OrchestrationPlanner().validate_plan(_one_step("MW_CONFIGURATION_VALIDATION"))
+    monkeypatch.setattr(planner_module, "load_report_definition", lambda _: {"api": None})  # every report has an API since 24 Dec
+    with pytest.raises(PlanValidationError, match="doesn't offer this report"):
+        OrchestrationPlanner().validate_plan(_one_step())
 
 
 def test_api_not_on_the_allowed_list_is_a_security_error(monkeypatch):

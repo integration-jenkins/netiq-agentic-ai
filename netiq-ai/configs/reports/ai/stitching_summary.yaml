@@ -31,6 +31,8 @@ api:
   controller: see source_evidence
   param_names:
     circle: circles
+    minConfidenceScore: minScore
+    maxConfidenceScore: maxScore
   vendor_filter: false
 columns:
 - ui_column_id: totalSites
@@ -58,91 +60,91 @@ columns:
   data_type: null
   verification_status: SOURCE_DERIVED
 - ui_column_id: errorCount
-  ui_header: Error Count
+  ui_header: Errors
   dto_accessor: errorCount
   db_column_name: null
   data_type: null
   verification_status: SOURCE_DERIVED
 - ui_column_id: stitchedPct
-  ui_header: Stitched Pct
+  ui_header: Stitch %
   dto_accessor: stitchedPct
   db_column_name: null
   data_type: null
   verification_status: SOURCE_DERIVED
 - ui_column_id: partialPct
-  ui_header: Partial Pct
+  ui_header: Partial %
   dto_accessor: partialPct
   db_column_name: null
   data_type: null
   verification_status: SOURCE_DERIVED
 - ui_column_id: unresolvedPct
-  ui_header: Unresolved Pct
+  ui_header: Unresolved %
   dto_accessor: unresolvedPct
   db_column_name: null
   data_type: null
   verification_status: SOURCE_DERIVED
 - ui_column_id: aiSuggested
-  ui_header: Ai Suggested
+  ui_header: Suggested
   dto_accessor: aiSuggested
   db_column_name: null
   data_type: null
   verification_status: SOURCE_DERIVED
 - ui_column_id: aiSuggestedPct
-  ui_header: Ai Suggested Pct
+  ui_header: Suggested %
   dto_accessor: aiSuggestedPct
   db_column_name: null
   data_type: null
   verification_status: SOURCE_DERIVED
 - ui_column_id: avgConfidence
-  ui_header: Avg Confidence
+  ui_header: Average Confidence
   dto_accessor: avgConfidence
   db_column_name: null
   data_type: null
   verification_status: SOURCE_DERIVED
 - ui_column_id: sites4g
-  ui_header: Sites4G
+  ui_header: 4G Sites
   dto_accessor: sites4g
   db_column_name: null
   data_type: null
   verification_status: SOURCE_DERIVED
 - ui_column_id: sites5g
-  ui_header: Sites5G
+  ui_header: 5G Sites
   dto_accessor: sites5g
   db_column_name: null
   data_type: null
   verification_status: SOURCE_DERIVED
 - ui_column_id: sites2g
-  ui_header: Sites2G
+  ui_header: 2G Sites
   dto_accessor: sites2g
   db_column_name: null
   data_type: null
   verification_status: SOURCE_DERIVED
 - ui_column_id: cplaneServices
-  ui_header: Cplane Services
+  ui_header: Control Plane Services
   dto_accessor: cplaneServices
   db_column_name: null
   data_type: null
   verification_status: SOURCE_DERIVED
 - ui_column_id: uplaneServices
-  ui_header: Uplane Services
+  ui_header: User Plane Services
   dto_accessor: uplaneServices
   db_column_name: null
   data_type: null
   verification_status: SOURCE_DERIVED
 - ui_column_id: mwLinks
-  ui_header: Mw Links
+  ui_header: MW Links
   dto_accessor: mwLinks
   db_column_name: null
   data_type: null
   verification_status: SOURCE_DERIVED
 - ui_column_id: ubrLinks
-  ui_header: Ubr Links
+  ui_header: UBR Links
   dto_accessor: ubrLinks
   db_column_name: null
   data_type: null
   verification_status: SOURCE_DERIVED
 - ui_column_id: ftthLinks
-  ui_header: Ftth Links
+  ui_header: Fiber Links
   dto_accessor: ftthLinks
   db_column_name: null
   data_type: null
@@ -154,12 +156,56 @@ columns:
   data_type: null
   verification_status: SOURCE_DERIVED
 - ui_column_id: totalRecords
-  ui_header: Total Records
+  ui_header: Hops
   dto_accessor: totalRecords
   db_column_name: null
   data_type: null
   verification_status: SOURCE_DERIVED
+- ui_column_id: abisServices
+  ui_header: Abis Services
+  dto_accessor: abisServices
+  db_column_name: null
+  data_type: null
+  verification_status: SOURCE_DERIVED
+  optional: true
+- ui_column_id: cplaneConfidence
+  ui_header: Control Plane Confidence
+  dto_accessor: cplaneConfidence
+  db_column_name: null
+  data_type: null
+  verification_status: SOURCE_DERIVED
+  optional: true
+- ui_column_id: uplaneConfidence
+  ui_header: User Plane Confidence
+  dto_accessor: uplaneConfidence
+  db_column_name: null
+  data_type: null
+  verification_status: SOURCE_DERIVED
+  optional: true
+- ui_column_id: abisConfidence
+  ui_header: Abis Confidence
+  dto_accessor: abisConfidence
+  db_column_name: null
+  data_type: null
+  verification_status: SOURCE_DERIVED
+  optional: true
 filters:
+- name: stitchingStatus
+  type: string
+  required: false
+  guidance: NETIQ stitching status
+- name: planeType
+  type: string
+  required: false
+  guidance: NETIQ plane (UPLANE, CPLANE, ABIS)
+- name: minConfidenceScore
+  type: string
+  required: false
+  guidance: NETIQ confidence score, lowest (0-100)
+- name: maxConfidenceScore
+  type: string
+  required: false
+  guidance: NETIQ confidence score, highest (0-100)
 - name: circle
   type: string
   required: false
@@ -184,5 +230,10 @@ response_mapping:
   data_as_of_path: null
   field_aliases: {}
   only_listed_columns: true
+  nested_fields:  # NETIQ sends these inside other fields of the summary
+    abisServices: byPlane.ABIS
+    cplaneConfidence: planeAvgConf.CPLANE
+    uplaneConfidence: planeAvgConf.UPLANE
+    abisConfidence: planeAvgConf.ABIS
 circle_scope: server_side
 empty_result_message: No Data Found!!

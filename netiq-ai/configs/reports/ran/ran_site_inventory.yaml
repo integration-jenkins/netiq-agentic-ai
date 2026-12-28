@@ -91,7 +91,7 @@ columns:
   data_type: null
   verification_status: SOURCE_DERIVED
 - ui_column_id: createdDate
-  ui_header: Insert Date
+  ui_header: INSERT Date
   dto_accessor: createdDate
   db_column_name: null
   data_type: TIMESTAMP

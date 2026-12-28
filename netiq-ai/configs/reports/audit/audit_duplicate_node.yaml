@@ -71,7 +71,7 @@ columns:
   data_type: null
   verification_status: SOURCE_DERIVED
 - ui_column_id: siteId
-  ui_header: Site ID
+  ui_header: Site Id
   dto_accessor: siteId
   db_column_name: null
   data_type: null
@@ -89,19 +89,19 @@ columns:
   data_type: null
   verification_status: SOURCE_DERIVED
 - ui_column_id: emsName
-  ui_header: EMS Name
+  ui_header: EMS NAME
   dto_accessor: emsName
   db_column_name: null
   data_type: null
   verification_status: SOURCE_DERIVED
 - ui_column_id: insertDate
-  ui_header: Insert Date
+  ui_header: INSERT DATE
   dto_accessor: insertDate
   db_column_name: null
   data_type: TIMESTAMP
   verification_status: SOURCE_DERIVED
 - ui_column_id: lastUpdatedDate
-  ui_header: Last Updated
+  ui_header: LAST UPDATED
   dto_accessor: lastUpdatedDate
   db_column_name: null
   data_type: TIMESTAMP

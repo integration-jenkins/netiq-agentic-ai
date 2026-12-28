@@ -1,0 +1,29 @@
+{
+  "byLinkType": [
+    {
+      "linkType": "MW Radio Link",
+      "count": 500,
+      "percentage": 50.0
+    },
+    {
+      "linkType": "Internal (RAN→MW)",
+      "count": 300,
+      "percentage": 30.0
+    },
+    {
+      "linkType": "L2 Circuit",
+      "count": 120,
+      "percentage": 12.0
+    },
+    {
+      "linkType": "L3 Circuit",
+      "count": 60,
+      "percentage": 6.0
+    },
+    {
+      "linkType": "Unresolved",
+      "count": 20,
+      "percentage": 2.0
+    }
+  ]
+}

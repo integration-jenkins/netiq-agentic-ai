@@ -1,0 +1,165 @@
+id: STITCHING_CIRCLE_STATS
+name: Stitching - Circle Wise
+description: "Stitching of every circle: total sites, stitched, partial and unresolved, by technology and plane."
+domain: Stitching
+report_code: stitching-circle-stats
+file_path: configs/reports/ai/stitching_circle_stats.yaml
+source_provenance:
+  worksheet: null
+  row_number: null
+  source_evidence: GET /api/v1/stitching/circle-stats (NETIQ Java, StitchingController.java; CircleStatsDto)
+  notes: "One part of NETIQ's Stitching page (24 Dec). A circle without stitching data is not in the reply. NETIQ leaves Suggested out: total sites minus the other three."
+verification:
+  report_identity: SOURCE_DERIVED
+  api_method_path: SOURCE_DERIVED
+  field_mapping: SOURCE_DERIVED
+  request_parameters: SOURCE_DERIVED
+  response_schema: UNVERIFIED
+  pagination: UNVERIFIED
+  business_rules: UNVERIFIED
+  authorization: UNVERIFIED
+api:
+  method: GET
+  path: /api/v1/stitching/circle-stats
+  path_template: /api/v1/stitching/circle-stats
+  request_dto: Query parameters
+  paged: false
+  page_size: 50
+  read_only: true
+  production_eligible: false
+  verification_status: UNVERIFIED
+  controller: StitchingController.java
+  param_names:
+    circle: circles
+  vendor_filter: false
+columns:
+- ui_column_id: circle
+  ui_header: Circle
+  dto_accessor: circleCode
+  db_column_name: null
+  data_type: null
+  verification_status: SOURCE_DERIVED
+- ui_column_id: totalSites
+  ui_header: Total Sites
+  dto_accessor: totalSites
+  db_column_name: null
+  data_type: null
+  verification_status: SOURCE_DERIVED
+- ui_column_id: stitched
+  ui_header: Stitched
+  dto_accessor: stitched
+  db_column_name: null
+  data_type: null
+  verification_status: SOURCE_DERIVED
+- ui_column_id: suggested
+  ui_header: Suggested
+  dto_accessor: suggested
+  db_column_name: null
+  data_type: null
+  optional: true
+  verification_status: SOURCE_DERIVED
+- ui_column_id: partial
+  ui_header: Partial
+  dto_accessor: partial
+  db_column_name: null
+  data_type: null
+  verification_status: SOURCE_DERIVED
+- ui_column_id: unresolved
+  ui_header: Unresolved
+  dto_accessor: unresolved
+  db_column_name: null
+  data_type: null
+  verification_status: SOURCE_DERIVED
+- ui_column_id: stitchedPct
+  ui_header: Stitch %
+  dto_accessor: stitchedPct
+  db_column_name: null
+  data_type: null
+  verification_status: SOURCE_DERIVED
+- ui_column_id: errorCount
+  ui_header: Errors
+  dto_accessor: errorCount
+  db_column_name: null
+  data_type: null
+  verification_status: SOURCE_DERIVED
+- ui_column_id: sites4g
+  ui_header: 4G Sites
+  dto_accessor: sites4g
+  db_column_name: null
+  data_type: null
+  verification_status: SOURCE_DERIVED
+- ui_column_id: sites5g
+  ui_header: 5G Sites
+  dto_accessor: sites5g
+  db_column_name: null
+  data_type: null
+  verification_status: SOURCE_DERIVED
+- ui_column_id: sites2g
+  ui_header: 2G Sites
+  dto_accessor: sites2g
+  db_column_name: null
+  data_type: null
+  verification_status: SOURCE_DERIVED
+- ui_column_id: stitched4g
+  ui_header: Stitched 4G Sites
+  dto_accessor: stitched4g
+  db_column_name: null
+  data_type: null
+  verification_status: SOURCE_DERIVED
+- ui_column_id: stitched5g
+  ui_header: Stitched 5G Sites
+  dto_accessor: stitched5g
+  db_column_name: null
+  data_type: null
+  verification_status: SOURCE_DERIVED
+- ui_column_id: cplaneStitched
+  ui_header: Control Plane Stitched
+  dto_accessor: cplaneStitched
+  db_column_name: null
+  data_type: null
+  verification_status: SOURCE_DERIVED
+- ui_column_id: uplaneStitched
+  ui_header: User Plane Stitched
+  dto_accessor: uplaneStitched
+  db_column_name: null
+  data_type: null
+  verification_status: SOURCE_DERIVED
+- ui_column_id: cplanePartial
+  ui_header: Control Plane Partial
+  dto_accessor: cplanePartial
+  db_column_name: null
+  data_type: null
+  verification_status: SOURCE_DERIVED
+- ui_column_id: uplanePartial
+  ui_header: User Plane Partial
+  dto_accessor: uplanePartial
+  db_column_name: null
+  data_type: null
+  verification_status: SOURCE_DERIVED
+filters:
+- name: circle
+  type: string
+  required: false
+  guidance: Server-side circle scope
+- name: technology
+  type: string
+  required: false
+  guidance: Technology (2G, 4G, 5G)
+- name: planeType
+  type: string
+  required: false
+  guidance: NETIQ plane (UPLANE, CPLANE, ABIS)
+response_mapping:
+  rows_path: .
+  total_path: pagination.totalRecords
+  page_path: pagination.page
+  size_path: pagination.size
+  has_next_path: hasNext
+  status_path: success
+  error_path: message
+  data_version_path: null
+  data_as_of_path: null
+  field_aliases: 
+    circleCode: circle
+circle_scope: server_side
+empty_result_message: No Data Found!!

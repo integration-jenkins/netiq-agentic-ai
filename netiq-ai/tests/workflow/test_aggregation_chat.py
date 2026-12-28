@@ -105,9 +105,9 @@ async def test_circles_add_up_to_netiq_s_own_total():
 @pytest.mark.anyio
 async def test_different_values_are_counted():
     reply, _ = await _chat("how many different vendors are in MW nodes")
-    assert "3 different" in reply.answer and "Ceragon" in reply.answer
+    assert "3 vendors: Ceragon" in reply.answer
     reply, _ = await _chat("which vendors are deployed in MW nodes in Gujarat, and what is the share of each?")
-    assert "3 different" in reply.answer and "71.4%" in reply.answer
+    assert "3 vendors: " in reply.answer and "71.4%" in reply.answer
     reply, _ = await _chat("how many circles have ghost nodes")
     assert "3 different" in reply.answer
 
@@ -242,7 +242,7 @@ async def test_average_and_top_records():
     ("node id wise MW nodes", "too many different Node ID values"),
     ("top 5 vendors by hop capacity of MW capacity hops", "number of records"),
     ("top 10", "Top 10 of what"),
-    ("vendor wise RAN dashboard", "ready-made"),
+    ("band wise RAN dashboard", "ready-made"),
 ])
 async def test_what_cannot_be_counted_is_said_without_a_number(question, says):
     reply, _ = await _chat(question)

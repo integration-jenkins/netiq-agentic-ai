@@ -205,8 +205,8 @@ def test_fallback_answer_when_the_llm_fails_does_not_name_documents(monkeypatch)
     monkeypatch.setattr(chat_service.default_knowledge_agent, "answer_question", llm_down)
     data = client.post("/v1/chat", json={"sessionId": "test-sess-know-4",
                                          "question": "Where can I find every figure with its click path?"}).json()
-    # Not a success: the user is told the AI model is down and sees the best passage instead.
-    assert data["status"] == "ERROR" and data["answer"].startswith("The AI model is not responding")
+    # Not a success: the user is told there is no full answer now and sees the best passage instead.
+    assert data["status"] == "ERROR" and data["answer"].startswith("I can't write a full answer right now")
     assert data["answer"].endswith("Every numbered figure is listed with its click-path.")
     assert FIGURE_DOC_ID not in data["answer"] and [s["docId"] for s in data["sources"]] == [FIGURE_DOC_ID]
 

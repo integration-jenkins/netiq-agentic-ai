@@ -326,7 +326,8 @@ def say_counts(agg: Aggregation, title: str, header: str, counts: pd.DataFrame, 
                   f"{_listed(table.to_dict('records'), name)}. All together: {_records(total)}.")
     else:
         table, rows = shares, [r for r in rows if r["recordCount"]]
-        answer = (f"{title} has {len(rows)} different {header} value{'' if len(rows) == 1 else 's'}: {_listed(rows, name)}. "
+        kinds = f"vendor{'' if len(rows) == 1 else 's'}" if header == "Vendor" else f"different {header} value{'' if len(rows) == 1 else 's'}"
+        answer = (f"{title} has {len(rows)} {kinds}: {_listed(rows, name)}. "
                   f"All together: {_records(total)}." if agg.distinct else
                   f"{title}, by {header}: {_listed(rows, name)}. All together: {_records(total)}.")
         answer += f" {_and(nothing, 5)} {'has' if len(nothing) == 1 else 'have'} none." if nothing else ""

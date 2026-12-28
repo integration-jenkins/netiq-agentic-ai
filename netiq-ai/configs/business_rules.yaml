@@ -664,13 +664,13 @@ business_rules:
     [siteIdPred], Remark [remark], Circle [circle], Vendor [vendor]. Dashboard tile ''AI Inferred Sites'': GET /api/dashboard/RAN.'
   fetch_status: api_not_allowed
   based_on: NETIQ code (AI Inference dashboard)
-  gap: Two NETIQ labels (Predicted Site and AI Inferred) use the same remark, so they are counted together. NETIQ has
-    an API for this list, but it is not on our allowed list.
+  gap: Two NETIQ labels (Predicted Site and AI Inferred) use the same remark, so they are counted together. The count
+    comes from the RAN dashboard; the list of these sites is not connected yet.
   gap_types:
   - agent_cannot_fetch_yet
   - two_meanings
-  ai_does_for_now: Until then, say the assistant cannot get this number yet and point to the NETIQ screen that shows
-    it. Once allowed, count both labels (Predicted Site and AI Inferred) together, as NETIQ does.
+  ai_does_for_now: Say the assistant cannot get the list of these sites yet and point to the NETIQ screen that shows it.
+    The count comes from the RAN dashboard's AI Inference card.
   who_can_close: our_team
   questions:
   - Q10

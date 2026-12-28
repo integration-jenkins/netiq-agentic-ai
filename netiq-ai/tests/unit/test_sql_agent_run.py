@@ -123,7 +123,7 @@ async def test_no_rows_says_so_and_invents_nothing(live_on):
     oracle = _Oracle(columns=("CELL_NAME",), rows=[])
     res = await SQLAgent().run("List 4G cells in Delhi", user_context=DL_USER, connect=lambda: oracle)
     assert res.execution_status == "EXECUTED" and res.rows == []
-    assert res.answer == "NETIQ's database has no matching records for this in Delhi."  # the circle searched
+    assert res.answer == "I found no matching records for this in Delhi."  # the circle searched
 
 
 @pytest.mark.anyio
@@ -348,3 +348,105 @@ async def test_without_a_question_reading_the_circle_and_the_top_n_come_from_the
     res = await SQLAgent(llm_client=_Model()).generate(question, user_context=PAN)
     assert res.query_plan.effective_circle_scope == (circle,) and res.query_plan.requested_limit == limit
     assert circle in res.bind_parameters.values() and f"FETCH FIRST {limit} ROWS ONLY" in res.final_sql
+
+
+# 26 Dec: "Show me the degraded microwave links in Punjab" lost "degraded": the rules listed every MW link as SUCCESS, and
+# "Nokia and Ericsson nodes" counted Nokia only. The rules may now answer only when they read every word.
+PB = UserContext(username="pb", roles=["analyst"], permitted_circles=["PB"])
+ANY_SQL = "SELECT COUNT(*) FROM NODE_DATA n WHERE n.CIRCLE = 'PB' FETCH FIRST 1 ROWS ONLY"
+
+
+@pytest.mark.parametrize("question", [
+    "How many Ceragon MW nodes in Punjab?",  # a vendor the rules don't know
+    "How many outdoor sites in Punjab?",
+    "List decommissioned nodes in Punjab",
+    "How many ghost eNodeB nodes in Punjab?",  # NODE_TYPE holds one value: the rules can't ask for both
+])
+@pytest.mark.anyio
+async def test_a_word_the_rules_dont_read_goes_to_the_model(question):
+    model = _Model(ANY_SQL, ANY_SQL)
+    res = await SQLAgent(llm_client=model).generate(question, user_context=PB)
+    assert res.generation_path == "LLM" and model.requests
+
+
+# The model drops words too: its SQL for "Ceragon MW nodes" counted every MW node, and that count was shown as the answer
+@pytest.mark.parametrize("question, sql", [
+    ("How many Ceragon MW nodes in Punjab?", "SELECT COUNT(*) FROM NODE_MW_DATA n WHERE n.CIRCLE = 'PB' FETCH FIRST 1 ROWS ONLY"),
+    ("How many 4G cells in Punjab are from Nokia?", "SELECT COUNT(*) FROM CELL4G_DATA c WHERE c.CIRCLE = 'PB' FETCH FIRST 1 ROWS ONLY"),
+    ("How many sites in Punjab have 5G?", "SELECT COUNT(*) FROM SITE_DATA s WHERE s.CIRCLE = 'PB' FETCH FIRST 1 ROWS ONLY"),
+    ("How many 4G cells are on site 42326_PB?", "SELECT COUNT(*) FROM CELL4G_DATA c WHERE c.CIRCLE = 'PB' FETCH FIRST 1 ROWS ONLY"),
+    # the real model's two mistakes for one question: "down" left out, and a vendor nobody asked for
+    ("List RAN nodes in Punjab that are down", "SELECT n.NODE_ID FROM NODE_DATA n WHERE n.CIRCLE = 'PB' FETCH FIRST 9 ROWS ONLY"),
+    ("List RAN nodes in Punjab with a single board",
+     "SELECT n.NODE_ID FROM NODE_DATA n WHERE n.CIRCLE = 'PB' AND n.VENDOR = 'NOKIA' FETCH FIRST 9 ROWS ONLY"),
+])
+@pytest.mark.anyio
+async def test_model_sql_that_leaves_out_a_word_of_the_question_is_not_used(question, sql):
+    res = await SQLAgent(llm_client=_Model(sql)).generate(question, user_context=PB)
+    assert res.status == SQLGenerationStatus.INSUFFICIENT_SCHEMA and res.final_sql is None
+
+
+@pytest.mark.anyio
+async def test_a_row_filter_that_can_never_be_true_goes_back_to_the_model():
+    """The real model wrote AND for OR in NETIQ's "not deleted" filter: the count is then always 0."""
+    never = "SELECT COUNT(*) FROM CELL4G_DATA c WHERE c.STATUS IS NULL AND c.STATUS <> 'DELETE' AND c.IS_ACTIVE = 0 FETCH FIRST 1 ROWS ONLY"
+    model = _Model(never, never.replace("c.STATUS IS NULL AND c.STATUS <> 'DELETE'", "(c.STATUS IS NULL OR c.STATUS <> 'DELETE')"))
+    res = await SQLAgent(llm_client=model).generate("How many 4G cells in Punjab are inactive?", user_context=PB)
+    assert res.status == SQLGenerationStatus.SUCCESS and res.repair_attempts == 1 and "IS NULL OR" in res.final_sql
+
+
+@pytest.mark.parametrize("question, sql", [
+    ("How many Ceragon MW nodes in Punjab?",
+     "SELECT COUNT(*) FROM NODE_MW_DATA n WHERE n.CIRCLE = 'PB' AND n.VENDOR = 'CERAGON' FETCH FIRST 1 ROWS ONLY"),
+    ("How many MW links in Punjab have more than 400 capacity?",  # "more than" and "capacity": the model knows these
+     "SELECT COUNT(*) FROM VW_MW_TR_LINK_REPORT v WHERE v.CIRCLE = 'PB' AND v.HOP_CAPACITY > 400 FETCH FIRST 1 ROWS ONLY"),
+    ("How many 4G cells in Punjab are down?",
+     "SELECT COUNT(*) FROM CELL4G_DATA c WHERE c.CIRCLE = 'PB' AND c.IS_ACTIVE = 0 FETCH FIRST 1 ROWS ONLY"),
+    ("List MW nodes in Punjab sorted by node name",
+     "SELECT n.NODE_NAME FROM NODE_MW_DATA n WHERE n.CIRCLE = 'PB' ORDER BY n.NODE_NAME FETCH FIRST 10 ROWS ONLY"),
+])
+@pytest.mark.anyio
+async def test_model_sql_that_holds_every_word_is_used(question, sql):
+    res = await SQLAgent(llm_client=_Model(sql)).generate(question, user_context=PB)
+    assert res.status == SQLGenerationStatus.SUCCESS and res.generation_path == "LLM"
+
+
+@pytest.mark.parametrize("question", [
+    "Show me the degraded microwave links in Punjab.",
+    "How many congested MW links in Punjab?",
+    "Show me all sites in Punjab where the microwave link is degraded.",  # the model invented LINK_TYPE = 'DEGRADED'
+])
+@pytest.mark.anyio
+async def test_a_link_state_netiq_doesnt_hold_gives_no_sql(question):
+    model = _Model()
+    res = await SQLAgent(llm_client=model).generate(question, user_context=PB)
+    assert res.status == SQLGenerationStatus.UNSUPPORTED and res.final_sql is None and model.requests == []
+
+
+@pytest.mark.parametrize("question, column, values", [
+    ("How many Nokia and Ericsson nodes in Punjab?", "VENDOR", {"NOKIA", "ERICSSON"}),
+    ("How many eNodeB and gNodeB nodes in Punjab?", "NODE_TYPE", {"ENODEB", "GNODEB"}),
+])
+@pytest.mark.anyio
+async def test_two_vendors_or_node_types_are_both_counted_each_with_its_own_number(question, column, values):
+    res = await SQLAgent(llm_client=_Model()).generate(question, user_context=PB)
+    assert res.generation_path == "DETERMINISTIC" and values <= set(res.bind_parameters.values())
+    assert f"GROUP BY t1.{column}" in res.final_sql
+
+
+@pytest.mark.anyio
+async def test_a_list_of_two_vendors_has_both():
+    res = await SQLAgent(llm_client=_Model()).generate("List Nokia and Ericsson nodes in Punjab", user_context=PB)
+    assert {"NOKIA", "ERICSSON"} <= set(res.bind_parameters.values()) and "GROUP BY" not in res.final_sql
+
+
+@pytest.mark.parametrize("question", [
+    "How many nodes are there in Punjab?", "Show me all the sites in Punjab circle", "please list MW links in Punjab",
+    "Punjab me kitne 4G cells hai", "Total number of Nokia nodes in PB", "Can you give me the count of 5G cells for Punjab?",
+    "which vendor has the most nodes in Punjab", "Top 3 vendors by node count in Punjab", "Count MW nodes vendor wise in Punjab",
+    "What is the total count of eNodeBs present in Punjab right now?", "4G cells with missing TAC in Punjab",
+])
+@pytest.mark.anyio
+async def test_everyday_wording_stays_on_the_rules(question):
+    res = await SQLAgent(llm_client=_Model()).generate(question, user_context=PB)
+    assert res.generation_path == "DETERMINISTIC", question

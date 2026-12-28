@@ -621,7 +621,7 @@ Files: `configs/business_rules.yaml`, `src/schemas/business_rules.py` (new), `sr
 - **Honest report choice.** The chatbot picks a report by matching the words of the question against each report's name and a few column words. Rare words count more.
   - When two reports fit equally well, it asks which one the user means.
   - When no report fits, it says so. There is no "default" report any more.
-  - Some reports can't be fetched yet: the AI inference reports have no NETIQ API, and our stitching setup is not finished. For these, the reply is "I can't get this yet", with the reason.
+  - Some reports can't be fetched yet. For these, the reply is "I can't get this yet", with the reason.
 - **Every call is checked before it is made.** The chatbot writes a small plan and checks that:
   - the report exists;
   - its exact NETIQ API is on the allowed list;
@@ -1316,4 +1316,201 @@ After a report answer, ask for just the part you want. No AI model is used (`app
 - Follow-ups add up until you clear them or ask a new question. The Excel button exports what is shown.
 - A new question can say it too: `ghost nodes in Bihar sorted by node name`, `node id and vendor columns of MW node inventory in Bihar`.
 - Answers up to `max_retrieval_records` (1,000) are read in full before filtering. For bigger ones the answer says it covers only the records shown; add a circle, date or `where ...` condition so NETIQ filters all of them.
+- **Bigger reports, one condition (24 Dec):** `only enodeb` or `where node type is enodeb` after the RAN site report now asks NETIQ again, so all records are filtered and not only the 50 on the screen. This works for the columns NETIQ can filter by. If you hid columns or sorted first, the filter still covers only the records shown, and the answer says so.
+- **On the Stitching page and its report (24 Dec):** `only partial`, `only 5G` and `only control plane` are asked of NETIQ too. After a stitching summary, `only 5G` gives the 5G figures.
+- `column names` after a report lists its columns, and `next page` works again after `clear filters`.
 - Words the filter doesn't fully understand are handled as a normal question.
+
+## Dashboard Figures, Also Circle by Circle (23 Dec)
+
+- **The chat now gives the dashboard figure you ask for.** NETIQ's RAN and Txn dashboards hold about 56 ready-made
+  figures. "Total NMS count of RAN dashboard" used to answer "There are 56 records", which is only how many figures there
+  are. It now gives the Total NMS figure, with the previous value and the change.
+- **The names on NETIQ's cards work:** NMS Discovery, Site Discovery, Node Discovery, Cell Discovery, Transmission Discovery
+  and Hardware Discovery. "RAN NMS discovery count of BR circle" shows that card: total, new, updated and deleted NMS.
+- **Circle by circle:** "circle wise NMS discovery count of RAN dashboard" gives one row per circle. "Circle wise discovery
+  counts on both RAN and TXN dashboards" sets both side by side. The chat asks NETIQ for each circle's own dashboard, and
+  says so if NETIQ's figure for all circles is different from their sum.
+- **Follow-ups keep the figure:** "now for Gujarat", "circle wise", "for all circles", "same for the Txn dashboard".
+- **"For all circles" after an answer for one circle** shows the same report for all circles. It used to list the names of
+  NETIQ's circles.
+- **Good to know:** NETIQ refreshes its dashboards after each data load, so a figure can differ a little from a report's
+  live total. The RAN dashboard can be shown for one vendor ("Nokia NMS count on RAN dashboard"), the Txn dashboard can't.
+  A dashboard can't be limited to a date; the chat says so.
+- The code is in `app/orchestrator/dashboard.py`.
+
+## All Dashboard Cards and NMS Vendors (23 Dec)
+
+- **The other dashboard cards answer too.** Until now the chat read only the discovery cards. It now also gives:
+  - **Audit Insights** (RAN and Txn): "audit insights count on RAN dashboard", "GPS issue count in audit insights".
+  - **AI Inference** (RAN): "total count of AI inference sites", "AI predicted cells count".
+  - **Network IP Audit** (RAN): "missing VLAN count in 4G network IP audit".
+  - **Discovery health:** "NMS discovery health" gives the percentage and the word on the card, for example 75% (Good).
+  - **Network Audit Overview** (RAN): total issues, consistent cases, the consistency rate and every issue.
+  - **The charts:** node and cell distribution, capacity-wise hops, link configuration, node IP version and vendor-wise nodes.
+  - **Changes since the last data load** (RAN): "how many eNodeB changed vs previous on RAN dashboard".
+- **Percentages** are given as on the screen: "Correct Sites 300 (75%)".
+- **Missing Hardware can be split** as on NETIQ's screen: "missing hardware breakdown" counts the nodes without cabinet info, HW
+  version, serial number, board name or product code, and those with no boards. It works for up to six circles at a time.
+- **"Not updated" is no longer read as "updated".** "How many NMS are not updated" gives the Not Updated figure.
+- **An audit issue asked by its name** ("nomenclature issue count") gives NETIQ's figure. It could get a sample number from the
+  documents before.
+- **The page names in NETIQ's menu work:** Radio, Transport, Microwave and UBR Intelligence.
+- **The names on NETIQ's screen work:** "standalone MW", "standalone UBR", "RAN with Txn", "sites without lat long" and
+  "ghost node".
+- **Vendors behind Total NMS:** "How many vendors are available in Total NMS on the RAN dashboard?" gives the number of
+  vendors, their names and how many NMS each one has. It also works for one circle and for the Txn dashboard.
+- **Circle by circle** works for these cards as well. On the Txn dashboard, NETIQ sends only the top five audit issues of each
+  circle, so an issue outside a circle's top five is left blank, not shown as 0.
+- **A card that only one dashboard has:** "network IP audit count for MW" says that NETIQ shows it on the RAN dashboard only.
+- **No dates:** a dashboard shows only its latest figures, and the chat says so when a date is asked.
+- **Not yet:** the list of AI-inferred sites. The chat gives their count and points to the NETIQ screen for the list.
+- The code that reads the cards is in `src/adapters/netiq_http/dashboard_cards.py`.
+
+## Professional Replies, No Sources Named (23 Dec)
+
+- **The chat introduces itself.** "What is your name?", "Who are you?" or "aapka naam kya hai" now gets a short introduction and
+  what the assistant can do, at once. Small typing mistakes ("What is you name") work too. It used to search the documents
+  for about 10 seconds and say it couldn't find an answer there.
+- **When there is no answer, the reply is simply "I couldn't find an answer to that"** with a tip on what to ask instead. It
+  doesn't say where the chat looked, and the "Data Sources & Evidence" box is not shown.
+- **The other fixed replies follow the same rule:** they no longer mention documents, the database, an API or the AI model.
+- **For support:** the reason is still in the server log and in the reply's status, for example
+  `KNOWLEDGE_INDEX_UNAVAILABLE` when the knowledge index has to be built again.
+
+## Column Names, Counts Under a Column, and Tables as on the Screen (24 Dec)
+
+- **Column names of the dashboards' cards.** "Provide the column names available under the Total Cell Name tab in RAN Cell
+  Discovery" lists the columns NETIQ shows when a figure on that card is clicked. It works for every discovery card (NMS, site,
+  node, cell, transmission, hardware) of the RAN and Txn (MW, UBR) dashboards, and for AI Inference and Network IP Audit.
+  - A question for a whole dashboard ("column names of MW dashboard") gives one table with the columns of each card.
+  - An audit issue or a chart opens one of NETIQ's reports, so "column names of Missing Hardware on RAN dashboard" gives the
+    columns of that report.
+  - "What are its column names?" after an answer means the report just shown. "Column names" alone asks which report.
+- **A value counted under a named column.** "What is the total count of eNodeB under the Node Type column in the RAN Site
+  Report?" counts the eNodeB records of that report. The words can come in any order, also in Hinglish ("status column me kitne
+  FAILED hai"), and for any column: vendor, admin status, issues...
+  - "RAN site report under the node type column total count of enodeb" was read as a question for column names. Not any more.
+  - "eNodeB count of RAN site report" also counts in the RAN site report. It used to open the separate eNodeB report.
+  - "Count of empty records in the RAN site report" asks which column should be empty, because NETIQ looks for empty values
+    column by column. "Count of empty node type in RAN site report" gives the number. "Empty" was ignored before.
+  - NETIQ compares capital letters too. When "locked" finds nothing, the chat looks up how NETIQ writes it (LOCKED) and counts
+    that. It never counts a longer value: UNLOCKED is not LOCKED.
+  - A column the report doesn't have is said plainly, and nothing is counted.
+- **Tables read as on NETIQ's screen.** A report's table now has the screen's column names, in the screen's order: "IP Address,
+  IP Description, Subnet Mask..." for the IP Address Validator, not NETIQ's internal field names. The Excel file made from the
+  table follows.
+  - Fields that NETIQ sends but doesn't show on its screen are left out of the table. "Column names of X" still mentions them
+    ("NETIQ also sends ...").
+  - The column lists of 25 reports were put in the order of the screen, and the two Txn link audits (missing and orphan links)
+    got theirs.
+- The columns of the cards are in `configs/dashboard_columns.yaml`; the code is in `app/orchestrator/screen_columns.py`,
+  `app/orchestrator/dashboard.py` and `app/llms/column_conditions.py`. Tests: `tests/workflow/test_columns_and_node_type.py`.
+
+## Stitched Services: the Right Number (24 Dec)
+
+- **"How many stitched services in Gujarat" counted everything.** The word "stitched" was not read as a status. It is now, so a
+  list ("stitched services in Punjab") has only the services with status Stitched.
+- **The number comes from the stitching summary.** The stitching report has one record for each hop of a path, so its total is
+  not a number of services. The summary counts sites: "120 of 200 sites are Stitched (60%)". A site with at least one stitched
+  service counts as Stitched, and the answer says so when services were asked.
+  - It also answers percentages, "stitched vs unstitched", several circles side by side, and "circle wise stitched sites" (a row
+    for every circle).
+  - A count for 4G or 5G only, or for one plane, also comes from NETIQ's own numbers (see the next section).
+- **Nothing is dropped silently.** "What about Kerala" after a stitched question keeps the status. A list of two statuses at once
+  is refused in words, because NETIQ shows one status at a time.
+- **The circle column of the stitching report** is read under the name NETIQ sends (`circleCode`). The report failed its check on
+  the server because of it.
+
+## The Whole Stitching Page in the Chat (24 Dec)
+
+Every number on NETIQ's Stitching page can now be asked in the chat, in plain English or Hinglish.
+
+| On the page | Ask, for example |
+|---|---|
+| Top cards (total, stitched, partial, unresolved, confidence, errors) | "stitching summary of Gujarat", "how is stitching in Odisha" |
+| Map view details (RAN, transport and core nodes, links, circuits) | "how many Microwave links in stitching in Punjab" |
+| Technology chart (4GU, 4GC, 5GU, 5GC, 2G) | "technology wise stitching in Assam", "4G vs 5G stitching" |
+| NOC insight | "NOC insight for stitching in Kerala" |
+| AI inferred status, Suggested | "how many suggested sites in Delhi" |
+| Circles | "which circle has the highest stitching", "which circles have no stitching data" |
+| Link types and confidence ranges | "link type wise stitching", "confidence ranges in stitching" |
+| The page's lists | "VLAN mismatch", "edge routing discrepancy", "unassigned service node identifiers", "low confidence services" |
+| One site | "why is site AB1234 not stitched" gives its status and NETIQ's remark |
+
+- **The report's filters:** status, plane, technology, confidence ("below 80"), one site, circle, link type and the report's
+  own columns. A condition NETIQ can't apply is refused in words, never ignored.
+- **Follow-ups keep the subject:** "and partial?", "only 5G", "what about Assam".
+- **What the numbers count is said.** The summary counts sites by their best status. The report has one record for each hop.
+  Partial, Suggested and Unresolved services are counted only at sites that have no better one: this is how NETIQ counts them.
+- **What NETIQ doesn't have is said:** no history or trend, and no average number of hops.
+- **How stitching works:** the chat now gives all five steps of the logic, and the right score range for each status. A short
+  summary of the steps was added to section 9.10 of the Solution Document's knowledge file, so
+  **run `python -m scripts.ingest_knowledge --force` after deploying.**
+- **Columns as on NETIQ's screen, for all reports.** Every report was compared with NETIQ's screen: names, capital letters and
+  order. The stitching report has the same 36 columns. The Network Health reports, which had no list of their own, now have one.
+- **New reports used** (read only): `STITCHING_CIRCLE_STATS`, `STITCHING_TECH_PLANE`, `STITCHING_LINK_TYPES` and
+  `STITCHING_CONFIDENCE`. Until the live check passes on the server, users limited to some circles can't open them:
+  `python -m scripts.verify_live_apis --write --ids STITCHING_END_TO_END_SERVICE_REPORT STITCHING_SUMMARY STITCHING_CIRCLE_STATS
+  STITCHING_TECH_PLANE STITCHING_LINK_TYPES STITCHING_CONFIDENCE`
+- The code is in `app/orchestrator/stitching_page.py`. Tests: `tests/workflow/test_stitching_page.py`.
+
+## Cell-to-RU Audits and the AI Insights Engine's Lists (24 Dec)
+
+NETIQ has two reports called "Cell-to-RU Link Audit", and it counts sites in two places. The word "AI" in the question now
+decides which one the chat opens.
+
+| The question | What opens on NETIQ |
+|---|---|
+| "Cell to RU link audit", "missing cell to RU count" | Network Health Scorecard, Mapping, Cell-to-RU Link Audit |
+| "AI cell to RU link audit", "suggested RU for cells" | AI Insights Engine, Cell-to-RU Link Audit |
+| "count of AI inferred sites", "AI predicted cells count" | the figure in the dashboard's AI Inference box |
+| "show me the AI inferred sites" | the records behind that figure |
+| "total count of site inference", "total nodes in AI inference" | AI Insights Engine, the Site, Node or Cell Inference list |
+| "duplicate nodes" | the duplicate node audits |
+| "AI duplicate nodes", "AI duplicate cells" | AI Insights Engine, Duplicates |
+
+- **Follow-ups work too:** "and the AI one?", "without AI", "and total sites?". They keep the circle.
+- **Five lists are newly connected** (read only): Site, Node and Cell Inference, AI Duplicate Node IDs and AI Duplicate Cell
+  Names. Before, the chat said that NETIQ has no API for them. The other lists of the Duplicates tab (removed nodes and cells,
+  exceptions, recommendations) are not connected yet.
+- **A condition on these lists is no longer dropped:** "site inference where remark is empty" used to show every record.
+- **A status counted in the stitching report** ("in the stitching reports, total count of unresolved") is the report's own total.
+- **After deploying,** run the live check. Until it passes, users limited to some circles can't open these lists:
+  `python -m scripts.verify_live_apis --write --ids AI_SITE_INFERENCE AI_NODE_INFERENCE AI_CELL_INFERENCE AI_DUPLICATE_NODE_IDS
+  AI_DUPLICATE_CELL_NAMES AUDIT_CELL_RU_MAPPING AI_CELL_TO_RU_LINK_AUDIT`
+- The rules are in `app/llms/report_selector.py` and `app/orchestrator/dashboard.py`. Tests:
+  `tests/workflow/test_cell_to_ru_and_inference.py`.
+
+## No Word of the Question Is Dropped by the SQL Agent (26 Dec)
+
+This matters only where live SQL is switched on (`LIVE_SQL_EXECUTION_ENABLED=true`), as it is on the server.
+
+- **The problem.** When no NETIQ report fits, the SQL Agent can answer. Its fast path (fixed rules, no AI model) ignored words
+  it did not know. "Show me the degraded microwave links in Punjab" listed every link and looked like a correct answer.
+- **The fix.** The fast path now answers only when it knows every word of the question. Any other question goes to the AI model.
+  The list of known words is `_RULES_READ` in `app/agents/sql_agent.py`.
+- **The AI model's SQL is checked too.** "How many Ceragon MW nodes in Punjab" went to the model, and its SQL counted every
+  vendor. SQL that leaves out a word of the question, or adds a vendor nobody asked for, is no longer used: the user sees
+  NETIQ's own answer. The check is `_model_left_out`. It compares words, not meaning, so a right word on a wrong column still
+  passes. If a good question is refused, add its everyday word to `_RULES_READ`.
+- **A filter that can never be true** ("status is empty AND status is not DELETE") made every count 0. The model now gets one
+  chance to correct it.
+- **Short replies keep their question.** "MW" as the answer to "RAN or MW?" was sent to the SQL Agent on its own, so it listed every
+  MW node. A follow-up is no longer sent there; the user sees NETIQ's own answer.
+- **Several vendors:** "How many Nokia and Ericsson RAN nodes in Punjab" gives a number for each. It counted only Nokia before.
+- **Degraded, congested, overloaded, faulty, unhealthy, unstable, weak:** no column marks a record this way, so the SQL Agent
+  refuses them. The AI model had made up a condition for "degraded".
+- **"Degraded microwave links"** now opens NETIQ's own report, "MW - Degraded RSL Links".
+- **Until this code is on the server,** set `LIVE_SQL_EXECUTION_ENABLED=false` there, or the old answers can still appear.
+- Tests: `tests/unit/test_sql_agent_run.py`, `tests/workflow/test_sql_fallback.py` and
+  `tests/workflow/test_dropped_conditions.py`.
+
+## Short Follow-up Questions Lose No Word (28 Dec)
+
+- **Circle codes inside other words.** After a stitching answer, "and errors for Odisha" left the topic, because Odisha's code "OR" was
+  cut out of "errors". The same happened with "map" (Andhra Pradesh, "AP") and with "plane" and "one" (North East, "NE"). Circle
+  names and codes are now taken out as whole words only: `_without_circles` in `app/orchestrator/chat_service.py`.
+- **"And errors?"** after a stitching number showed the normal summary. It now gives the number of services with a stitching error.
+  "Partial and errors" gives both numbers.
+- Tests: `tests/workflow/test_stitching_page.py` and `tests/workflow/test_cell_to_ru_and_inference.py`.

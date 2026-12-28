@@ -37,37 +37,37 @@ api:
     updatedDate: updatedDate
 columns:
 - ui_column_id: Circle
-  ui_header: Circle
+  ui_header: CIRCLE
   dto_accessor: circle
   db_column_name: null
   data_type: null
   verification_status: SOURCE_DERIVED
 - ui_column_id: nodeId
-  ui_header: Node ID
+  ui_header: NODE ID
   dto_accessor: nodeId
   db_column_name: null
   data_type: null
   verification_status: SOURCE_DERIVED
 - ui_column_id: nodeName
-  ui_header: Node Name
+  ui_header: NODE NAME
   dto_accessor: nodeName
   db_column_name: null
   data_type: null
   verification_status: SOURCE_DERIVED
-- ui_column_id: siteId
-  ui_header: Site ID
-  dto_accessor: siteId
-  db_column_name: null
-  data_type: null
-  verification_status: SOURCE_DERIVED
 - ui_column_id: nodeType
-  ui_header: Node Type
+  ui_header: NODE TYPE
   dto_accessor: nodeType
   db_column_name: null
   data_type: null
   verification_status: SOURCE_DERIVED
+- ui_column_id: siteId
+  ui_header: SITE ID
+  dto_accessor: siteId
+  db_column_name: null
+  data_type: null
+  verification_status: SOURCE_DERIVED
 - ui_column_id: nodeCategory
-  ui_header: Node Category
+  ui_header: NODE CATEGORY
   dto_accessor: nodeCategory
   db_column_name: null
   data_type: null
@@ -77,30 +77,6 @@ columns:
   dto_accessor: vendor
   db_column_name: null
   data_type: null
-  verification_status: SOURCE_DERIVED
-- ui_column_id: nmsIp
-  ui_header: EMS IP
-  dto_accessor: nmsIp
-  db_column_name: null
-  data_type: null
-  verification_status: SOURCE_DERIVED
-- ui_column_id: nmsName
-  ui_header: EMS NAME
-  dto_accessor: nmsName
-  db_column_name: null
-  data_type: null
-  verification_status: SOURCE_DERIVED
-- ui_column_id: createdDate
-  ui_header: Created Date
-  dto_accessor: createdDate
-  db_column_name: null
-  data_type: TIMESTAMP
-  verification_status: SOURCE_DERIVED
-- ui_column_id: updatedDate
-  ui_header: Last Updated
-  dto_accessor: updatedDate
-  db_column_name: null
-  data_type: TIMESTAMP
   verification_status: SOURCE_DERIVED
 - ui_column_id: duplicateValue
   ui_header: DUPLICATE VALUE
@@ -129,6 +105,30 @@ columns:
   db_column_name: null
   data_type: null
   optional: true
+  verification_status: SOURCE_DERIVED
+- ui_column_id: nmsIp
+  ui_header: EMS IP
+  dto_accessor: nmsIp
+  db_column_name: null
+  data_type: null
+  verification_status: SOURCE_DERIVED
+- ui_column_id: nmsName
+  ui_header: EMS NAME
+  dto_accessor: nmsName
+  db_column_name: null
+  data_type: null
+  verification_status: SOURCE_DERIVED
+- ui_column_id: createdDate
+  ui_header: Created Date
+  dto_accessor: createdDate
+  db_column_name: null
+  data_type: TIMESTAMP
+  verification_status: SOURCE_DERIVED
+- ui_column_id: updatedDate
+  ui_header: Last Updated
+  dto_accessor: updatedDate
+  db_column_name: null
+  data_type: TIMESTAMP
   verification_status: SOURCE_DERIVED
 - ui_column_id: processedAt
   ui_header: Processed At

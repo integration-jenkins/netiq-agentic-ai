@@ -65,8 +65,10 @@ async def test_a_new_circle_for_the_same_report_in_other_words(follow_up, circle
 ])
 async def test_a_circle_with_everyday_words_asks_netiq_again_for_the_last_report(follow_up):
     _, _, (first, reply) = await _chat("give me the count of enodeb RAN site report", follow_up)
-    assert first.status == "SUCCESS" and first.report_id == "RAN_ENODEB"
-    assert reply.status == "SUCCESS" and reply.report_id == "RAN_ENODEB"
+    # since 24 Dec the count is of the report the question names; the sample data has no eNodeB in it, so it can be EMPTY
+    for answer in (first, reply):
+        assert answer.status in ("SUCCESS", "EMPTY") and answer.report_id == "RAN_SITE_INVENTORY"
+        assert [(c["field"], c["value"]) for c in answer.applied_filters["columns"]] == [("nodeType", "ENODEB")]
     assert reply.applied_filters.get("circle") == "BR" and "followup_filter" not in reply.applied_filters
 
 

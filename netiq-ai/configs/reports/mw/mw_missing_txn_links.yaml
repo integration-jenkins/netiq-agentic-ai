@@ -8,7 +8,7 @@ source_provenance:
   worksheet: null
   row_number: null
   source_evidence: POST /api/v1/audit/reports/TXN/txn-missing-txn-links (AuditReportController, NETIQ Java 20 Nov build)
-  notes: "No local data on 11 Dec, so no fixed column list: the chat shows the fields NETIQ sends."
+  notes: "Columns as on NETIQ's screen (24 Dec); no local data on 11 Dec to check them with, so each one is optional."
 verification:
   report_identity: SOURCE_DERIVED
   api_method_path: SOURCE_DERIVED
@@ -29,7 +29,147 @@ api:
   production_eligible: false
   verification_status: UNVERIFIED
   controller: AuditReportController.java
-columns: []
+columns:
+- ui_column_id: circleId
+  ui_header: Circle
+  dto_accessor: circleId
+  db_column_name: null
+  data_type: null
+  optional: true
+  verification_status: SOURCE_DERIVED
+- ui_column_id: midsPlanId
+  ui_header: Deployed Link Plan Id
+  dto_accessor: midsPlanId
+  db_column_name: null
+  data_type: null
+  optional: true
+  verification_status: SOURCE_DERIVED
+- ui_column_id: midsLinkId
+  ui_header: Deployed HOP ID
+  dto_accessor: midsLinkId
+  db_column_name: null
+  data_type: null
+  optional: true
+  verification_status: SOURCE_DERIVED
+- ui_column_id: midsManufacturer
+  ui_header: Deployed HOP Manufacturer
+  dto_accessor: midsManufacturer
+  db_column_name: null
+  data_type: null
+  optional: true
+  verification_status: SOURCE_DERIVED
+- ui_column_id: midsSiteIdA
+  ui_header: Deployed HOP Site A
+  dto_accessor: midsSiteIdA
+  db_column_name: null
+  data_type: null
+  optional: true
+  verification_status: SOURCE_DERIVED
+- ui_column_id: midsSiteIdB
+  ui_header: Deployed HOP Site B
+  dto_accessor: midsSiteIdB
+  db_column_name: null
+  data_type: null
+  optional: true
+  verification_status: SOURCE_DERIVED
+- ui_column_id: midsSiteALat
+  ui_header: Deployed HOP Site A Latitude
+  dto_accessor: midsSiteALat
+  db_column_name: null
+  data_type: null
+  optional: true
+  verification_status: SOURCE_DERIVED
+- ui_column_id: midsSiteALong
+  ui_header: Deployed HOP Site A Longitude
+  dto_accessor: midsSiteALong
+  db_column_name: null
+  data_type: null
+  optional: true
+  verification_status: SOURCE_DERIVED
+- ui_column_id: midsSiteBLat
+  ui_header: Deployed HOP Site B Latitude
+  dto_accessor: midsSiteBLat
+  db_column_name: null
+  data_type: null
+  optional: true
+  verification_status: SOURCE_DERIVED
+- ui_column_id: midsSiteBLong
+  ui_header: Deployed HOP Site B Longitude
+  dto_accessor: midsSiteBLong
+  db_column_name: null
+  data_type: null
+  optional: true
+  verification_status: SOURCE_DERIVED
+- ui_column_id: bandwidthMhz
+  ui_header: Deployed Channel Spacing
+  dto_accessor: bandwidthMhz
+  db_column_name: null
+  data_type: null
+  optional: true
+  verification_status: SOURCE_DERIVED
+- ui_column_id: modulation
+  ui_header: Deployed Modulation
+  dto_accessor: modulation
+  db_column_name: null
+  data_type: null
+  optional: true
+  verification_status: SOURCE_DERIVED
+- ui_column_id: midsHopType
+  ui_header: Deployed HOP Type
+  dto_accessor: midsHopType
+  db_column_name: null
+  data_type: null
+  optional: true
+  verification_status: SOURCE_DERIVED
+- ui_column_id: txFrequencyMhz
+  ui_header: Deployed HOP TX Frequency
+  dto_accessor: txFrequencyMhz
+  db_column_name: null
+  data_type: null
+  optional: true
+  verification_status: SOURCE_DERIVED
+- ui_column_id: rxFrequencyMhz
+  ui_header: Deployed HOP RX Frequency
+  dto_accessor: rxFrequencyMhz
+  db_column_name: null
+  data_type: null
+  optional: true
+  verification_status: SOURCE_DERIVED
+- ui_column_id: midsMwChasisSiteA
+  ui_header: Deployed HOP MW Chasis Site A
+  dto_accessor: midsMwChasisSiteA
+  db_column_name: null
+  data_type: null
+  optional: true
+  verification_status: SOURCE_DERIVED
+- ui_column_id: midsMwChasisSiteB
+  ui_header: Deployed HOP MW Chasis Site B
+  dto_accessor: midsMwChasisSiteB
+  db_column_name: null
+  data_type: null
+  optional: true
+  verification_status: SOURCE_DERIVED
+- ui_column_id: plannedHopNmsStatus
+  ui_header: Deployed HOP NMS STATUS
+  dto_accessor: plannedHopNmsStatus
+  db_column_name: null
+  data_type: null
+  optional: true
+  verification_status: SOURCE_DERIVED
+- ui_column_id: partialMatchedDetails
+  ui_header: Planned Matched Details
+  dto_accessor: partialMatchedDetails
+  db_column_name: null
+  data_type: null
+  optional: true
+  verification_status: SOURCE_DERIVED
+- ui_column_id: processed_at
+  ui_header: Processed At
+  dto_accessor: processed_at
+  db_column_name: null
+  data_type: null
+  optional: true
+  verification_status: SOURCE_DERIVED
 filters:
 - name: circle
   type: string

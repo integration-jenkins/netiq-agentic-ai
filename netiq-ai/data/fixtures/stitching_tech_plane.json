@@ -1,0 +1,44 @@
+{
+  "byTechPlane": [
+    {
+      "technology": "2G",
+      "planeType": "ABIS",
+      "totalSites": 70,
+      "stitched": 60,
+      "partial": 6,
+      "unresolved": 2
+    },
+    {
+      "technology": "4G",
+      "planeType": "CPLANE",
+      "totalSites": 100,
+      "stitched": 85,
+      "partial": 10,
+      "unresolved": 3
+    },
+    {
+      "technology": "4G",
+      "planeType": "UPLANE",
+      "totalSites": 102,
+      "stitched": 86,
+      "partial": 10,
+      "unresolved": 4
+    },
+    {
+      "technology": "5G",
+      "planeType": "CPLANE",
+      "totalSites": 55,
+      "stitched": 50,
+      "partial": 3,
+      "unresolved": 1
+    },
+    {
+      "technology": "5G",
+      "planeType": "UPLANE",
+      "totalSites": 56,
+      "stitched": 51,
+      "partial": 3,
+      "unresolved": 1
+    }
+  ]
+}

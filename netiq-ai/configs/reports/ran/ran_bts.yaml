@@ -92,6 +92,13 @@ columns:
   db_column_name: null
   data_type: null
   verification_status: SOURCE_DERIVED
+- ui_column_id: freqBand2g
+  ui_header: Freq Band 2G
+  dto_accessor: freq_band_2g
+  db_column_name: null
+  data_type: null
+  optional: true
+  verification_status: SOURCE_DERIVED
 - ui_column_id: siteId
   ui_header: Site ID
   dto_accessor: siteId
@@ -128,6 +135,13 @@ columns:
   db_column_name: null
   data_type: null
   verification_status: SOURCE_DERIVED
+- ui_column_id: processedAt
+  ui_header: Processed At
+  dto_accessor: processed_at
+  db_column_name: null
+  data_type: null
+  optional: true
+  verification_status: SOURCE_DERIVED
 - ui_column_id: createdDate
   ui_header: Created Date
   dto_accessor: createdDate
@@ -139,20 +153,6 @@ columns:
   dto_accessor: lastUpdatedDate
   db_column_name: null
   data_type: TIMESTAMP
-  verification_status: SOURCE_DERIVED
-- ui_column_id: freqBand2g
-  ui_header: Freq Band 2G
-  dto_accessor: freq_band_2g
-  db_column_name: null
-  data_type: null
-  optional: true
-  verification_status: SOURCE_DERIVED
-- ui_column_id: processedAt
-  ui_header: Processed At
-  dto_accessor: processed_at
-  db_column_name: null
-  data_type: null
-  optional: true
   verification_status: SOURCE_DERIVED
 filters:
 - name: circle

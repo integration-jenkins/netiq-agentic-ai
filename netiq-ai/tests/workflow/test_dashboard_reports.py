@@ -33,13 +33,17 @@ def _fixture(name: str) -> dict:
 
 def test_dashboard_tiles_become_table_rows():
     page = _adapt("RAN_DASHBOARD", _fixture("ran_dashboard.json"))
-    assert page.status == ReportStatus.SUCCESS and len(page.data) == 6
+    tiles = [r for r in page.data if r["section"].endswith("Inventory")]  # the other cards: test_dashboard_cards.py
+    assert page.status == ReportStatus.SUCCESS and len(tiles) == 11 and page.data[:10] == tiles[:10]
+    assert {r["section"] for r in page.data if r not in tiles} == {"Discovery Health", "Audit Insights", "Network Audit", "AI Inference",
+                                                     "Network IP Audit", "Node Distribution", "Cell Distribution", "Technology Changes"}
     assert page.data[0] == {"section": "Node Inventory", "title": "Total Nodes", "value": "1200",
                             "prevValue": "1180", "changePercent": "+1.69%"}  # no icon, no health
     assert [(r["title"], r["value"]) for r in page.data if r["section"] == "Site Inventory"] == [
         ("Total Sites", "400"), ("New Sites", "6"), ("Removed Sites", "2")]
     txn = _adapt("MW_TXN_DASHBOARD", _fixture("mw_txn_dashboard.json"))
-    assert {r["section"] for r in txn.data} == {"Node Inventory", "Transmission Inventory"} and len(txn.data) == 5
+    assert [r["title"] for r in txn.data if r["section"] == "Transmission Inventory"] == ["Total Trans Link", "New Trans Link", "Orphan Link"]
+    assert {"Audit Insights", "Vendor Wise Nodes", "Capacity Wise Hops", "Node IP Version", "Link Configuration"} <= {r["section"] for r in txn.data}
 
 
 def test_a_dashboard_without_tiles_is_empty_not_an_error():

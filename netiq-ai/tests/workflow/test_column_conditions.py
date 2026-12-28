@@ -110,7 +110,7 @@ async def test_count_of_a_column_counts_the_records_that_have_a_value_in_it():
 @pytest.mark.anyio
 async def test_a_text_value_that_matches_nothing_says_netiq_matches_it_letter_for_letter():
     with _proved("RAN_CELL_4G"):
-        reply = await _ask("how many 4G cells in Bihar where admin status is locked")
+        reply = await _ask("how many 4G cells in Bihar where admin status is halflocked")
     assert reply.table is None or reply.table.pagination.totalRecords == 0
     assert "letter for letter" in reply.answer
 

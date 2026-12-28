@@ -192,7 +192,8 @@ _STATUS_PATTERNS: list[tuple[re.Pattern[str], str]] = [
     (re.compile(r"\blocked\b", re.IGNORECASE), "LOCKED"),
     (re.compile(r"\binactive\b", re.IGNORECASE), "INACTIVE"),
     (re.compile(r"\bactive\b", re.IGNORECASE), "ACTIVE"),
-    (re.compile(r"\bdegraded\b", re.IGNORECASE), "DEGRADED"),
+    *((re.compile(rf"\b{word}\b", re.IGNORECASE), word.upper())
+      for word in ("degraded", "congested", "overloaded", "faulty", "unhealthy", "unstable")),
     (re.compile(r"\bduplicate(?:s)?\b", re.IGNORECASE), "DUPLICATE"),
     (re.compile(r"\b(?:node|site|cell|link)s?\s+(?:is\s+|are\s+)?down\b|\bdown\s+(?:node|site|cell|link)s?\b", re.IGNORECASE), "DOWN"),
     (re.compile(r"\b(?:node|site|cell|link)s?\s+(?:is\s+|are\s+)?up\b", re.IGNORECASE), "UP"),

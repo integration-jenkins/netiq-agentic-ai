@@ -33,67 +33,67 @@ api:
   vendor_filter: false
 columns:
 - ui_column_id: enodebSites
-  ui_header: Enodeb Sites
+  ui_header: eNodeB
   dto_accessor: enodebSites
   db_column_name: null
   data_type: null
   verification_status: SOURCE_DERIVED
 - ui_column_id: gnodebSites
-  ui_header: Gnodeb Sites
+  ui_header: gNodeB
   dto_accessor: gnodebSites
   db_column_name: null
   data_type: null
   verification_status: SOURCE_DERIVED
 - ui_column_id: btsSites
-  ui_header: Bts Sites
+  ui_header: BTS
   dto_accessor: btsSites
   db_column_name: null
   data_type: null
   verification_status: SOURCE_DERIVED
 - ui_column_id: sranSites
-  ui_header: Sran Sites
+  ui_header: SRAN
   dto_accessor: sranSites
   db_column_name: null
   data_type: null
   verification_status: SOURCE_DERIVED
 - ui_column_id: ranNodes
-  ui_header: Ran Nodes
+  ui_header: RAN Nodes
   dto_accessor: ranNodes
   db_column_name: null
   data_type: null
   verification_status: SOURCE_DERIVED
 - ui_column_id: cells2g
-  ui_header: Cells2G
+  ui_header: 2G Cells
   dto_accessor: cells2g
   db_column_name: null
   data_type: null
   verification_status: SOURCE_DERIVED
 - ui_column_id: cells4g
-  ui_header: Cells4G
+  ui_header: 4G Cells
   dto_accessor: cells4g
   db_column_name: null
   data_type: null
   verification_status: SOURCE_DERIVED
 - ui_column_id: cells5g
-  ui_header: Cells5G
+  ui_header: 5G Cells
   dto_accessor: cells5g
   db_column_name: null
   data_type: null
   verification_status: SOURCE_DERIVED
 - ui_column_id: mwNodes
-  ui_header: Mw Nodes
+  ui_header: Microwave Nodes
   dto_accessor: mwNodes
   db_column_name: null
   data_type: null
   verification_status: SOURCE_DERIVED
 - ui_column_id: ubrNodes
-  ui_header: Ubr Nodes
+  ui_header: UBR Nodes
   dto_accessor: ubrNodes
   db_column_name: null
   data_type: null
   verification_status: SOURCE_DERIVED
 - ui_column_id: ftthNodes
-  ui_header: Ftth Nodes
+  ui_header: Fiber Nodes
   dto_accessor: ftthNodes
   db_column_name: null
   data_type: null
@@ -117,19 +117,19 @@ columns:
   data_type: null
   verification_status: SOURCE_DERIVED
 - ui_column_id: mwLinks
-  ui_header: Mw Links
+  ui_header: Microwave Links
   dto_accessor: mwLinks
   db_column_name: null
   data_type: null
   verification_status: SOURCE_DERIVED
 - ui_column_id: ubrLinks
-  ui_header: Ubr Links
+  ui_header: UBR Links
   dto_accessor: ubrLinks
   db_column_name: null
   data_type: null
   verification_status: SOURCE_DERIVED
 - ui_column_id: ftthLinks
-  ui_header: Ftth Links
+  ui_header: Fiber Links
   dto_accessor: ftthLinks
   db_column_name: null
   data_type: null
@@ -159,25 +159,25 @@ columns:
   data_type: null
   verification_status: SOURCE_DERIVED
 - ui_column_id: cplaneCore
-  ui_header: Cplane Core
+  ui_header: Core Control Plane
   dto_accessor: cplaneCore
   db_column_name: null
   data_type: null
   verification_status: SOURCE_DERIVED
 - ui_column_id: uplaneCore
-  ui_header: Uplane Core
+  ui_header: Core User Plane
   dto_accessor: uplaneCore
   db_column_name: null
   data_type: null
   verification_status: SOURCE_DERIVED
 - ui_column_id: abisCore
-  ui_header: Abis Core
+  ui_header: Core Abis
   dto_accessor: abisCore
   db_column_name: null
   data_type: null
   verification_status: SOURCE_DERIVED
 - ui_column_id: scopeLabel
-  ui_header: Scope Label
+  ui_header: Scope
   dto_accessor: scopeLabel
   db_column_name: null
   data_type: null

@@ -107,3 +107,40 @@ async def test_follow_ups_search_every_page_add_up_and_clear():
 async def test_a_new_question_can_say_the_columns_it_wants():
     (reply,) = await _chat("node id and vendor columns of MW node inventory in Bihar")
     assert [c.field for c in reply.table.columns] == ["nodeId", "vendor"]
+
+
+# --- together with the reports, the stitching page and the counts (merged 24 Dec) ---------------------------------
+
+BIG = [{"circle": "KL" if i < 500 else "PB", "siteId": f"S{i}", "nodeType": "ENODEB" if i % 3 else "GNODEB", "emsName": "EMS-1"}
+       for i in range(3000)]
+
+
+async def _sites(*questions, rows=BIG):
+    service, session = chat_service_without_model(), f"s-merged-{next(_ids)}"
+    service.retrieval.http_client = fake = FakeNetiq(rows)
+    user = UserContext(username="tester", permitted_circles=["*"])
+    return [await service.process_chat(ChatRequest(query=q, session_id=session), user) for q in questions], fake
+
+
+@pytest.mark.anyio
+@pytest.mark.parametrize("question", ["column names", "what are its column names", "columns name of this report"])
+async def test_column_names_are_no_filter(question):
+    (_, names), _ = await _sites("RAN site report", question)
+    assert "RAN - Site Inventory has 11 columns" in names.answer
+
+
+@pytest.mark.anyio
+async def test_a_value_is_asked_of_netiq_when_there_are_too_many_records_to_read():
+    (_, nodes), _ = await _sites("RAN site report", "only enodeb")
+    assert nodes.report_id == "RAN_SITE_INVENTORY" and "2,000" in nodes.answer  # not "33 matching" of the 50 on the screen
+    (_, few), _ = await _sites("RAN site report", "only enodeb", rows=BIG[:90])
+    assert few.table.rows and "30 matching" not in few.answer
+    (left_out,), _ = await _sites("RAN site report except Kerala")
+    assert "0 matching" not in left_out.answer
+
+
+@pytest.mark.anyio
+async def test_next_page_works_again_after_clear_filters():
+    (_, hidden, stuck, cleared, second), _ = await _sites("RAN site report", "hide ems name", "next page", "clear filters", "next page")
+    assert "emsName" not in hidden.table.rows[0] and "clear filters" in stuck.answer and "is whole" not in stuck.answer
+    assert "Filters cleared" in cleared.answer and "records 51 to 100" in second.answer

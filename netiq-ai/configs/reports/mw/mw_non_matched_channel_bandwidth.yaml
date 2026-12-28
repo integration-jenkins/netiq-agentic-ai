@@ -34,39 +34,21 @@ api:
   date_filters:
     validationTimestamp: validationTimestamp
 columns:
-- ui_column_id: recordId
-  ui_header: Record Id
-  dto_accessor: recordId
-  db_column_name: null
-  data_type: null
-  verification_status: SOURCE_DERIVED
-- ui_column_id: planId
-  ui_header: Plan Id
-  dto_accessor: planId
-  db_column_name: null
-  data_type: null
-  verification_status: SOURCE_DERIVED
-- ui_column_id: trackerId
-  ui_header: Tracker Id
-  dto_accessor: trackerId
+- ui_column_id: circle
+  ui_header: Circle
+  dto_accessor: circle
   db_column_name: null
   data_type: null
   verification_status: SOURCE_DERIVED
 - ui_column_id: linkId
-  ui_header: Link Id
+  ui_header: Link ID
   dto_accessor: linkId
   db_column_name: null
   data_type: null
   verification_status: SOURCE_DERIVED
 - ui_column_id: nmsLinkId
-  ui_header: Nms Link Id
+  ui_header: NMS Link ID
   dto_accessor: nmsLinkId
-  db_column_name: null
-  data_type: null
-  verification_status: SOURCE_DERIVED
-- ui_column_id: circle
-  ui_header: Circle
-  dto_accessor: circle
   db_column_name: null
   data_type: null
   verification_status: SOURCE_DERIVED
@@ -77,25 +59,25 @@ columns:
   data_type: null
   verification_status: SOURCE_DERIVED
 - ui_column_id: siteIdA
-  ui_header: Site Id A
+  ui_header: Site ID A
   dto_accessor: siteIdA
   db_column_name: null
   data_type: null
   verification_status: SOURCE_DERIVED
 - ui_column_id: siteIdB
-  ui_header: Site Id B
+  ui_header: Site ID B
   dto_accessor: siteIdB
   db_column_name: null
   data_type: null
   verification_status: SOURCE_DERIVED
 - ui_column_id: nmsSiteA
-  ui_header: Nms Site A
+  ui_header: NMS Site A
   dto_accessor: nmsSiteA
   db_column_name: null
   data_type: null
   verification_status: SOURCE_DERIVED
 - ui_column_id: nmsSiteB
-  ui_header: Nms Site B
+  ui_header: NMS Site B
   dto_accessor: nmsSiteB
   db_column_name: null
   data_type: null
@@ -130,24 +112,6 @@ columns:
   db_column_name: null
   data_type: null
   verification_status: SOURCE_DERIVED
-- ui_column_id: plannedModulation
-  ui_header: Planned Modulation
-  dto_accessor: plannedModulation
-  db_column_name: null
-  data_type: null
-  verification_status: SOURCE_DERIVED
-- ui_column_id: configuredModulation
-  ui_header: Configured Modulation
-  dto_accessor: configuredModulation
-  db_column_name: null
-  data_type: null
-  verification_status: SOURCE_DERIVED
-- ui_column_id: modulationStatus
-  ui_header: Modulation Status
-  dto_accessor: modulationStatus
-  db_column_name: null
-  data_type: null
-  verification_status: SOURCE_DERIVED
 - ui_column_id: plannedChannel
   ui_header: Planned Channel (MHz)
   dto_accessor: plannedChannel
@@ -166,20 +130,38 @@ columns:
   db_column_name: null
   data_type: null
   verification_status: SOURCE_DERIVED
+- ui_column_id: plannedModulation
+  ui_header: Planned Modulation
+  dto_accessor: plannedModulation
+  db_column_name: null
+  data_type: null
+  verification_status: SOURCE_DERIVED
+- ui_column_id: configuredModulation
+  ui_header: Configured Modulation
+  dto_accessor: configuredModulation
+  db_column_name: null
+  data_type: null
+  verification_status: SOURCE_DERIVED
+- ui_column_id: modulationStatus
+  ui_header: Modulation Status
+  dto_accessor: modulationStatus
+  db_column_name: null
+  data_type: null
+  verification_status: SOURCE_DERIVED
 - ui_column_id: plannedHopType
-  ui_header: Planned Hop Type
+  ui_header: Planned HOP Type
   dto_accessor: plannedHopType
   db_column_name: null
   data_type: null
   verification_status: SOURCE_DERIVED
 - ui_column_id: configuredHopType
-  ui_header: Configured Hop Type
+  ui_header: Configured HOP Type
   dto_accessor: configuredHopType
   db_column_name: null
   data_type: null
   verification_status: SOURCE_DERIVED
 - ui_column_id: hopTypeStatus
-  ui_header: Hop Type Status
+  ui_header: HOP Type Status
   dto_accessor: hopTypeStatus
   db_column_name: null
   data_type: null
@@ -196,12 +178,6 @@ columns:
   db_column_name: null
   data_type: TIMESTAMP
   verification_status: SOURCE_DERIVED
-- ui_column_id: category
-  ui_header: Category
-  dto_accessor: category
-  db_column_name: null
-  data_type: null
-  verification_status: SOURCE_DERIVED
 - ui_column_id: processedAt
   ui_header: Processed At
   dto_accessor: processed_at
@@ -209,6 +185,34 @@ columns:
   data_type: null
   optional: true
   verification_status: SOURCE_DERIVED
+- ui_column_id: recordId
+  ui_header: Record Id
+  dto_accessor: recordId
+  db_column_name: null
+  data_type: null
+  verification_status: SOURCE_DERIVED
+  on_screen: false
+- ui_column_id: planId
+  ui_header: Plan Id
+  dto_accessor: planId
+  db_column_name: null
+  data_type: null
+  verification_status: SOURCE_DERIVED
+  on_screen: false
+- ui_column_id: trackerId
+  ui_header: Tracker Id
+  dto_accessor: trackerId
+  db_column_name: null
+  data_type: null
+  verification_status: SOURCE_DERIVED
+  on_screen: false
+- ui_column_id: category
+  ui_header: Category
+  dto_accessor: category
+  db_column_name: null
+  data_type: null
+  verification_status: SOURCE_DERIVED
+  on_screen: false
 filters:
 - name: circle
   type: string

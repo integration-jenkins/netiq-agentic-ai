@@ -264,6 +264,20 @@ columns:
   db_column_name: null
   data_type: null
   verification_status: SOURCE_DERIVED
+- ui_column_id: dlRssDbm
+  ui_header: Downlink RSS
+  dto_accessor: dlRssDbm
+  db_column_name: null
+  data_type: null
+  optional: true
+  verification_status: SOURCE_DERIVED
+- ui_column_id: ulRssDbm
+  ui_header: Uplink RSS
+  dto_accessor: ulRssDbm
+  db_column_name: null
+  data_type: null
+  optional: true
+  verification_status: SOURCE_DERIVED
 - ui_column_id: aggregationLinkId
   ui_header: AGG LINK ID
   dto_accessor: aggregationLinkId

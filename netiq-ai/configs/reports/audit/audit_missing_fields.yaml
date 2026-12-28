@@ -41,7 +41,7 @@ columns:
   data_type: null
   verification_status: SOURCE_DERIVED
 - ui_column_id: entityId
-  ui_header: Entity ID
+  ui_header: Entity Id
   dto_accessor: entityId
   db_column_name: null
   data_type: null
@@ -64,15 +64,15 @@ columns:
   db_column_name: null
   data_type: null
   verification_status: SOURCE_DERIVED
-- ui_column_id: missingClass
-  ui_header: Missing Class
-  dto_accessor: missingClass
-  db_column_name: null
-  data_type: null
-  verification_status: SOURCE_DERIVED
 - ui_column_id: missingAttribute
   ui_header: Missing Attribute
   dto_accessor: missingAttribute
+  db_column_name: null
+  data_type: null
+  verification_status: SOURCE_DERIVED
+- ui_column_id: missingClass
+  ui_header: Missing Class
+  dto_accessor: missingClass
   db_column_name: null
   data_type: null
   verification_status: SOURCE_DERIVED
@@ -89,19 +89,19 @@ columns:
   data_type: null
   verification_status: SOURCE_DERIVED
 - ui_column_id: nmsName
-  ui_header: EMS Name
+  ui_header: EMS NAME
   dto_accessor: nmsName
   db_column_name: null
   data_type: null
   verification_status: SOURCE_DERIVED
 - ui_column_id: createdDate
-  ui_header: Insert Date
+  ui_header: INSERT DATE
   dto_accessor: createdDate
   db_column_name: null
   data_type: TIMESTAMP
   verification_status: SOURCE_DERIVED
 - ui_column_id: updatedDate
-  ui_header: Update Date
+  ui_header: UPDATE DATE
   dto_accessor: updatedDate
   db_column_name: null
   data_type: TIMESTAMP

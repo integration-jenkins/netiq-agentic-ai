@@ -137,6 +137,8 @@ def report_request_body(query: ReportQuery, api_meta: dict[str, Any], circle: st
         **{k: v for k, v in (("circle", circle), ("sortBy", query.sort_by),
                              ("sortDirection", query.sort_direction)) if v is not None},
     }
+    if api_meta.get("vendor_column") and filters.get("vendor"):
+        body["columns"].append({"key": "vendor", "operator": "EQUALS", "value": filters.pop("vendor")})
     if api_meta.get("node_type"):  # node-report serves 6 reports; NETIQ picks the node type from this field
         body["nodeType"] = api_meta["node_type"]
     return body
@@ -175,22 +177,26 @@ def report_request(query: ReportQuery, api_meta: dict[str, Any], circle: str | N
         params = {names.get(k, k): v for k, v in body["filters"].items() if k != idp.get("filter")}
         if idp.get("in") == "query":
             params[idp["name"]] = lookup_id(query, idp)
-        return {**params, "page": query.page, "size": query.size}, None
+        fixed = (api_meta.get("body_extra") or {}).get("filters") or {}  # a parameter NETIQ insists on
+        return {**fixed, **params, "page": query.page, "size": query.size}, None
     style = api_meta.get("body_style")
     if style == "circle_list":
         return None, [circle] if circle else sorted(CANONICAL_GEOGRAPHIC_CIRCLES)
     if style == "stitching":
         # NETIQ's StitchingFilterRequest: its own status filter ("unstitched sites"), plane, technology 2G/4G/5G and one
-        # site (siteSearch); anything not set keeps NETIQ's default (ALL)
+        # site (siteSearch), its own lists (drillType) and column filters; anything not set keeps NETIQ's default (ALL)
         f = {k: v[0] if isinstance(v, list) and len(v) == 1 else v for k, v in query.filters.items()}
         extra = {"stitchingStatus": f.get("stitchingStatus"), "planeType": f.get("planeType"),
                  "minConfidenceScore": f.get("minConfidenceScore"), "maxConfidenceScore": f.get("maxConfidenceScore"),
+                 "drillType": f.get("drillType"), "columns": body["columns"] or None,
                  "technology": f.get("technology") if f.get("technology") in ("2G", "4G", "5G") else None,
                  "siteSearch": f.get("site_ids") if isinstance(f.get("site_ids"), str) else None}
         return None, {"circles": [circle] if circle else [], "page": query.page, "size": query.size,
                       **{k: v for k, v in extra.items() if v not in (None, "")}}
     extra = api_meta.get("body_extra") or {}  # e.g. the Network Health tile (auditSubCategory), a dashboard tile (filters)
-    return None, {**body, **extra, "filters": {**body["filters"], **extra.get("filters", {})}}
+    fixed = {k: v for k, v in (extra.get("filters") or {}).items() if v != "ALL" or k not in body["filters"]}  # "ALL": a default only
+    names = api_meta.get("param_names") or {}  # the AI duplicates list calls the technology "tech"
+    return None, {**body, **extra, "filters": {**{names.get(k, k): v for k, v in body["filters"].items()}, **fixed}}
 
 
 class NetIQClientError(Exception):

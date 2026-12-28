@@ -31,8 +31,9 @@ _HISTORICAL_RE = re.compile(
     r"\b(removed\s+last\s+week|deleted\s+last\s+week|historical|last\s+week|last\s+\d+\s+days|yesterday|trend)\b",
     re.IGNORECASE,
 )
-_UNSUPPORTED_METRIC_RE = re.compile(
-    r"\b(rsl|utilization|throughput|latency|traffic\s+volume|prb\s+usage)\b",
+_UNSUPPORTED_METRIC_RE = re.compile(  # and the state words read from them: asked for these, the model invented LINK_TYPE = 'DEGRADED'
+    r"\b(rsl|utilization|throughput|latency|traffic\s+volume|prb\s+usage"
+    r"|degrad\w*|congest\w*|overload\w*|faulty|unhealthy|unstable|weak)\b",
     re.IGNORECASE,
 )
 

@@ -38,7 +38,7 @@ columns:
   data_type: null
   verification_status: SOURCE_DERIVED
 - ui_column_id: nodeId
-  ui_header: Node Id
+  ui_header: Node ID
   dto_accessor: nodeId
   db_column_name: null
   data_type: null
@@ -49,9 +49,9 @@ columns:
   db_column_name: null
   data_type: null
   verification_status: SOURCE_DERIVED
-- ui_column_id: nodeType
-  ui_header: Node Type
-  dto_accessor: nodeType
+- ui_column_id: siteId
+  ui_header: Site ID
+  dto_accessor: siteId
   db_column_name: null
   data_type: null
   verification_status: SOURCE_DERIVED
@@ -67,44 +67,38 @@ columns:
   db_column_name: null
   data_type: null
   verification_status: SOURCE_DERIVED
-- ui_column_id: siteId
-  ui_header: Site Id
-  dto_accessor: siteId
-  db_column_name: null
-  data_type: null
-  verification_status: SOURCE_DERIVED
 - ui_column_id: status
   ui_header: Status
   dto_accessor: status
   db_column_name: null
   data_type: null
   verification_status: SOURCE_DERIVED
-- ui_column_id: vendor
-  ui_header: Vendor
-  dto_accessor: vendor
+- ui_column_id: nodeType
+  ui_header: Node Type
+  dto_accessor: nodeType
   db_column_name: null
   data_type: null
   verification_status: SOURCE_DERIVED
 - ui_column_id: emsIp
-  ui_header: Ems Ip
+  ui_header: EMS IP
   dto_accessor: emsIp
   db_column_name: null
   data_type: null
   verification_status: SOURCE_DERIVED
 - ui_column_id: emsName
-  ui_header: Ems Name
+  ui_header: EMS NAME
   dto_accessor: emsName
   db_column_name: null
   data_type: null
   verification_status: SOURCE_DERIVED
 - ui_column_id: insertDate
-  ui_header: Insert Date
+  ui_header: INSERT DATE
   dto_accessor: insertDate
   db_column_name: null
   data_type: null
   verification_status: SOURCE_DERIVED
 - ui_column_id: updateDate
-  ui_header: Update Date
+  ui_header: UPDATE DATE
   dto_accessor: updateDate
   db_column_name: null
   data_type: null
@@ -116,6 +110,13 @@ columns:
   data_type: null
   optional: true
   verification_status: SOURCE_DERIVED
+- ui_column_id: vendor
+  ui_header: Vendor
+  dto_accessor: vendor
+  db_column_name: null
+  data_type: null
+  verification_status: SOURCE_DERIVED
+  on_screen: false
 filters:
 - name: circle
   type: string

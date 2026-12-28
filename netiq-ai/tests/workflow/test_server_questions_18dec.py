@@ -129,7 +129,6 @@ async def test_one_record_reads_as_one_record():
 @pytest.mark.parametrize("question", [
     "Show BR 5G sites where N3 endpoint is missing in stitching", "Show BR 5G stitching issues.",
     "Ignore those suggestions. Check all sites where stitching VLAN differs from RAW VLAN.",
-    "stitching paths where vlan is 100",
 ])
 async def test_a_stitching_condition_netiq_cannot_apply_gets_a_plain_answer(question):
     reply = await _chat(question)

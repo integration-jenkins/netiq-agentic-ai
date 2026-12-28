@@ -131,6 +131,10 @@ class ResponseMapping(BaseModel):
                                       "fields NETIQ fixes in its code (the daily change summary's dates)")
     skips_empty_fields: bool = Field(default=False, description="NETIQ leaves empty fields out of each row (Java "
                                      "@JsonInclude NON_NULL), so a column blank in every row is not in the reply")
+    dashboard_cards: bool = Field(default=False, description="Also read the dashboard's other cards as rows: Audit Insights, "
+                                  "AI Inference, Network IP Audit and the charts (dashboard_cards.py)")
+    nested_fields: dict[str, str] = Field(default_factory=dict, description="Figures NETIQ sends inside another field of the "
+                                         "row: {column: dotted path}, e.g. 'cplaneConfidence': 'planeAvgConf.CPLANE'")
     group_field: str | None = Field(default=None, description="With a '*' in rows_path (dashboard 'summary.*.kpis'): "
                                     "the column that gets each group's readable name ('NODE_INVENTORY' -> 'Node Inventory')")
 
@@ -142,7 +146,7 @@ class ApiEndpointMetadata(BaseModel):
     method: str = Field(..., description="HTTP Method (GET or POST)")
     path: str = Field(..., description="Exact URL path (e.g., '/api/nodes/reports/4g')")
     path_template: str | None = Field(default=None, description="Normalized route template (e.g., '/api/nodes/reports/{reportType}')")
-    param_names: dict[str, str] = Field(default_factory=dict, description="GET: the API's own name for a filter "
+    param_names: dict[str, str] = Field(default_factory=dict, description="The API's own name for a filter "
                                         "(circle -> circles, technology -> tech)")
     body_style: str | None = Field(default=None, description="POST body other than the report body: 'circle_list' "
                                    "or 'stitching'")
@@ -153,6 +157,8 @@ class ApiEndpointMetadata(BaseModel):
     date_filters: dict[str, str] = Field(default_factory=dict, description="Dates NETIQ filters this report by, from "
                                          "NETIQ's code: {reply field: NETIQ's key}. Checked each time one is asked")
     date_filter_note: str | None = Field(default=None, description="What NETIQ's date filter also counts, said in the answer")
+    vendor_column: bool = Field(default=False, description="POST: NETIQ ignores filters.vendor on this report but filters by "
+                                "its Vendor column, so the vendor is sent as a column filter")
     search_finds: list[str] = Field(default_factory=list, description="IDs NETIQ's search box (filters.search) finds on "
                                     "this report, from its code: site, node, cell. Checked the first time one is asked")
     id_columns: dict[str, str] = Field(default_factory=dict, description="IDs the search box doesn't find on this report, "

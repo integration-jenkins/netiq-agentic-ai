@@ -15,6 +15,7 @@ from typing import Any, Literal
 
 from pydantic import BaseModel, ConfigDict, Field
 
+from src.session.identity import circles_in_text
 from src.settings.loader import load_report_catalog
 
 
@@ -72,7 +73,7 @@ _EXTRA_WORDS: dict[str, tuple[str, ...]] = {
     "MW_PLANNED_VS_CONFIGURED": ("w r t planned", "wrt planned", "against planned", "than planned", "from planned",
                                  "compared to planned"),  # "hops running on low capacity w.r.t planned"
     "MW_TXN_DASHBOARD": ("transmission dashboard",),
-    "AUDIT_HARDWARE_HEALTH": ("hardware health",),  # "health" alone is not a network word
+    "AUDIT_HARDWARE_HEALTH": ("hardware health", "missing hardware"),  # "health" alone is not a network word
     "MW_TXN_ORPHAN_NODES": ("mw orphan node", "txn orphan node", "txn orphan"),  # "txn orphan": beats "orphan node"
     "MW_NON_MATCHED_CHANNEL_BANDWIDTH": ("non matched channel bandwidth", "bandwidth mismatch", "mismatched bandwidth"),  # without "hop" too
     "NH_NODES_MISSING_NAME": ("no name", "without name", "without a name", "unnamed node", "name missing", "missing name"),  # "orphan nodes" alone: the RAN ghost nodes
@@ -80,7 +81,7 @@ _EXTRA_WORDS: dict[str, tuple[str, ...]] = {
     "MW_NON_MATCHED_HOP_TYPE": ("hop type mismatch", "mismatched hop type", "non matched hop"),  # "TXN Non Matched Hop"
     "NH_NODES_NO_CELL": ("without cell", "without any cell", "no cell"),
     "DASH_UPDATED_NODES": ("node were updated", "node got updated", "node updated"),
-    "AUDIT_MAPPING_RULES": ("mapping rule",),
+    "AUDIT_MAPPING_RULES": ("mapping rule", "2g compliance"),
     "SITE_TOPOLOGY": ("topology",),  # look-ups: the ID in the question goes to NETIQ (api.id_param)
     "SITE_MAP": ("site map",),
     "NODE_DEPENDENT_SITES": ("dependent site", "depend on node"),
@@ -89,7 +90,9 @@ _EXTRA_WORDS: dict[str, tuple[str, ...]] = {
     "DASH_UPDATED_CELLS": ("updated 2g cell", "updated 4g cell", "updated 5g cell"),
     "DASH_REMOVED_CELLS": ("removed 2g cell", "removed 4g cell", "removed 5g cell"),
     # Everyday wordings of report names ("IPs without gateway", "4G duplicate cells", no "audit")
-    "NH_DEGRADED_RSL_LINKS": ("degraded rsl", "rsl degraded", "low rsl", "bad rsl", "poor rsl", "weak rsl"),
+    "NH_DEGRADED_RSL_LINKS": ("degraded rsl", "rsl degraded", "low rsl", "bad rsl", "poor rsl", "weak rsl",
+                              # NETIQ's only list of degraded links
+                              "degraded link", "degraded mw link", "link degraded", "link are degraded", "link is degraded"),
     "AUDIT_DUPLICATE_IP": ("duplicate ip", "ip duplicate"),
     "NH_IP_MISSING_GATEWAY": ("without gateway", "no gateway"),
     "NH_IP_MISSING_VLAN": ("without vlan", "no vlan"),
@@ -112,7 +115,7 @@ _EXTRA_WORDS: dict[str, tuple[str, ...]] = {
     "MW_UBR_NODE_INVENTORY": ("transmission node",),  # "Transmission Node Report"
     "AUDIT_MISSING_REMARKS": ("missing remark",),  # "Missing Remarks Report"
     "AUDIT_MISSING_FIELDS": ("missing field detector",),  # NETIQ's name only: "missing fields" alone is in other questions
-    "AUDIT_IP_VALIDATION": ("ip address validation",),  # "IP Address Validator"
+    "AUDIT_IP_VALIDATION": ("ip address validation", "ip validation", "ip validator", "ip address validator"),  # "IP Address Validator"
 }
 _ONLY = re.compile(r"^\s*(?:(?:show|give)\s+(?:me\s+)?)?(?:only|just|sirf|bas)\s+(?:show\s+(?:me\s+)?)?", re.IGNORECASE)
 _TECH_OR_VENDOR = re.compile(r"\b(?:2g|3g|4g|5g|mw|ubr|ftth|nokia|ericsson|huawei|zte|samsung)\b", re.IGNORECASE)
@@ -135,9 +138,46 @@ _SUMMARY_WORDS = re.compile(r"\b(summary|summaries|overview|overall|stats?|stati
 # Stitching (also typed "stiching"): "which sites are unstitched" lists the stitching report's Unresolved services;
 # "stitching status / how complete" is NETIQ's stitching summary (stitched, partial, unresolved counts). Not "why".
 UNSTITCHED = re.compile(r"\bun-?stit?ch\w*|\bnot\s+(?:yet\s+)?stit?ch\w*|\bstit?ch\w*\s+(?:nahi|nhi|not)\b|\bno\s+stit?ch\w*"
-                        r"|\bwithout\s+(?:any\s+)?stit?ch\w*", re.I)
+                        r"|\bwithout\s+(?:any\s+)?stit?ch\w*|\bstit?ching\s+(?:is\s+|are\s+)?pending\b|\bpending\s+(?:for\s+)?stit?ching\b", re.I)
 _STITCH_PROGRESS = re.compile(r"\bstit?ch\w*\b.*\b(?:status|complete|completed|done|coverage|progress|percent|percentage|kitna|kitni)\b|\b(?:status|coverage|progress)\b.*\bstit?ch", re.I)
 _NOT_A_STITCH_ASK = re.compile(r"^\s*why\b|\bcalculat|\bmeans?\b|\bmeaning\b|\bmatlab\b|\bcache\b", re.I)
+# "how many sites are stitched": NETIQ's summary counts the sites of each status. Its report lists hops, so its total is no
+# answer; it is still the one for a technology, a vendor, a plane, one ID or the hops themselves (24 Dec)
+_STITCH_COUNT = re.compile(
+    r"^(?=.*(?:\b(?:how\s+many|count|number\s+of|total|kitn\w+|percent\w*|compare|comparison|vs|versus|top|most|highest"
+    r"|least|lowest|(?:each|every|per|by)\s+circles?)\b|\bcircle[\s-]*wise|%))(?=.*stit?ch)"
+    r"(?=.*(?:stit?ched|\bpartial|\bunresolved|\bsuggested|\bnot\s+(?:yet\s+)?stit?ch|\bstit?ch\w*\s+(?:nahi|nhi)))"
+    r"(?!.*(?:\b(?:\w-?)?plane\b|\babis\b|\bconfidence\b|\bhops?\b|\blinks?\b|\brecords?\b|\brows?\b|\bvlans?\b|\bip\b"
+    r"|\d{3,}))(?!(?=.*\breports?\b)(?!.*(?:\b(?:sites?|services?|summary|overview|percent\w*|circle[\s-]*wise)\b|%)))", re.I)
+_STITCHED_LIST = re.compile(r"\bstit?ched\b.*\b(?:services?|sites?|paths?)\b|\b(?:services?|sites?|paths?)\b.*\bstit?ched\b", re.I)
+
+
+# "unresolved sites in Punjab", "sites that are partial": statuses only NETIQ's stitching has, so the word itself is not needed
+STITCH_STATUS_LIST = re.compile(
+    r"^(?!.*\b(?:gps|parameters?|cells?|nodes?|boards?|hardware|upgrade|audits?|issues?|ip|links?|names?|locations?)\b)(?=.*(?:"
+    r"\b(?:partial(?:ly)?|unresolved)\s+(?:sites?|services?|paths?)\b|\b(?:sites?|services?|paths?)\s+(?:\w+\s+){0,2}(?:partial|unresolved)\b"
+    r"|\bsuggested\s+(?:services?|paths?)\b|\b(?:services?|paths?)\s+(?:\w+\s+){0,2}suggested\b))"
+    # and the lists NETIQ's Stitching page opens itself
+    r"|\bedge\s+rout\w+\s+(?:discrepanc|issue|problem)|\bedge\s+vlans?\s+mis-?match|\bun-?assigned\s+(?:service\s+)?node\s+identifiers?\b"
+    r"|\blow(?:er)?[\s-]+confidence\s+(?:services?|paths?|sites?)\b", re.I)
+
+
+def counts_stitched_sites(question: str) -> bool:
+    """"How many sites are stitched", "circle wise unstitched sites", "stitched vs partial": NETIQ's summary has the number."""
+    return bool(_STITCH_COUNT.search(question)) and not (_NOT_A_STITCH_ASK.search(question) or _TECH_OR_VENDOR.search(question))
+
+
+# NETIQ has two reports called "Cell-to-RU Link Audit": the Network Health Scorecard's (the cells whose mapping failed), and
+# the AI Insights Engine's (every cell, with the radio unit the AI suggests). Only "AI" asks for the second (QA, 24 Dec)
+_RU = r"(?:r?rus?|radio[\s_-]+units?)\b"
+_CELL_TO_RU = re.compile(rf"\bcells?[\s_-]+(?:to|2)[\s_-]+{_RU}|\br?rus?[\s_-]+to[\s_-]+cells?\b"
+                         rf"|\b{_RU}[\s_-]+(?:mapping|link)|\bcells?[\s_-]+{_RU}[\s_-]+audit", re.I)
+_BY_AI = re.compile(r"\bai\b|suggest|\bpredict|\binfer|\bconfidence\b|\bcompleteness\b|\binsights?\s+engine\b", re.I)
+# The same for duplicates: "AI duplicate nodes" is the engine's Duplicates tab, "duplicate nodes" is the audit
+_AI_DUPLICATES = {"AI_DUPLICATE_NODE_IDS": re.compile(r"\b(?:nodes?|sites?)\b", re.I), "AI_DUPLICATE_CELL_NAMES": re.compile(r"\bcells?\b", re.I)}
+_SAYS_AI = re.compile(r"\bai\b(?!.*\b(?:ip|hardware|boards?|equipments?|mw|ubr|txn|dashboard|resolution)\b)", re.I)
+_A_SUMMARY = re.compile(r"\bsummar|\boverview\b|\bstat(?:s|istics)\b|\bkpis?\b", re.I)  # only the AI one has a summary
+
 _MIN_SCORE = 2.0  # below this the best report is a guess, not a match
 _NON_MATCHED = ("MW_NON_MATCHED_FREQUENCY", "MW_NON_MATCHED_HOP_TYPE", "MW_NON_MATCHED_CHANNEL_BANDWIDTH")
 # Word weights use the catalog size they were tuned on, not the current one: a bigger catalog would make every word
@@ -248,15 +288,36 @@ class ReportSelector:
 
         q = query.lower()
         wants_summary = bool(_SUMMARY_WORDS.search(q))
-        stitch = None if _NOT_A_STITCH_ASK.search(q) else (
-            "STITCHING_END_TO_END_SERVICE_REPORT" if UNSTITCHED.search(q) else
-            "STITCHING_SUMMARY" if _STITCH_PROGRESS.search(q) else None)
+        # "why are sites unresolved in Bihar" is the list, whose Remarks say why; without a circle it is a question for the documents
+        why_here = q.lstrip().startswith("why") and not re.search(r"\bcalculat|\bmean", q) and circles_in_text(query)
+        stitch = None if _NOT_A_STITCH_ASK.search(q) and not why_here else (
+            "STITCHING_SUMMARY" if counts_stitched_sites(q) else
+            "STITCHING_END_TO_END_SERVICE_REPORT" if UNSTITCHED.search(q) or STITCH_STATUS_LIST.search(q) else
+            "STITCHING_SUMMARY" if _STITCH_PROGRESS.search(q) else
+            "STITCHING_END_TO_END_SERVICE_REPORT" if _STITCHED_LIST.search(q) else None)
         if stitch in catalog:
             rep = catalog[stitch]
             return ReportSelectionResult(
                 status="MATCH", report_id=stitch, report_name=rep.get("name"), domain=rep.get("domain"),
                 confidence=1.0, candidate_ids=[stitch], supported_filters=["circle"],
                 explanation="Stitching: unstitched sites are the report's Unresolved rows; status is the summary.")
+        if _CELL_TO_RU.search(q) and not _A_SUMMARY.search(q):
+            link = "AI_CELL_TO_RU_LINK_AUDIT" if _BY_AI.search(q) else "AUDIT_CELL_RU_MAPPING"
+            if link in catalog:
+                rep = catalog[link]
+                return ReportSelectionResult(
+                    status="MATCH", report_id=link, report_name=rep.get("name"), domain=rep.get("domain"), confidence=1.0,
+                    candidate_ids=[link], supported_filters=["circle"],
+                    explanation="NETIQ has two Cell-to-RU link audits: the AI one is for questions that say AI.")
+        if re.search(r"\bduplicat", q) and _SAYS_AI.search(q) and not _A_SUMMARY.search(q) and set(_AI_DUPLICATES) <= catalog.keys():
+            named = [r for r, words in _AI_DUPLICATES.items() if words.search(q)]
+            if len(named) != 1:
+                return ReportSelectionResult(status="AMBIGUOUS", candidate_ids=list(_AI_DUPLICATES),
+                                             explanation="The AI finds duplicate node IDs and duplicate cell names.")
+            rep = catalog[named[0]]
+            return ReportSelectionResult(status="MATCH", report_id=named[0], report_name=rep.get("name"), domain=rep.get("domain"),
+                                         confidence=1.0, candidate_ids=named, supported_filters=["circle"],
+                                         explanation="The AI Insights Engine's duplicates: the question says AI.")
         if re.search(r"\bduplicate\s+ip(?:\s+address)?\b", q) and "AUDIT_DUPLICATE_IP" in catalog:
             rep = catalog["AUDIT_DUPLICATE_IP"]
             return ReportSelectionResult(
@@ -290,9 +351,11 @@ class ReportSelector:
 
         ranked: list[tuple[float, int, bool, bool, str]] = []
         for rep_id, rep_keys in keys.items():
-            summary_only = bool(catalog[rep_id].get("summary_only"))
-            if summary_only and not wants_summary:
+            if rep_id in _AI_DUPLICATES:  # only for questions that say AI, above
                 continue
+            summary_only = bool(catalog[rep_id].get("summary_only"))
+            if summary_only and (not wants_summary or catalog[rep_id].get("domain") == "Stitching" and not re.search("stit?ch", q)):
+                continue  # "Stitching - Circle Wise" is no answer to "total nodes across all circles"
             matched = {k for k in rep_keys if (f" {k} " in q_text if " " in k else k in q_set)}
             score = sum(weight[k] for k in matched)
             if score <= 0:

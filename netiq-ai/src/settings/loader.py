@@ -146,6 +146,8 @@ def netiq_column_key(definition: dict[str, Any], field: str) -> str:
     """NETIQ's own name for a report's column, as its column filter takes it: "node_id" of the cabinet report is
     "nodeId" there. NETIQ skips a name it doesn't know. "Circle" is only the reply's spelling of "circle"."""
     sent = ((definition.get("response_mapping") or {}).get("field_aliases") or {}).get(field)
+    if (definition.get("api") or {}).get("body_style") == "stitching":  # its columns are "aEndSiteId", its reply "aendSiteId"
+        return sent if isinstance(sent, str) else field
     return sent if isinstance(sent, str) and sent.lower() != field.lower() else field
 
 

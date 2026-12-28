@@ -1,0 +1,29 @@
+{
+  "confidenceBuckets": [
+    {
+      "range": "0-20",
+      "count": 10,
+      "percentage": 5.0
+    },
+    {
+      "range": "21-40",
+      "count": 4,
+      "percentage": 2.0
+    },
+    {
+      "range": "41-60",
+      "count": 6,
+      "percentage": 3.0
+    },
+    {
+      "range": "61-80",
+      "count": 30,
+      "percentage": 15.0
+    },
+    {
+      "range": "81-100",
+      "count": 150,
+      "percentage": 75.0
+    }
+  ]
+}

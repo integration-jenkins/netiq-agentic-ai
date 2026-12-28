@@ -561,6 +561,16 @@ This section consolidates the complete AI-driven architecture and rule set for E
 
 The solution introduces **VLAN-group probability matching** as the primary technique for identifying the correct MW port when several candidates exist, and applies a fallback chain (UBR → FTTH → 100 m proximity) for RAN sites with no directly collocated transmission equipment. An **AI Audit Engine** continuously monitors for missing connections, evaluates free inventory against planning data, and auto-suggests candidate links with confidence scores.
 
+**The five steps of the stitching logic in brief (a summary of 9.10.5 to 9.10.9):**
+
+- **Step 1 — RAN service and plane (9.10.5):** every IP record of the RAN IP Report becomes one service with the key RAN Node ID : Technology : Plane : IP. S1-U (4G) and N3 (5G) are UPLANE, S1-MME and N2 are CPLANE, OAM and O1 are MPLANE.
+- **Step 2 — Parent transmission node (9.10.6):** find the one MW, UBR, FTTH or Wireline node the RAN node connects to. For MW, the port with the highest VLAN-group match % wins. Without MW the fallback is UBR, then FTTH, then an MW node with a free port within 100 m.
+- **Step 3 — Hop chain to the Wireline site (9.10.7):** follow the MW, UBR or FTTH Link Report hop by hop until a site with a Wireline node is reached. MW checks the service VLAN at every hop; UBR and FTTH do not.
+- **Step 4 — L2 (Access POP) to AGW (L3) (9.10.8):** if the Gateway IP is on the first Wireline node (WAN IP), that node is the AGW (L3). If only the VLAN is there, it is the L2 (Access POP), and the AGW is found through the Wireline Link Report or joined by a default cloud connection.
+- **Step 5 — Core node (9.10.9):** the Core IP Report gives the Core node of the RAN node. The AGW is joined to it by a physical link, or by an IP Cloud connection when there is none. UPLANE ends at the SGW (4G) or UPF (5G), CPLANE at the MME (4G) or AMF (5G).
+
+A service that doesn't meet a step's condition goes to the AI Audit Engine (9.10.15). The confidence score (9.10.17) then gives its status.
+
 ### 9.10.1 Challenges Addressed
 
 |**Component**|**Challenge Solved**|**Solution**|

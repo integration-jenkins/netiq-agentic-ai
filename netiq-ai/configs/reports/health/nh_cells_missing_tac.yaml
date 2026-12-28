@@ -8,7 +8,7 @@ source_provenance:
   worksheet: null
   row_number: null
   source_evidence: POST /api/v1/network-health/reports/cell-discovery (NetworkHealthReportController, NETIQ Java 20 Nov build)
-  notes: No local data on 11 Dec, so no fixed column list; the chat shows the fields NETIQ sends.
+  notes: No local data on 11 Dec, so the columns are those of NETIQ's own screen (auditReportRegistry.ts, 24 Dec).
 verification:
   report_identity: SOURCE_DERIVED
   api_method_path: SOURCE_DERIVED
@@ -32,7 +32,140 @@ api:
   verification_status: VERIFIED
   controller: NetworkHealthReportController.java
   checked_empty: true
-columns: []
+columns:
+- ui_column_id: circle
+  ui_header: Circle
+  dto_accessor: circle
+  db_column_name: null
+  data_type: null
+  optional: true
+  verification_status: SOURCE_DERIVED
+- ui_column_id: cellId
+  ui_header: Cell ID
+  dto_accessor: cellId
+  db_column_name: null
+  data_type: null
+  optional: true
+  verification_status: SOURCE_DERIVED
+- ui_column_id: cellName
+  ui_header: Cell Name
+  dto_accessor: cellName
+  db_column_name: null
+  data_type: null
+  optional: true
+  verification_status: SOURCE_DERIVED
+- ui_column_id: technology
+  ui_header: Technology
+  dto_accessor: technology
+  db_column_name: null
+  data_type: null
+  optional: true
+  verification_status: SOURCE_DERIVED
+- ui_column_id: nodeId
+  ui_header: Node ID
+  dto_accessor: nodeId
+  db_column_name: null
+  data_type: null
+  optional: true
+  verification_status: SOURCE_DERIVED
+- ui_column_id: nodeName
+  ui_header: Node Name
+  dto_accessor: nodeName
+  db_column_name: null
+  data_type: null
+  optional: true
+  verification_status: SOURCE_DERIVED
+- ui_column_id: siteId
+  ui_header: Site ID
+  dto_accessor: siteId
+  db_column_name: null
+  data_type: null
+  optional: true
+  verification_status: SOURCE_DERIVED
+- ui_column_id: cgi
+  ui_header: CGI
+  dto_accessor: cgi
+  db_column_name: null
+  data_type: null
+  optional: true
+  verification_status: SOURCE_DERIVED
+- ui_column_id: rruSerialNumber
+  ui_header: RRU Serial Number
+  dto_accessor: rruSerialNumber
+  db_column_name: null
+  data_type: null
+  optional: true
+  verification_status: SOURCE_DERIVED
+- ui_column_id: rruName
+  ui_header: RRU Name
+  dto_accessor: rruName
+  db_column_name: null
+  data_type: null
+  optional: true
+  verification_status: SOURCE_DERIVED
+- ui_column_id: cellDuplexingMode
+  ui_header: Duplexing Mode
+  dto_accessor: cellDuplexingMode
+  db_column_name: null
+  data_type: null
+  optional: true
+  verification_status: SOURCE_DERIVED
+- ui_column_id: tacId
+  ui_header: TAC ID
+  dto_accessor: tacId
+  db_column_name: null
+  data_type: null
+  optional: true
+  verification_status: SOURCE_DERIVED
+- ui_column_id: downlinkEarfcn
+  ui_header: EARFCN DL
+  dto_accessor: downlinkEarfcn
+  db_column_name: null
+  data_type: null
+  optional: true
+  verification_status: SOURCE_DERIVED
+- ui_column_id: uplinkEarfcn
+  ui_header: EARFCN UL
+  dto_accessor: uplinkEarfcn
+  db_column_name: null
+  data_type: null
+  optional: true
+  verification_status: SOURCE_DERIVED
+- ui_column_id: nmsIp
+  ui_header: EMS IP
+  dto_accessor: nmsIp
+  db_column_name: null
+  data_type: null
+  optional: true
+  verification_status: SOURCE_DERIVED
+- ui_column_id: nmsName
+  ui_header: EMS Name
+  dto_accessor: nmsName
+  db_column_name: null
+  data_type: null
+  optional: true
+  verification_status: SOURCE_DERIVED
+- ui_column_id: createdDate
+  ui_header: Insert Date
+  dto_accessor: createdDate
+  db_column_name: null
+  data_type: null
+  optional: true
+  verification_status: SOURCE_DERIVED
+- ui_column_id: lastUpdatedDate
+  ui_header: Update Date
+  dto_accessor: lastUpdatedDate
+  db_column_name: null
+  data_type: null
+  optional: true
+  verification_status: SOURCE_DERIVED
+- ui_column_id: processedAt
+  ui_header: Processed At
+  dto_accessor: processed_at
+  db_column_name: null
+  data_type: null
+  optional: true
+  verification_status: SOURCE_DERIVED
 filters:
 - name: circle
   type: string

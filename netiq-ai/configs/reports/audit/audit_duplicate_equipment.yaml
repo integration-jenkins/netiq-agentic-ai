@@ -70,6 +70,12 @@ columns:
   db_column_name: null
   data_type: null
   verification_status: SOURCE_DERIVED
+- ui_column_id: frequencyCount
+  ui_header: Count
+  dto_accessor: frequencyCount
+  db_column_name: null
+  data_type: null
+  verification_status: SOURCE_DERIVED
 - ui_column_id: nmsIp
   ui_header: EMS IP
   dto_accessor: nmsIp
@@ -82,20 +88,14 @@ columns:
   db_column_name: null
   data_type: null
   verification_status: SOURCE_DERIVED
-- ui_column_id: frequencyCount
-  ui_header: Count
-  dto_accessor: frequencyCount
-  db_column_name: null
-  data_type: null
-  verification_status: SOURCE_DERIVED
 - ui_column_id: createdDate
-  ui_header: Insert Date
+  ui_header: INSERT DATE
   dto_accessor: createdDate
   db_column_name: null
   data_type: TIMESTAMP
   verification_status: SOURCE_DERIVED
 - ui_column_id: lastUpdatedDate
-  ui_header: Update Date
+  ui_header: UPDATE DATE
   dto_accessor: lastUpdatedDate
   db_column_name: null
   data_type: TIMESTAMP

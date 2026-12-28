@@ -18,7 +18,14 @@ import sqlglot
 from sqlglot import exp
 
 from app.llms.llm_client import LLMClient, default_llm_client
-from app.sql.planner import _NODE_TYPES, _VENDORS, build_sql_query_plan, compile_deterministic_oracle_sql
+from app.sql.planner import (
+    _NODE_TYPES,
+    _VENDORS,
+    build_sql_query_plan,
+    compile_deterministic_oracle_sql,
+    named_node_types,
+    named_vendors,
+)
 from app.sql.readiness_and_selector import check_schema_readiness_and_select
 from app.sql.registry import UnifiedSchemaRegistry, get_schema_registry
 from src.adapters.llm.provider import LLMProviderError
@@ -35,6 +42,7 @@ from src.schemas.user import UserContext
 from src.security.circle_access import UnauthorizedCircleError
 from src.security.destructive_guard import DESTRUCTIVE_REPLY, is_destructive_request
 from src.security.sql_guard import OracleSQLGuard, SQLSecurityError
+from src.session.identity import _ALIASES
 from src.settings.env import settings
 
 _READINESS_TO_GEN_STATUS = {
@@ -64,8 +72,56 @@ _RULES_LEAVE_OUT = re.compile(
 )
 
 
+# The words the rules read, or that change nothing ("show me", "kitne ... hai"). Any other word may be a condition
+# ("outdoor", "Ceragon"), which the rules would drop: they'd count too many and say SUCCESS (26 Dec).
+# ponytail: a missing everyday word costs a model call or a refusal, never a wrong number; add it here when it shows up.
+_RULES_READ = frozenset(f"""
+a an the this that these those there here is are was were be been do does did done has have had can could would will
+i we you me my our us it its s to of in on at for from by and or with also please pls kindly just now right current
+currently today so far show give list display get got fetch find tell provide return pull see check want need know let
+view what whats which who how many much no missing empty blank present available exist exists existing any every each all
+some overall entire whole full total totals number numbers count counts sum compare comparison vs versus between
+difference top most maximum largest highest group grouped per wise one two three only both unique distinct
+associated corresponding parent their support supports supporting pan
+netiq network database db system inventory report reports record records row rows data detail details info information
+node nodes site sites cell cells link links hop hops board boards cabinet cabinets ip ips address addresses tac id ids
+mw microwave ran tr transmission vendor vendors manufacturer oem circle circles state region india
+me mein ka ki ke ko se hai hain kitne kitna kitni dikhao batao bata do dedo sab sabhi kya aur chahiye mujhe
+{" ".join(_VENDORS)} {" ".join(f"{t} {t}s" for t in _NODE_TYPES)}
+""".split())
+_CIRCLE_WORDS = re.compile(r"\b(?:" + "|".join(re.escape(n) for n in sorted({*_ALIASES, *_ALIASES.values()}, key=len, reverse=True))
+                           + r")\b|\b[245]g\b", re.IGNORECASE)
+
+
 def _rules_leave_out_a_condition(question: str) -> bool:
-    return bool(_RULES_LEAVE_OUT.search(question))
+    return bool(_RULES_LEAVE_OUT.search(question)
+                or set(re.findall(r"[a-z]+", _CIRCLE_WORDS.sub(" ", question.lower()))) - _RULES_READ)
+
+
+# Words the model writes as SQL syntax (ORDER BY, AVG), not as a name or a value.
+_SAID_AS_SYNTAX = frozenset("sort sorted order ordered ascending descending average percentage latest newest oldest "
+                            "lowest least minimum smallest".split())
+
+_STATE = re.compile(r"\b(?:(?:in)?active|down|(?:un)?locked|(?:en|dis)abled?|operational|undiscovered)\b")
+_STATE_COLUMN = re.compile(r"active|admin|oper|lock|state|enabl|discover")
+
+
+def _model_left_out(question: str, sql: str) -> list[str]:
+    """What the question names and the model's SQL doesn't mention: a condition the model dropped ("Ceragon", "Nokia",
+    a site ID, "down"), or a vendor it made up. The guard can't see this: such SQL is safe, but it answers another
+    question."""
+    asked, said = question.lower(), sql.lower()
+    exact = re.findall(r"\b[245]g\b|\b\w*\d{3,}\w*\b", asked)
+    exact += [v.lower() for v in (*named_vendors(asked), *named_node_types(asked))]
+    made_up = [f"{v.lower()} (not asked)" for v in _VENDORS if f"'{v.lower()}'" in said and v.lower() not in asked]
+    state = _STATE.findall(asked) if not _STATE_COLUMN.search(said) else []  # "down" is IS_ACTIVE = 0: any state column
+    # The other conditions in _RULES_LEAVE_OUT are written in too many ways to check here; the prompt explains them
+    words = set(re.findall(r"[a-z]+", _RULES_LEAVE_OUT.sub(" ", _CIRCLE_WORDS.sub(" ", asked))))
+    words -= _RULES_READ | _SAID_AS_SYNTAX
+    # ponytail: the first 4 letters, so "sectors" finds SECTOR_ID; a synonym ("antenna height" for AGL) is refused
+    names = re.findall(r"[a-z]+", said)
+    return ([w for w in dict.fromkeys(exact) if w not in said] + state + made_up
+            + sorted(w for w in words if not any(n.startswith(w[:4]) for n in names)))
 
 
 def _named_circles(question: str, intent_result: IntentResult | None) -> set[str]:
@@ -89,17 +145,17 @@ def _plan_leaves_out(question: str, plan: Any, intent_result: IntentResult | Non
     plan catches every such case, however the question is phrased.
     """
     q = question.lower()
-    applied = {f.column_name for f in plan.filters}
-    if any(re.search(rf"\b{v}\b", q) for v in _VENDORS) and not applied & {"VENDOR", "VENDOR_NAME"}:
+    applied = {f.column_name: f.value for f in plan.filters}
+    if set(named_vendors(q)) - set(applied.get("VENDOR") or applied.get("VENDOR_NAME") or ()):
         return "vendor"
-    if any(re.search(rf"\b{k}s?\b", q) for k in _NODE_TYPES) and "NODE_TYPE" not in applied:
+    if set(named_node_types(q)) - set(applied.get("NODE_TYPE") or ()):
         return "node type"
     for tech in re.findall(r"\b([245]g)\b", q):
         if _TECH_TABLE[tech.upper()] not in plan.database_objects and "SUPPORTED_TECHNOLOGY" not in applied:
             return "technology"
     if re.search(rf"\b{_EMPTY}tac\b", q) and "TAC_ID" not in applied:
         return "missing TAC"
-    if re.search(rf"\b{_EMPTY}site", q) and not applied & {"SITE_FOR_NODE", "SITE_ID"}:
+    if re.search(rf"\b{_EMPTY}site", q) and not {"SITE_FOR_NODE", "SITE_ID"} & applied.keys():
         return "missing site ID"
     named = _named_circles(question, intent_result)
     if named and not named <= set(plan.effective_circle_scope):  # empty scope = every circle, so a named one is lost
@@ -168,7 +224,7 @@ def _describe_rows(columns: list[str], rows: list[tuple], truncated: bool, user:
         scope = "all circles" if "*" in user.permitted_circles else \
             f"your circles ({_and(sorted(circle_name(c) for c in user.permitted_circles))})"
     if not rows:
-        return f"NETIQ's database has no matching records for this in {scope}."
+        return f"I found no matching records for this in {scope}."
     more = (f" These are the first {len(rows):,}; there are more. Ask a narrower question to see the rest."
             if truncated else "")
     if len(rows) == 1 and len(columns) == 1:
@@ -364,7 +420,8 @@ class SQLAgent:
         llm_ms = int((time.perf_counter() - t_llm) * 1000)
         proposed_sql = _strip_sql_fences(llm_res.response_text)
 
-        if "-- INSUFFICIENT_SCHEMA" in proposed_sql.upper():
+        left_out = _model_left_out(question, proposed_sql)
+        if left_out or "-- INSUFFICIENT_SCHEMA" in proposed_sql.upper():
             return SQLAgentResult(
                 status=SQLGenerationStatus.INSUFFICIENT_SCHEMA,
                 question=question,
@@ -375,7 +432,8 @@ class SQLAgent:
                 generation_path="LLM",
                 generated_sql=proposed_sql,
                 validation_status="INSUFFICIENT_SCHEMA",
-                validation_error="Model indicated supplied focused schema is insufficient.",
+                validation_error=(f"The model's SQL doesn't match the question: {', '.join(left_out)}." if left_out else
+                                  "Model indicated supplied focused schema is insufficient."),
                 model_used=llm_res.model,
                 llm_invoked=True,
                 generation_latency_ms=llm_ms,
@@ -410,7 +468,7 @@ class SQLAgent:
                 return res  # the first answer's guard refusal stands
             rep_ms = int((time.perf_counter() - t_rep) * 1000)
             rep_sql = _strip_sql_fences(rep_res.response_text)
-            if "-- INSUFFICIENT_SCHEMA" not in rep_sql.upper():
+            if "-- INSUFFICIENT_SCHEMA" not in rep_sql.upper() and not _model_left_out(question, rep_sql):
                 return self._validate_and_finalize(
                     question=question,
                     readiness=readiness,
@@ -457,6 +515,9 @@ class SQLAgent:
                 if _loose_or(proposed_sql):
                     raise SQLSecurityError("An OR condition is not in brackets, so it cancels the other conditions. "
                                            "Put each OR group in brackets.")
+                if re.search(r"\bstatus\s+is\s+null\s+and\s+(?:\w+\.)?status\s*(?:<>|!=)", proposed_sql, re.IGNORECASE):
+                    raise SQLSecurityError("STATUS can't be NULL and also differ from 'DELETE', so no row matches. "
+                                           "Write (STATUS IS NULL OR STATUS <> 'DELETE').")
                 enforced_sql, final_binds = OracleSQLGuard.enforce_circle_scope(
                     proposed_sql, user=user_context, bind_params=binds
                 )

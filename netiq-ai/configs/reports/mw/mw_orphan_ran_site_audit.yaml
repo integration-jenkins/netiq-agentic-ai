@@ -52,6 +52,7 @@ columns:
   db_column_name: null
   data_type: null
   verification_status: SOURCE_DERIVED
+  on_screen: false
 - ui_column_id: domain
   ui_header: Domain
   dto_accessor: domain
@@ -112,6 +113,7 @@ columns:
   db_column_name: null
   data_type: null
   verification_status: SOURCE_DERIVED
+  on_screen: false
 filters:
 - name: circle
   type: string

@@ -8,7 +8,7 @@ reports:
   report_code: prediction-all-missing
   folder: ai
   file_path: configs/reports/ai/ai_missing_parameter_predictions.yaml
-  columns_count: 8
+  columns_count: 9
   api_endpoint: POST /api/nodes/reports/prediction-all-missing
   production_eligible: false
   verification_status: SOURCE_DERIVED
@@ -18,7 +18,7 @@ reports:
   report_code: ai-baseline-all
   folder: ai
   file_path: configs/reports/ai/ai_baseline_audit.yaml
-  columns_count: 25
+  columns_count: 26
   api_endpoint: POST /api/nodes/reports/ai-baseline-all
   production_eligible: false
   verification_status: SOURCE_DERIVED
@@ -28,7 +28,7 @@ reports:
   report_code: ai-baseline-deviated
   folder: ai
   file_path: configs/reports/ai/ai_baseline_deviated.yaml
-  columns_count: 25
+  columns_count: 26
   api_endpoint: POST /api/nodes/reports/ai-baseline-deviated
   production_eligible: false
   verification_status: SOURCE_DERIVED
@@ -38,7 +38,7 @@ reports:
   report_code: ai-dismantled-hardware
   folder: ai
   file_path: configs/reports/ai/ai_dismantled_hardware_intelligence.yaml
-  columns_count: 24
+  columns_count: 25
   api_endpoint: POST /api/nodes/reports/ai-dismantled-hardware
   production_eligible: false
   verification_status: SOURCE_DERIVED
@@ -48,7 +48,7 @@ reports:
   report_code: ai-mw-deviation-all
   folder: ai
   file_path: configs/reports/ai/ai_mw_frequency_deviation.yaml
-  columns_count: 25
+  columns_count: 26
   api_endpoint: POST /api/nodes/reports/ai-mw-deviation-all
   production_eligible: false
   verification_status: SOURCE_DERIVED
@@ -58,7 +58,7 @@ reports:
   report_code: mw-node
   folder: mw
   file_path: configs/reports/mw/mw_ubr_node_inventory.yaml
-  columns_count: 15
+  columns_count: 16
   api_endpoint: POST /api/nodes/reports/mw-node
   production_eligible: false
   verification_status: SOURCE_DERIVED
@@ -68,7 +68,7 @@ reports:
   report_code: mw-duplicate-node
   folder: mw
   file_path: configs/reports/mw/mw_ubr_duplicate_nodes_mwduplicatenodes.yaml
-  columns_count: 11
+  columns_count: 16
   api_endpoint: POST /api/nodes/reports/mw-duplicate-node
   production_eligible: false
   verification_status: SOURCE_DERIVED
@@ -78,7 +78,7 @@ reports:
   report_code: mw-port
   folder: mw
   file_path: configs/reports/mw/mw_ubr_port_inventory.yaml
-  columns_count: 26
+  columns_count: 31
   api_endpoint: POST /api/nodes/reports/mw-port
   production_eligible: false
   verification_status: SOURCE_DERIVED
@@ -88,7 +88,7 @@ reports:
   report_code: mw-vlan
   folder: mw
   file_path: configs/reports/mw/mw_ubr_vlan_inventory.yaml
-  columns_count: 18
+  columns_count: 19
   api_endpoint: POST /api/nodes/reports/mw-vlan
   production_eligible: false
   verification_status: SOURCE_DERIVED
@@ -98,7 +98,7 @@ reports:
   report_code: wireline-node
   folder: wireline
   file_path: configs/reports/wireline/wireline_node_inventory.yaml
-  columns_count: 13
+  columns_count: 14
   api_endpoint: POST /api/nodes/reports/wireline-node
   production_eligible: false
   verification_status: SOURCE_DERIVED
@@ -119,7 +119,7 @@ reports:
   report_code: mw-ip
   folder: mw
   file_path: configs/reports/mw/mw_ubr_ip_inventory.yaml
-  columns_count: 19
+  columns_count: 20
   api_endpoint: POST /api/nodes/reports/mw-ip
   production_eligible: false
   verification_status: SOURCE_DERIVED
@@ -129,7 +129,7 @@ reports:
   report_code: mw-node-audit
   folder: mw
   file_path: configs/reports/mw/mw_ubr_node_validation.yaml
-  columns_count: 16
+  columns_count: 17
   api_endpoint: POST /api/v1/audit/reports/mw-node-audit
   production_eligible: false
   verification_status: SOURCE_DERIVED
@@ -179,7 +179,7 @@ reports:
   report_code: planned-vs-configured-audit
   folder: mw
   file_path: configs/reports/mw/mw_planned_vs_configured.yaml
-  columns_count: 29
+  columns_count: 30
   api_endpoint: POST /api/v1/audit/reports/planned-vs-configured-audit
   production_eligible: false
   verification_status: SOURCE_DERIVED
@@ -189,7 +189,7 @@ reports:
   report_code: duplicate_mw_node
   folder: mw
   file_path: configs/reports/mw/mw_duplicate_node_audit.yaml
-  columns_count: 15
+  columns_count: 16
   api_endpoint: POST /api/v1/audit/reports/duplicate_mw_node
   production_eligible: false
   verification_status: SOURCE_DERIVED
@@ -199,7 +199,7 @@ reports:
   report_code: mw-tr-link-audit
   folder: mw
   file_path: configs/reports/mw/mw_link_audit.yaml
-  columns_count: 29
+  columns_count: 30
   api_endpoint: POST /api/v1/audit/reports/mw-tr-link-audit
   production_eligible: false
   verification_status: SOURCE_DERIVED
@@ -219,7 +219,7 @@ reports:
   report_code: node-report
   folder: ran
   file_path: configs/reports/ran/ran_node_inventory.yaml
-  columns_count: 21
+  columns_count: 29
   api_endpoint: POST /api/nodes/reports/node-report
   production_eligible: false
   verification_status: SOURCE_DERIVED
@@ -239,7 +239,7 @@ reports:
   report_code: node-report
   folder: ran
   file_path: configs/reports/ran/ran_ghost_node.yaml
-  columns_count: 12
+  columns_count: 13
   api_endpoint: POST /api/nodes/reports/node-report
   production_eligible: false
   verification_status: SOURCE_DERIVED
@@ -249,7 +249,7 @@ reports:
   report_code: node-report
   folder: ran
   file_path: configs/reports/ran/ran_enodeb.yaml
-  columns_count: 17
+  columns_count: 21
   api_endpoint: POST /api/nodes/reports/node-report
   production_eligible: false
   verification_status: SOURCE_DERIVED
@@ -259,7 +259,7 @@ reports:
   report_code: node-report
   folder: ran
   file_path: configs/reports/ran/ran_gnodeb.yaml
-  columns_count: 17
+  columns_count: 21
   api_endpoint: POST /api/nodes/reports/node-report
   production_eligible: false
   verification_status: SOURCE_DERIVED
@@ -269,7 +269,7 @@ reports:
   report_code: node-report
   folder: ran
   file_path: configs/reports/ran/ran_bts.yaml
-  columns_count: 15
+  columns_count: 17
   api_endpoint: POST /api/nodes/reports/node-report
   production_eligible: false
   verification_status: SOURCE_DERIVED
@@ -279,7 +279,7 @@ reports:
   report_code: node-report
   folder: ran
   file_path: configs/reports/ran/ran_sran.yaml
-  columns_count: 23
+  columns_count: 31
   api_endpoint: POST /api/nodes/reports/node-report
   production_eligible: false
   verification_status: SOURCE_DERIVED
@@ -289,7 +289,7 @@ reports:
   report_code: mw-hard-cab
   folder: mw
   file_path: configs/reports/mw/mw_hardware_validation.yaml
-  columns_count: 18
+  columns_count: 19
   api_endpoint: POST /api/nodes/reports/mw-hard-cab
   production_eligible: false
   verification_status: SOURCE_DERIVED
@@ -299,7 +299,7 @@ reports:
   report_code: 4g
   folder: ran
   file_path: configs/reports/ran/ran_cell_4g.yaml
-  columns_count: 28
+  columns_count: 30
   api_endpoint: POST /api/nodes/reports/4g
   production_eligible: false
   verification_status: SOURCE_DERIVED
@@ -309,7 +309,7 @@ reports:
   report_code: 5g
   folder: ran
   file_path: configs/reports/ran/ran_cell_5g.yaml
-  columns_count: 28
+  columns_count: 30
   api_endpoint: POST /api/nodes/reports/5g
   production_eligible: false
   verification_status: SOURCE_DERIVED
@@ -319,7 +319,7 @@ reports:
   report_code: 2g
   folder: ran
   file_path: configs/reports/ran/ran_cell_2g.yaml
-  columns_count: 26
+  columns_count: 28
   api_endpoint: POST /api/nodes/reports/2g
   production_eligible: false
   verification_status: SOURCE_DERIVED
@@ -329,7 +329,7 @@ reports:
   report_code: ip-data
   folder: ran
   file_path: configs/reports/ran/ran_ip_inventory.yaml
-  columns_count: 20
+  columns_count: 25
   api_endpoint: POST /api/nodes/reports/ip-data
   production_eligible: false
   verification_status: SOURCE_DERIVED
@@ -339,7 +339,7 @@ reports:
   report_code: planned-vs-configured-audit
   folder: mw
   file_path: configs/reports/mw/mw_configuration_validation.yaml
-  columns_count: 15
+  columns_count: 16
   api_endpoint: POST /api/v1/audit/reports/TXN/planned-vs-configured-audit
   production_eligible: false
   verification_status: SOURCE_DERIVED
@@ -349,7 +349,7 @@ reports:
   report_code: core-ip-data
   folder: ran
   file_path: configs/reports/ran/ran_core_ip.yaml
-  columns_count: 17
+  columns_count: 18
   api_endpoint: POST /api/nodes/reports/core-ip-data
   production_eligible: false
   verification_status: SOURCE_DERIVED
@@ -359,7 +359,7 @@ reports:
   report_code: boards
   folder: ran
   file_path: configs/reports/ran/ran_board_hardware.yaml
-  columns_count: 17
+  columns_count: 18
   api_endpoint: POST /api/nodes/reports/boards
   production_eligible: false
   verification_status: SOURCE_DERIVED
@@ -369,7 +369,7 @@ reports:
   report_code: cabinet
   folder: ran
   file_path: configs/reports/ran/ran_cabinet_hardware.yaml
-  columns_count: 13
+  columns_count: 14
   api_endpoint: POST /api/nodes/reports/cabinet
   production_eligible: false
   verification_status: SOURCE_DERIVED
@@ -379,7 +379,7 @@ reports:
   report_code: mw-board
   folder: mw
   file_path: configs/reports/mw/mw_ubr_board_hardware.yaml
-  columns_count: 27
+  columns_count: 28
   api_endpoint: POST /api/nodes/reports/mw-board
   production_eligible: false
   verification_status: SOURCE_DERIVED
@@ -389,7 +389,7 @@ reports:
   report_code: mw-transceiver
   folder: mw
   file_path: configs/reports/mw/mw_ubr_transceiver.yaml
-  columns_count: 21
+  columns_count: 22
   api_endpoint: POST /api/nodes/reports/mw-transceiver
   production_eligible: false
   verification_status: SOURCE_DERIVED
@@ -399,7 +399,7 @@ reports:
   report_code: mw-trlink-combined
   folder: mw
   file_path: configs/reports/mw/mw_transmission_link_txn_variant.yaml
-  columns_count: 44
+  columns_count: 45
   api_endpoint: POST /api/nodes/reports/mw-trlink-combined
   production_eligible: false
   verification_status: SOURCE_DERIVED
@@ -409,7 +409,7 @@ reports:
   report_code: planned-vs-configured-audit
   folder: mw
   file_path: configs/reports/mw/mw_planned_vs_configured_all_validation.yaml
-  columns_count: 24
+  columns_count: 25
   api_endpoint: POST /api/v1/audit/reports/TXN/planned-vs-configured-audit
   production_eligible: false
   verification_status: SOURCE_DERIVED
@@ -419,7 +419,7 @@ reports:
   report_code: wireline-hardware
   folder: wireline
   file_path: configs/reports/wireline/wireline_hardware.yaml
-  columns_count: 16
+  columns_count: 17
   api_endpoint: POST /api/nodes/reports/wireline-hardware
   production_eligible: false
   verification_status: SOURCE_DERIVED
@@ -429,7 +429,7 @@ reports:
   report_code: wireline-logical
   folder: wireline
   file_path: configs/reports/wireline/wireline_logical_interface.yaml
-  columns_count: 22
+  columns_count: 23
   api_endpoint: POST /api/nodes/reports/wireline-logical
   production_eligible: false
   verification_status: SOURCE_DERIVED
@@ -439,7 +439,7 @@ reports:
   report_code: wireline-vlan
   folder: wireline
   file_path: configs/reports/wireline/wireline_vlan_ip.yaml
-  columns_count: 18
+  columns_count: 19
   api_endpoint: POST /api/nodes/reports/wireline-vlan
   production_eligible: false
   verification_status: SOURCE_DERIVED
@@ -449,7 +449,7 @@ reports:
   report_code: ftth-node
   folder: ftth
   file_path: configs/reports/ftth/ftth_node_inventory.yaml
-  columns_count: 11
+  columns_count: 12
   api_endpoint: POST /api/nodes/reports/ftth-node
   production_eligible: false
   verification_status: SOURCE_DERIVED
@@ -459,7 +459,7 @@ reports:
   report_code: ftth-port
   folder: ftth
   file_path: configs/reports/ftth/ftth_port_inventory.yaml
-  columns_count: 16
+  columns_count: 17
   api_endpoint: POST /api/nodes/reports/ftth-port
   production_eligible: false
   verification_status: SOURCE_DERIVED
@@ -469,7 +469,7 @@ reports:
   report_code: ftth-hardware
   folder: ftth
   file_path: configs/reports/ftth/ftth_hardware.yaml
-  columns_count: 19
+  columns_count: 20
   api_endpoint: POST /api/nodes/reports/ftth-hardware
   production_eligible: false
   verification_status: SOURCE_DERIVED
@@ -479,7 +479,7 @@ reports:
   report_code: ftth-link
   folder: ftth
   file_path: configs/reports/ftth/ftth_link_inventory.yaml
-  columns_count: 15
+  columns_count: 16
   api_endpoint: POST /api/nodes/reports/ftth-link
   production_eligible: false
   verification_status: SOURCE_DERIVED
@@ -489,7 +489,7 @@ reports:
   report_code: planned-vs-configured-audit
   folder: mw
   file_path: configs/reports/mw/mw_mids_validation.yaml
-  columns_count: 19
+  columns_count: 20
   api_endpoint: POST /api/v1/audit/reports/TXN/planned-vs-configured-audit
   production_eligible: false
   verification_status: SOURCE_DERIVED
@@ -499,7 +499,7 @@ reports:
   report_code: wireline-port
   folder: wireline
   file_path: configs/reports/wireline/wireline_port_inventory.yaml
-  columns_count: 21
+  columns_count: 22
   api_endpoint: POST /api/nodes/reports/wireline-port
   production_eligible: false
   verification_status: SOURCE_DERIVED
@@ -509,7 +509,7 @@ reports:
   report_code: wireline-link
   folder: wireline
   file_path: configs/reports/wireline/wireline_link_inventory.yaml
-  columns_count: 15
+  columns_count: 16
   api_endpoint: POST /api/nodes/reports/wireline-link
   production_eligible: false
   verification_status: SOURCE_DERIVED
@@ -519,7 +519,7 @@ reports:
   report_code: Not established
   folder: ai
   file_path: configs/reports/ai/stitching_end_to_end_service_report.yaml
-  columns_count: 35
+  columns_count: 36
   api_endpoint: POST /api/v1/stitching/report
   production_eligible: false
   verification_status: SOURCE_DERIVED
@@ -529,7 +529,7 @@ reports:
   report_code: change-details
   folder: ai
   file_path: configs/reports/ai/network_change_details.yaml
-  columns_count: 11
+  columns_count: 12
   api_endpoint: POST /api/nodes/reports/change-details
   production_eligible: false
   verification_status: SOURCE_DERIVED
@@ -539,37 +539,37 @@ reports:
   report_code: Not established
   folder: ai
   file_path: configs/reports/ai/ai_site_inference.yaml
-  columns_count: 14
-  api_endpoint: null
+  columns_count: 15
+  api_endpoint: POST /api/ai/TOTAL_SITES
   production_eligible: false
-  verification_status: NOT_AVAILABLE
+  verification_status: SOURCE_DERIVED
 - id: AI_NODE_INFERENCE
   name: AI - Node Inference
   domain: AI
   report_code: Not established
   folder: ai
   file_path: configs/reports/ai/ai_node_inference.yaml
-  columns_count: 15
-  api_endpoint: null
+  columns_count: 16
+  api_endpoint: POST /api/ai/NODE_INFERENCE
   production_eligible: false
-  verification_status: NOT_AVAILABLE
+  verification_status: SOURCE_DERIVED
 - id: AI_CELL_INFERENCE
   name: AI - Cell Inference
   domain: AI
   report_code: Not established
   folder: ai
   file_path: configs/reports/ai/ai_cell_inference.yaml
-  columns_count: 15
-  api_endpoint: null
+  columns_count: 16
+  api_endpoint: POST /api/ai/CELL_INFERENCE
   production_eligible: false
-  verification_status: NOT_AVAILABLE
+  verification_status: SOURCE_DERIVED
 - id: AI_CELL_TO_RU_LINK_AUDIT
   name: AI - Cell-to-RU Link Audit
   domain: AI
   report_code: cell-to-ru
   folder: ai
   file_path: configs/reports/ai/ai_cell_to_ru_link_audit.yaml
-  columns_count: 32
+  columns_count: 33
   api_endpoint: POST /api/v1/ai/cell-to-ru/report
   production_eligible: false
   verification_status: SOURCE_DERIVED
@@ -579,7 +579,7 @@ reports:
   report_code: ran-upgrade
   folder: ai
   file_path: configs/reports/ai/ai_ran_upgrade_and_location_intelligence.yaml
-  columns_count: 26
+  columns_count: 27
   api_endpoint: POST /api/v1/ai/ran-upgrade/report
   production_eligible: false
   verification_status: SOURCE_DERIVED
@@ -589,7 +589,7 @@ reports:
   report_code: ran-gps-imputation
   folder: ai
   file_path: configs/reports/ai/ai_ran_gps_imputation.yaml
-  columns_count: 24
+  columns_count: 25
   api_endpoint: POST /api/nodes/reports/ran-gps-imputation
   production_eligible: false
   verification_status: SOURCE_DERIVED
@@ -662,7 +662,7 @@ reports:
   report_code: audit-gps-accuracy
   folder: audit
   file_path: configs/reports/audit/audit_gps_accuracy.yaml
-  columns_count: 13
+  columns_count: 14
   api_endpoint: GET /api/audit/gps-validation
   production_eligible: false
   verification_status: SOURCE_DERIVED
@@ -672,10 +672,21 @@ reports:
   report_code: audit-hardware
   folder: audit
   file_path: configs/reports/audit/audit_hardware_health.yaml
-  columns_count: 19
+  columns_count: 20
   api_endpoint: GET /api/audit/hardware-validation
   production_eligible: false
   verification_status: SOURCE_DERIVED
+- id: AUDIT_MISSING_HARDWARE_INFO
+  name: RAN - Missing Hardware Info
+  domain: RAN
+  report_code: audit-missing-hardware-info
+  folder: audit
+  file_path: configs/reports/audit/audit_missing_hardware_info.yaml
+  columns_count: 20
+  api_endpoint: GET /api/audit/hardware-validation/missing-list
+  production_eligible: false
+  verification_status: SOURCE_DERIVED
+  phrase_only: true
 - id: NMS_SERVER_LIST
   name: NMS - NMS Servers
   domain: NMS
@@ -702,9 +713,53 @@ reports:
   report_code: stitching-summary
   folder: ai
   file_path: configs/reports/ai/stitching_summary.yaml
-  columns_count: 21
+  columns_count: 25
   summary_only: true
   api_endpoint: GET /api/v1/stitching/summary
+  production_eligible: false
+  verification_status: SOURCE_DERIVED
+- id: STITCHING_CIRCLE_STATS
+  name: Stitching - Circle Wise
+  domain: Stitching
+  report_code: stitching-circle-stats
+  folder: ai
+  file_path: configs/reports/ai/stitching_circle_stats.yaml
+  columns_count: 17
+  summary_only: true
+  api_endpoint: GET /api/v1/stitching/circle-stats
+  production_eligible: false
+  verification_status: SOURCE_DERIVED
+- id: STITCHING_TECH_PLANE
+  name: Stitching - Technology Wise
+  domain: Stitching
+  report_code: stitching-tech-plane
+  folder: ai
+  file_path: configs/reports/ai/stitching_tech_plane.yaml
+  columns_count: 7
+  summary_only: true
+  api_endpoint: POST /api/v1/stitching/drilldown/stats
+  production_eligible: false
+  verification_status: SOURCE_DERIVED
+- id: STITCHING_LINK_TYPES
+  name: Stitching - Link Types
+  domain: Stitching
+  report_code: stitching-link-types
+  folder: ai
+  file_path: configs/reports/ai/stitching_link_types.yaml
+  columns_count: 3
+  summary_only: true
+  api_endpoint: POST /api/v1/stitching/drilldown/stats
+  production_eligible: false
+  verification_status: SOURCE_DERIVED
+- id: STITCHING_CONFIDENCE
+  name: Stitching - Confidence Ranges
+  domain: Stitching
+  report_code: stitching-confidence
+  folder: ai
+  file_path: configs/reports/ai/stitching_confidence.yaml
+  columns_count: 3
+  summary_only: true
+  api_endpoint: POST /api/v1/stitching/drilldown/stats
   production_eligible: false
   verification_status: SOURCE_DERIVED
 - id: STITCHING_BOQ
@@ -783,6 +838,28 @@ reports:
   api_endpoint: GET /api/v1/ai/ran-baseline-audit/dashboard/summary
   production_eligible: false
   verification_status: SOURCE_DERIVED
+- id: AI_DUPLICATE_NODE_IDS
+  name: AI - Duplicate Node IDs
+  domain: AI
+  report_code: ai-duplicate-node-ids
+  folder: ai
+  file_path: configs/reports/ai/ai_duplicate_node_ids.yaml
+  columns_count: 14
+  phrase_only: true
+  api_endpoint: POST /api/v1/ai/ran-duplicate/report
+  production_eligible: false
+  verification_status: SOURCE_DERIVED
+- id: AI_DUPLICATE_CELL_NAMES
+  name: AI - Duplicate Cell Names
+  domain: AI
+  report_code: ai-duplicate-cell-names
+  folder: ai
+  file_path: configs/reports/ai/ai_duplicate_cell_names.yaml
+  columns_count: 11
+  phrase_only: true
+  api_endpoint: POST /api/v1/ai/ran-duplicate/report
+  production_eligible: false
+  verification_status: SOURCE_DERIVED
 - id: AI_RAN_DUPLICATE_SUMMARY
   name: AI - RAN Duplicate Summary
   domain: AI
@@ -833,7 +910,7 @@ reports:
   report_code: missing-remarks
   folder: audit
   file_path: configs/reports/audit/audit_missing_remarks.yaml
-  columns_count: 0
+  columns_count: 5
   phrase_only: true
   api_endpoint: POST /api/v1/audit/reports/missing-remarks
   production_eligible: false
@@ -844,7 +921,7 @@ reports:
   report_code: missing-attributes
   folder: audit
   file_path: configs/reports/audit/audit_missing_fields.yaml
-  columns_count: 0
+  columns_count: 13
   phrase_only: true
   api_endpoint: POST /api/v1/audit/reports/missing-attributes
   production_eligible: false
@@ -855,7 +932,7 @@ reports:
   report_code: hardware-consistency
   folder: audit
   file_path: configs/reports/audit/audit_hardware_consistency.yaml
-  columns_count: 0
+  columns_count: 14
   phrase_only: true
   api_endpoint: POST /api/v1/audit/reports/hardware-consistency
   production_eligible: false
@@ -866,7 +943,7 @@ reports:
   report_code: hardware-duplicate
   folder: audit
   file_path: configs/reports/audit/audit_duplicate_equipment.yaml
-  columns_count: 0
+  columns_count: 12
   phrase_only: true
   api_endpoint: POST /api/v1/audit/reports/hardware-duplicate
   production_eligible: false
@@ -877,18 +954,18 @@ reports:
   report_code: site-id-validation
   folder: audit
   file_path: configs/reports/audit/audit_site_id_integrity.yaml
-  columns_count: 0
+  columns_count: 15
   phrase_only: true
   api_endpoint: POST /api/v1/audit/reports/site-id-validation
   production_eligible: false
   verification_status: SOURCE_DERIVED
 - id: AUDIT_CELL_RU_MAPPING
-  name: RAN - Cell to RU Mapping Audit
+  name: RAN - Cell-to-RU Link Audit
   domain: RAN
   report_code: cell-ru-mapping
   folder: audit
   file_path: configs/reports/audit/audit_cell_ru_mapping.yaml
-  columns_count: 0
+  columns_count: 16
   phrase_only: true
   api_endpoint: POST /api/v1/audit/reports/cell-ru-mapping
   production_eligible: false
@@ -899,7 +976,7 @@ reports:
   report_code: ip-data-audit-report
   folder: audit
   file_path: configs/reports/audit/audit_ip_validation.yaml
-  columns_count: 0
+  columns_count: 18
   phrase_only: true
   api_endpoint: POST /api/v1/audit/reports/ip-data-audit-report
   production_eligible: false
@@ -910,7 +987,7 @@ reports:
   report_code: duplicate-ip-data-audit-report
   folder: audit
   file_path: configs/reports/audit/audit_duplicate_ip.yaml
-  columns_count: 0
+  columns_count: 13
   phrase_only: true
   api_endpoint: POST /api/v1/audit/reports/duplicate-ip-data-audit-report
   production_eligible: false
@@ -921,7 +998,7 @@ reports:
   report_code: nomenclature
   folder: audit
   file_path: configs/reports/audit/audit_nomenclature.yaml
-  columns_count: 0
+  columns_count: 7
   phrase_only: true
   api_endpoint: POST /api/v1/audit/reports/nomenclature
   production_eligible: false
@@ -932,7 +1009,7 @@ reports:
   report_code: duplicate-node
   folder: audit
   file_path: configs/reports/audit/audit_duplicate_node.yaml
-  columns_count: 0
+  columns_count: 13
   phrase_only: true
   api_endpoint: POST /api/v1/audit/reports/duplicate-node
   production_eligible: false
@@ -943,7 +1020,7 @@ reports:
   report_code: duplicate-2g-cell
   folder: audit
   file_path: configs/reports/audit/audit_duplicate_2g_cell.yaml
-  columns_count: 0
+  columns_count: 15
   phrase_only: true
   api_endpoint: POST /api/v1/audit/reports/duplicate-2g-cell
   production_eligible: false
@@ -954,7 +1031,7 @@ reports:
   report_code: duplicate-4g-cell
   folder: audit
   file_path: configs/reports/audit/audit_duplicate_4g_cell.yaml
-  columns_count: 0
+  columns_count: 13
   phrase_only: true
   api_endpoint: POST /api/v1/audit/reports/duplicate-4g-cell
   production_eligible: false
@@ -965,7 +1042,7 @@ reports:
   report_code: duplicate-5g-cell
   folder: audit
   file_path: configs/reports/audit/audit_duplicate_5g_cell.yaml
-  columns_count: 0
+  columns_count: 13
   phrase_only: true
   api_endpoint: POST /api/v1/audit/reports/duplicate-5g-cell
   production_eligible: false
@@ -976,7 +1053,7 @@ reports:
   report_code: compliance
   folder: audit
   file_path: configs/reports/audit/audit_mapping_rules.yaml
-  columns_count: 35
+  columns_count: 36
   phrase_only: true
   api_endpoint: POST /api/v1/audit/reports/compliance
   production_eligible: false
@@ -987,7 +1064,7 @@ reports:
   report_code: txn-duplicate-node
   folder: mw
   file_path: configs/reports/mw/mw_txn_duplicate_node_audit.yaml
-  columns_count: 0
+  columns_count: 16
   phrase_only: true
   api_endpoint: POST /api/v1/audit/reports/TXN/txn-duplicate-node
   production_eligible: false
@@ -998,7 +1075,7 @@ reports:
   report_code: txn-non-matched-freq
   folder: mw
   file_path: configs/reports/mw/mw_non_matched_frequency.yaml
-  columns_count: 28
+  columns_count: 29
   phrase_only: true
   api_endpoint: POST /api/v1/audit/reports/TXN/txn-non-matched-freq
   production_eligible: false
@@ -1009,7 +1086,7 @@ reports:
   report_code: txn-missing-txn-links
   folder: mw
   file_path: configs/reports/mw/mw_missing_txn_links.yaml
-  columns_count: 0
+  columns_count: 20
   phrase_only: true
   api_endpoint: POST /api/v1/audit/reports/TXN/txn-missing-txn-links
   production_eligible: false
@@ -1020,7 +1097,7 @@ reports:
   report_code: txn-orphan-nodes
   folder: mw
   file_path: configs/reports/mw/mw_txn_orphan_nodes.yaml
-  columns_count: 23
+  columns_count: 27
   phrase_only: true
   api_endpoint: POST /api/v1/audit/reports/TXN/txn-orphan-nodes
   production_eligible: false
@@ -1031,7 +1108,7 @@ reports:
   report_code: txn-orphan-tnx-links
   folder: mw
   file_path: configs/reports/mw/mw_orphan_txn_links.yaml
-  columns_count: 0
+  columns_count: 45
   phrase_only: true
   api_endpoint: POST /api/v1/audit/reports/TXN/txn-orphan-tnx-links
   production_eligible: false
@@ -1042,7 +1119,7 @@ reports:
   report_code: txn-non-matched-hop-type
   folder: mw
   file_path: configs/reports/mw/mw_non_matched_hop_type.yaml
-  columns_count: 28
+  columns_count: 29
   phrase_only: true
   api_endpoint: POST /api/v1/audit/reports/TXN/txn-non-matched-hop-type
   production_eligible: false
@@ -1053,7 +1130,7 @@ reports:
   report_code: txn-non-matched-channel-spacing
   folder: mw
   file_path: configs/reports/mw/mw_non_matched_channel_bandwidth.yaml
-  columns_count: 28
+  columns_count: 29
   phrase_only: true
   api_endpoint: POST /api/v1/audit/reports/TXN/txn-non-matched-channel-spacing
   production_eligible: false
@@ -1064,7 +1141,7 @@ reports:
   report_code: node-discovery
   folder: health
   file_path: configs/reports/health/nh_nodes_missing_name.yaml
-  columns_count: 32
+  columns_count: 33
   phrase_only: true
   api_endpoint: POST /api/v1/network-health/reports/node-discovery
   production_eligible: false
@@ -1075,7 +1152,7 @@ reports:
   report_code: node-discovery
   folder: health
   file_path: configs/reports/health/nh_nodes_no_cell.yaml
-  columns_count: 32
+  columns_count: 33
   phrase_only: true
   api_endpoint: POST /api/v1/network-health/reports/node-discovery
   production_eligible: false
@@ -1086,7 +1163,7 @@ reports:
   report_code: node-discovery
   folder: health
   file_path: configs/reports/health/nh_nodes_no_link.yaml
-  columns_count: 0
+  columns_count: 11
   phrase_only: true
   api_endpoint: POST /api/v1/network-health/reports/node-discovery
   production_eligible: false
@@ -1097,7 +1174,7 @@ reports:
   report_code: cell-discovery
   folder: health
   file_path: configs/reports/health/nh_cells_missing_earfcn.yaml
-  columns_count: 0
+  columns_count: 19
   phrase_only: true
   api_endpoint: POST /api/v1/network-health/reports/cell-discovery
   production_eligible: false
@@ -1108,7 +1185,7 @@ reports:
   report_code: cell-discovery
   folder: health
   file_path: configs/reports/health/nh_cells_missing_tac.yaml
-  columns_count: 0
+  columns_count: 19
   phrase_only: true
   api_endpoint: POST /api/v1/network-health/reports/cell-discovery
   production_eligible: false
@@ -1119,7 +1196,7 @@ reports:
   report_code: txn-link-no-traffic
   folder: health
   file_path: configs/reports/health/nh_links_no_traffic.yaml
-  columns_count: 0
+  columns_count: 45
   phrase_only: true
   api_endpoint: POST /api/v1/network-health/reports/txn-link-no-traffic
   production_eligible: false
@@ -1130,7 +1207,7 @@ reports:
   report_code: txn-link-orphan
   folder: health
   file_path: configs/reports/health/nh_orphan_links.yaml
-  columns_count: 0
+  columns_count: 45
   phrase_only: true
   api_endpoint: POST /api/v1/network-health/reports/txn-link-orphan
   production_eligible: false
@@ -1141,7 +1218,7 @@ reports:
   report_code: txn-link-degraded-rsl
   folder: health
   file_path: configs/reports/health/nh_degraded_rsl_links.yaml
-  columns_count: 0
+  columns_count: 45
   phrase_only: true
   api_endpoint: POST /api/v1/network-health/reports/txn-link-degraded-rsl
   production_eligible: false
@@ -1152,7 +1229,7 @@ reports:
   report_code: network-ip-missing-plane
   folder: health
   file_path: configs/reports/health/nh_nodes_missing_abis.yaml
-  columns_count: 0
+  columns_count: 9
   phrase_only: true
   api_endpoint: POST /api/v1/network-health/reports/network-ip-missing-plane
   production_eligible: false
@@ -1163,7 +1240,7 @@ reports:
   report_code: network-ip-missing-plane
   folder: health
   file_path: configs/reports/health/nh_nodes_missing_mplane.yaml
-  columns_count: 0
+  columns_count: 9
   phrase_only: true
   api_endpoint: POST /api/v1/network-health/reports/network-ip-missing-plane
   production_eligible: false
@@ -1174,7 +1251,7 @@ reports:
   report_code: network-ip-missing-plane
   folder: health
   file_path: configs/reports/health/nh_nodes_missing_uplane.yaml
-  columns_count: 0
+  columns_count: 9
   phrase_only: true
   api_endpoint: POST /api/v1/network-health/reports/network-ip-missing-plane
   production_eligible: false
@@ -1185,7 +1262,7 @@ reports:
   report_code: network-ip-missing-plane
   folder: health
   file_path: configs/reports/health/nh_nodes_missing_cplane.yaml
-  columns_count: 0
+  columns_count: 9
   phrase_only: true
   api_endpoint: POST /api/v1/network-health/reports/network-ip-missing-plane
   production_eligible: false
@@ -1196,7 +1273,7 @@ reports:
   report_code: network-ip-audit
   folder: health
   file_path: configs/reports/health/nh_ip_missing_gateway.yaml
-  columns_count: 0
+  columns_count: 19
   phrase_only: true
   api_endpoint: POST /api/v1/network-health/reports/network-ip-audit
   production_eligible: false
@@ -1207,7 +1284,7 @@ reports:
   report_code: network-ip-audit
   folder: health
   file_path: configs/reports/health/nh_ip_missing_vlan.yaml
-  columns_count: 0
+  columns_count: 19
   phrase_only: true
   api_endpoint: POST /api/v1/network-health/reports/network-ip-audit
   production_eligible: false
@@ -1443,6 +1520,28 @@ reports:
   answer_says: LAC is a 2G value, so NETIQ lists only 2G cells here. 4G and 5G cells use TAC instead; ask for
     "cells missing TAC" to see those.
   api_endpoint: POST /api/kpis/missing-lac
+  production_eligible: false
+  verification_status: SOURCE_DERIVED
+- id: DASH_TOTAL_NMS
+  name: RAN - Total NMS
+  domain: NMS
+  report_code: total-nms
+  folder: dashboard
+  file_path: configs/reports/dashboard/dash_total_nms.yaml
+  columns_count: 10
+  phrase_only: true
+  api_endpoint: POST /api/kpis/total-nms
+  production_eligible: false
+  verification_status: SOURCE_DERIVED
+- id: DASH_TOTAL_TXN_NMS
+  name: MW / UBR - Total NMS
+  domain: MW
+  report_code: total-txn-nms
+  folder: dashboard
+  file_path: configs/reports/dashboard/dash_total_txn_nms.yaml
+  columns_count: 7
+  phrase_only: true
+  api_endpoint: POST /api/kpis/total-nms
   production_eligible: false
   verification_status: SOURCE_DERIVED
 - id: DASH_NEW_NMS

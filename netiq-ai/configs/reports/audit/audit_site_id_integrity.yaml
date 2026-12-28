@@ -47,31 +47,31 @@ columns:
   data_type: null
   verification_status: SOURCE_DERIVED
 - ui_column_id: nodeName
-  ui_header: Node Name
+  ui_header: NODE NAME
   dto_accessor: nodeName
   db_column_name: null
   data_type: null
   verification_status: SOURCE_DERIVED
 - ui_column_id: expectedSiteId
-  ui_header: Node Site ID
+  ui_header: NODE SITE ID
   dto_accessor: expectedSiteId
   db_column_name: null
   data_type: null
   verification_status: SOURCE_DERIVED
 - ui_column_id: cellName
-  ui_header: Cell Name
+  ui_header: CELL NAME
   dto_accessor: cellName
   db_column_name: null
   data_type: null
   verification_status: SOURCE_DERIVED
 - ui_column_id: siteId
-  ui_header: Cell Site ID
+  ui_header: CELL SITE ID
   dto_accessor: siteId
   db_column_name: null
   data_type: null
   verification_status: SOURCE_DERIVED
 - ui_column_id: technology
-  ui_header: Supported Technology
+  ui_header: SUPPORTED TECHNOLOGY
   dto_accessor: technology
   db_column_name: null
   data_type: null
@@ -83,13 +83,13 @@ columns:
   data_type: null
   verification_status: SOURCE_DERIVED
 - ui_column_id: latitude
-  ui_header: Latitude
+  ui_header: LATITUDE
   dto_accessor: latitude
   db_column_name: null
   data_type: null
   verification_status: SOURCE_DERIVED
 - ui_column_id: longitude
-  ui_header: Longitude
+  ui_header: LONGITUDE
   dto_accessor: longitude
   db_column_name: null
   data_type: null
@@ -101,19 +101,19 @@ columns:
   data_type: null
   verification_status: SOURCE_DERIVED
 - ui_column_id: nmsName
-  ui_header: EMS Name
+  ui_header: EMS NAME
   dto_accessor: nmsName
   db_column_name: null
   data_type: null
   verification_status: SOURCE_DERIVED
 - ui_column_id: createdDate
-  ui_header: Insert Date
+  ui_header: INSERT DATE
   dto_accessor: createdDate
   db_column_name: null
   data_type: TIMESTAMP
   verification_status: SOURCE_DERIVED
 - ui_column_id: updatedDate
-  ui_header: Update Date
+  ui_header: UPDATE DATE
   dto_accessor: updatedDate
   db_column_name: null
   data_type: TIMESTAMP

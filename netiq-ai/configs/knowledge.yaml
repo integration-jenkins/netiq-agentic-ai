@@ -49,6 +49,18 @@ knowledge:
           - '\bremediat\w*|\bclosed[- ]loop\b'
           - '\bautomatically\s+(correct|fix|change|modify|update|apply|configure|push)\w*'
           - '\b(correct|fix|change|modify|apply|configure)\w*\b[^.?]{0,60}\b(automatically|on\s+the\s+(live\s+)?network|in\s+the\s+(nms|oss|network))\b'
+      # "What are all the steps of the stitching logic?": each step has a section of its own, and the search brought
+      # only the last ones. 9.10 has the five steps in brief (24 Dec).
+      - source_file: NETIQ_Solution_Document_Knowledge_Base.md
+        section: "9.10"
+        when_question_matches:
+          - '\bstit?ching\b[^.?]{0,60}\b(steps?|logic|algorithm|process|flow|works?)\b'
+          - '\b(steps?|logic|algorithm|process|flow|how)\b[^.?]{0,60}\bstit?ching\b'
+      # "When is a service called Partial?" was answered with the Smart Filter's "below 80%"; the score ranges are here
+      - source_file: NETIQ_Solution_Document_Knowledge_Base.md
+        section: "9.10.17"
+        when_question_matches:
+          - '^(?=.*\b(partial|unresolved|suggested|unstitched|stitched|confidence|stit?ching)\b)(?=.*\b(services?|sites?|paths?|status(es)?|scores?|stit?ching)\b)(?=.*\b(when|means?|meaning|called|calculat\w+|ranges?|scores?|differen\w+|decide\w*|criteria|status(es)?)\b)'
     validation:
       # Cosine distance of the closest passage; above it the answer is NOT_FOUND. Not a confidence score.
       # Chosen 1 Dec on 721 answerable + 57 unanswerable questions: 0.42 keeps 95.1% of real questions

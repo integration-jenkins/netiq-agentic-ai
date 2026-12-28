@@ -26,6 +26,7 @@ async def _chat(question, session="s-dropped"):
     ("Show locked 5G cells in Bihar", "locked"),
     ("show unlocked 4G cells in Bihar", "unlocked"),
     ("active 4G cells in Bihar", "active"),
+    ("How many congested MW links in Bihar?", "congested"),  # 26 Dec: gave the count of every link
 ])
 async def test_a_condition_the_report_cant_apply_is_said_not_dropped(monkeypatch, question, word):
     monkeypatch.setattr(chat.settings, "live_sql_execution_enabled", False)
@@ -38,6 +39,8 @@ async def test_a_condition_the_report_cant_apply_is_said_not_dropped(monkeypatch
 @pytest.mark.parametrize("question, report", [
     ("Show MW links in Bihar", "MW_TRANSMISSION_LINK_INVENTORY"),
     ("show degraded rsl links in Bihar", "NH_DEGRADED_RSL_LINKS"),  # the report is about the word itself
+    ("Show me the degraded microwave links in Bihar.", "NH_DEGRADED_RSL_LINKS"),  # NETIQ's only list of degraded links
+    ("Which MW links are degraded in Bihar?", "NH_DEGRADED_RSL_LINKS"),
     ("Show 4G cells in Bihar", "RAN_CELL_4G"),
     ("List down cells for Bihar eNodeB nodes", "RAN_CELL_4G"),  # Indian English "list down" = list
     ("Fully stitched active paths in Bihar", "STITCHING_END_TO_END_SERVICE_REPORT"),  # its own status filter
@@ -55,3 +58,14 @@ async def test_the_sql_agent_answers_the_condition_when_switched_on(monkeypatch)
     monkeypatch.setattr(chat.settings, "live_sql_execution_enabled", True)
     reply = await _chat("Show MW links with 1024QAM in Bihar")
     assert agent.questions and (reply.intent, reply.agent) == ("SQL", "SQL_AGENT")
+
+
+@pytest.mark.anyio
+async def test_the_real_sql_agent_never_replaces_the_refusal_with_every_link(monkeypatch):
+    """26 Dec: with live SQL on, the refusal above became "Found 100 records": every link in the circle."""
+    import app.agents.sql_agent as agent
+    ran = []
+    monkeypatch.setattr(agent, "run_read_only", lambda sql, *a, **k: ran.append(sql))
+    monkeypatch.setattr(chat.settings, "live_sql_execution_enabled", True)
+    reply = await _chat("How many congested MW links in Bihar?")
+    assert ran == [] and reply.status == "NO_MATCH" and "congested" in reply.answer

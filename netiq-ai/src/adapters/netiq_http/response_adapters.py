@@ -24,6 +24,7 @@ Key Guarantees:
 from datetime import datetime, timedelta, timezone
 import re
 from typing import Any
+from src.adapters.netiq_http.dashboard_cards import dashboard_cards
 from src.schemas.errors import ErrorCode, StandardError
 from src.schemas.metadata import ReportDefinition
 from src.schemas.reports import (
@@ -242,6 +243,8 @@ class PaginatedInventoryResponseAdapter(BaseResponseAdapter):
             raw_rows = [raw_json]
         elif ".*" in rows_path:
             raw_rows = _group_rows(raw_json, rows_path, self.mapping.get("group_field") or "group")
+            if raw_rows is not None and self.mapping.get("dashboard_cards"):  # Audit Insights, AI Inference, IP audit, charts
+                raw_rows += dashboard_cards(raw_json)
         else:
             raw_rows = extract_dotted_path(raw_json, rows_path)
             entry_columns = self.mapping.get("entry_columns")  # [name, value]: each key of the object is one row
@@ -258,6 +261,9 @@ class PaginatedInventoryResponseAdapter(BaseResponseAdapter):
 
         if not isinstance(raw_rows, list):
             raise MalformedResponseError(f"Expected rows at '{rows_path}' to be a list, got {type(raw_rows).__name__}")
+
+        for name, path in (self.mapping.get("nested_fields") or {}).items():  # the summary's planeAvgConf.CPLANE
+            raw_rows = [{**r, name: extract_dotted_path(r, path)} if isinstance(r, dict) else r for r in raw_rows]
 
         # Normalize field aliases on all returned rows
         normalized_rows = [self.normalize_row_aliases(r) if isinstance(r, dict) else r for r in raw_rows]

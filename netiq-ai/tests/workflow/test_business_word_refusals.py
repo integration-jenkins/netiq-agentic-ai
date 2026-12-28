@@ -54,9 +54,9 @@ async def test_api_not_on_the_allowed_list_points_to_the_netiq_screen():
 
 @pytest.mark.anyio
 async def test_count_of_a_word_netiq_cannot_give_gets_the_plain_answer_not_the_documents():
-    reply, call = await _ask("What is the total number of AI-inferred sites?")
+    reply, call = await _ask("What is the total number of new sites in Gujarat?")
     assert not call.called
-    assert reply.status == "NO_MATCH" and "I can't get 'AI-inferred site' yet" in reply.answer
+    assert reply.status == "NO_MATCH" and "I can't get 'New site' yet" in reply.answer
 
 
 @pytest.mark.anyio

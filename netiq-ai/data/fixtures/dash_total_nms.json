@@ -1,0 +1,43 @@
+{
+  "success": true,
+  "message": "Data fetched successfully",
+  "data": [
+    {
+      "circle": "BR",
+      "vendor": "Nokia",
+      "nmsIp": "10.0.0.1",
+      "nmsName": "Sample NMS 1",
+      "lastUpdateDate": "2026-12-01",
+      "nmsDirSizeMb": "100",
+      "previousDumpSize": "98"
+    },
+    {
+      "circle": "GJ",
+      "vendor": "Nokia",
+      "nmsIp": "10.0.0.2",
+      "nmsName": "Sample NMS 2",
+      "lastUpdateDate": "2026-12-01",
+      "nmsDirSizeMb": "100",
+      "previousDumpSize": "98"
+    },
+    {
+      "circle": "GJ",
+      "vendor": "Ericsson",
+      "nmsIp": "10.0.0.3",
+      "nmsName": "Sample NMS 3",
+      "lastUpdateDate": "2026-12-01",
+      "nmsDirSizeMb": "100",
+      "previousDumpSize": "98"
+    },
+    {
+      "circle": "MH",
+      "vendor": "Samsung",
+      "nmsIp": "10.0.0.4",
+      "nmsName": "Sample NMS 4",
+      "lastUpdateDate": "2026-12-01",
+      "nmsDirSizeMb": "100",
+      "previousDumpSize": "98"
+    }
+  ],
+  "total": 4
+}

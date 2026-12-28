@@ -75,6 +75,7 @@ response_mapping:
   # tiles {title, value, prevValue, changePercent, icon}; every tile is one row, with its section's name
   rows_path: summary.*.kpis
   group_field: section
+  dashboard_cards: true  # also Audit Insights, AI Inference, Network IP Audit and the charts
   total_path: pagination.totalRecords
   page_path: pagination.page
   size_path: pagination.size

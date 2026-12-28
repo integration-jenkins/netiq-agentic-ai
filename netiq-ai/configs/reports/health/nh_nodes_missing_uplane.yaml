@@ -8,7 +8,7 @@ source_provenance:
   worksheet: null
   row_number: null
   source_evidence: POST /api/v1/network-health/reports/network-ip-missing-plane (NetworkHealthReportController, NETIQ Java 20 Nov build)
-  notes: No local data on 11 Dec, so no fixed column list; the chat shows the fields NETIQ sends.
+  notes: No local data on 11 Dec, so the columns are those of NETIQ's own screen (auditReportRegistry.ts, 24 Dec).
 verification:
   report_identity: SOURCE_DERIVED
   api_method_path: SOURCE_DERIVED
@@ -31,7 +31,70 @@ api:
   production_eligible: false
   verification_status: UNVERIFIED
   controller: NetworkHealthReportController.java
-columns: []
+columns:
+- ui_column_id: circle
+  ui_header: Circle
+  dto_accessor: circle
+  db_column_name: null
+  data_type: null
+  optional: true
+  verification_status: SOURCE_DERIVED
+- ui_column_id: nodeId
+  ui_header: Node ID
+  dto_accessor: nodeId
+  db_column_name: null
+  data_type: null
+  optional: true
+  verification_status: SOURCE_DERIVED
+- ui_column_id: nodeName
+  ui_header: Node Name
+  dto_accessor: nodeName
+  db_column_name: null
+  data_type: null
+  optional: true
+  verification_status: SOURCE_DERIVED
+- ui_column_id: nmsName
+  ui_header: EMS Name
+  dto_accessor: nmsName
+  db_column_name: null
+  data_type: null
+  optional: true
+  verification_status: SOURCE_DERIVED
+- ui_column_id: nmsIp
+  ui_header: EMS IP
+  dto_accessor: nmsIp
+  db_column_name: null
+  data_type: null
+  optional: true
+  verification_status: SOURCE_DERIVED
+- ui_column_id: technology
+  ui_header: Technology
+  dto_accessor: technology
+  db_column_name: null
+  data_type: null
+  optional: true
+  verification_status: SOURCE_DERIVED
+- ui_column_id: remarks
+  ui_header: Remark
+  dto_accessor: remarks
+  db_column_name: null
+  data_type: null
+  optional: true
+  verification_status: SOURCE_DERIVED
+- ui_column_id: vendor
+  ui_header: Vendor
+  dto_accessor: vendor
+  db_column_name: null
+  data_type: null
+  optional: true
+  verification_status: SOURCE_DERIVED
+- ui_column_id: processedAt
+  ui_header: Processed At
+  dto_accessor: processed_at
+  db_column_name: null
+  data_type: null
+  optional: true
+  verification_status: SOURCE_DERIVED
 filters:
 - name: circle
   type: string

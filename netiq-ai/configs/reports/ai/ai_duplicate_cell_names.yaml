@@ -1,0 +1,129 @@
+id: AI_DUPLICATE_CELL_NAMES
+name: AI - Duplicate Cell Names
+description: Cells the AI found under a duplicate cell name, with its action and reason.
+domain: AI
+report_code: ai-duplicate-cell-names
+file_path: configs/reports/ai/ai_duplicate_cell_names.yaml
+source_provenance:
+  worksheet: null
+  row_number: null
+  source_evidence: POST /api/v1/ai/ran-duplicate/report (RanDuplicateController, NETIQ Java; the screen's AI Insights Engine, Duplicates tab)
+  notes: "The audit reports of duplicate nodes and cells are other reports: this list is for questions that say AI."
+verification:
+  report_identity: SOURCE_DERIVED
+  api_method_path: SOURCE_DERIVED
+  field_mapping: SOURCE_DERIVED
+  request_parameters: SOURCE_DERIVED
+  response_schema: UNVERIFIED
+  pagination: UNVERIFIED
+  business_rules: UNVERIFIED
+  authorization: UNVERIFIED
+api:
+  method: POST
+  path: /api/v1/ai/ran-duplicate/report
+  path_template: /api/v1/ai/ran-duplicate/report
+  request_dto: AuditReportRequest
+  body_extra:
+    filters:
+      reportType: DUPLICATE_CELL
+  param_names:
+    technology: tech
+  # IDs NETIQ's search box finds on this report (from its code, 24 Dec)
+  search_finds: [site, node]
+  paged: true
+  page_size: 50
+  read_only: true
+  production_eligible: false
+  verification_status: UNVERIFIED
+  controller: RanDuplicateController.java
+columns:
+- ui_column_id: circle
+  ui_header: Circle
+  dto_accessor: circle
+  db_column_name: null
+  data_type: null
+  verification_status: SOURCE_DERIVED
+- ui_column_id: tech
+  ui_header: Technology
+  dto_accessor: tech
+  db_column_name: null
+  data_type: null
+  verification_status: SOURCE_DERIVED
+- ui_column_id: site
+  ui_header: Site
+  dto_accessor: site
+  db_column_name: null
+  data_type: null
+  verification_status: SOURCE_DERIVED
+- ui_column_id: nodeId
+  ui_header: Node ID
+  dto_accessor: nodeId
+  db_column_name: null
+  data_type: null
+  verification_status: SOURCE_DERIVED
+- ui_column_id: cellId
+  ui_header: Cell ID
+  dto_accessor: cellId
+  db_column_name: null
+  data_type: null
+  verification_status: SOURCE_DERIVED
+- ui_column_id: cellName
+  ui_header: Cell Name
+  dto_accessor: cellName
+  db_column_name: null
+  data_type: null
+  verification_status: SOURCE_DERIVED
+- ui_column_id: duplicateCount
+  ui_header: Duplicate Count
+  dto_accessor: duplicateCount
+  db_column_name: null
+  data_type: null
+  verification_status: SOURCE_DERIVED
+- ui_column_id: action
+  ui_header: AI Action
+  dto_accessor: action
+  db_column_name: null
+  data_type: null
+  verification_status: SOURCE_DERIVED
+- ui_column_id: reason
+  ui_header: Reason
+  dto_accessor: reason
+  db_column_name: null
+  data_type: null
+  verification_status: SOURCE_DERIVED
+- ui_column_id: remark
+  ui_header: Remark
+  dto_accessor: remark
+  db_column_name: null
+  data_type: null
+  verification_status: SOURCE_DERIVED
+- ui_column_id: processedAt
+  ui_header: Processed At
+  dto_accessor: processedAt
+  db_column_name: null
+  data_type: null
+  optional: true
+  verification_status: SOURCE_DERIVED
+filters:
+- name: circle
+  type: string
+  required: false
+  guidance: Server-side circle scope
+- name: technology
+  type: string
+  required: false
+  guidance: Technology (e.g. 2G, 4G, 5G)
+response_mapping:
+  rows_path: data
+  total_path: total
+  page_path: page
+  size_path: pageSize
+  has_next_path: hasNext
+  status_path: success
+  error_path: message
+  data_version_path: null
+  data_as_of_path: null
+  field_aliases: {}
+  only_listed_columns: true
+circle_scope: server_side
+empty_result_message: No Data Found!!

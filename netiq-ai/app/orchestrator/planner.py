@@ -41,10 +41,13 @@ class PlanValidationError(Exception):
     pass
 
 
+_NO_API = "NETIQ doesn't offer this report through the assistant"
+
+
 def unavailable_reason(report_id: str) -> str | None:
     """Why the assistant can't call this report yet, or None when it can."""
     if not (load_report_definition(report_id).get("api") or {}).get("path"):
-        return "NETIQ has no API for this report"
+        return _NO_API
     return _NOT_SET_UP.get(report_id)
 
 

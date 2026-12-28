@@ -146,18 +146,6 @@ columns:
   db_column_name: null
   data_type: null
   verification_status: SOURCE_DERIVED
-- ui_column_id: createdDate
-  ui_header: Created Date
-  dto_accessor: createdDate
-  db_column_name: null
-  data_type: TIMESTAMP
-  verification_status: SOURCE_DERIVED
-- ui_column_id: lastUpdatedDate
-  ui_header: Last Updated
-  dto_accessor: lastUpdatedDate
-  db_column_name: null
-  data_type: TIMESTAMP
-  verification_status: SOURCE_DERIVED
 - ui_column_id: macAddress
   ui_header: MAC Address
   dto_accessor: macAddress
@@ -188,6 +176,18 @@ columns:
   db_column_name: null
   data_type: null
   optional: true
+  verification_status: SOURCE_DERIVED
+- ui_column_id: createdDate
+  ui_header: Created Date
+  dto_accessor: createdDate
+  db_column_name: null
+  data_type: TIMESTAMP
+  verification_status: SOURCE_DERIVED
+- ui_column_id: lastUpdatedDate
+  ui_header: Last Updated
+  dto_accessor: lastUpdatedDate
+  db_column_name: null
+  data_type: TIMESTAMP
   verification_status: SOURCE_DERIVED
 filters:
 - name: circle

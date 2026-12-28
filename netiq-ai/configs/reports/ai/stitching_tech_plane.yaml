@@ -1,0 +1,95 @@
+id: STITCHING_TECH_PLANE
+name: Stitching - Technology Wise
+description: "Stitching site statistics by technology and plane, as in the technology wise chart (4GU, 4GC, 5GU, 5GC, 2G ABIS)."
+domain: Stitching
+report_code: stitching-tech-plane
+file_path: configs/reports/ai/stitching_tech_plane.yaml
+source_provenance:
+  worksheet: null
+  row_number: null
+  source_evidence: POST /api/v1/stitching/drilldown/stats (NETIQ Java, StitchingController.java; DrilldownStatsDto.byTechPlane)
+  notes: "One part of NETIQ's Stitching page (24 Dec)."
+verification:
+  report_identity: SOURCE_DERIVED
+  api_method_path: SOURCE_DERIVED
+  field_mapping: SOURCE_DERIVED
+  request_parameters: SOURCE_DERIVED
+  response_schema: UNVERIFIED
+  pagination: UNVERIFIED
+  business_rules: UNVERIFIED
+  authorization: UNVERIFIED
+api:
+  method: POST
+  path: /api/v1/stitching/drilldown/stats
+  path_template: /api/v1/stitching/drilldown/stats
+  request_dto: StitchingFilterRequest
+  paged: false
+  page_size: 50
+  read_only: true
+  production_eligible: false
+  verification_status: UNVERIFIED
+  controller: StitchingController.java
+  body_style: stitching
+  vendor_filter: false
+columns:
+- ui_column_id: technology
+  ui_header: Technology
+  dto_accessor: technology
+  db_column_name: null
+  data_type: null
+  verification_status: SOURCE_DERIVED
+- ui_column_id: planeType
+  ui_header: Plane
+  dto_accessor: planeType
+  db_column_name: null
+  data_type: null
+  verification_status: SOURCE_DERIVED
+- ui_column_id: totalSites
+  ui_header: Total Sites
+  dto_accessor: totalSites
+  db_column_name: null
+  data_type: null
+  verification_status: SOURCE_DERIVED
+- ui_column_id: stitched
+  ui_header: Stitched
+  dto_accessor: stitched
+  db_column_name: null
+  data_type: null
+  verification_status: SOURCE_DERIVED
+- ui_column_id: suggested
+  ui_header: Suggested
+  dto_accessor: suggested
+  db_column_name: null
+  data_type: null
+  optional: true
+  verification_status: SOURCE_DERIVED
+- ui_column_id: partial
+  ui_header: Partial
+  dto_accessor: partial
+  db_column_name: null
+  data_type: null
+  verification_status: SOURCE_DERIVED
+- ui_column_id: unresolved
+  ui_header: Unresolved
+  dto_accessor: unresolved
+  db_column_name: null
+  data_type: null
+  verification_status: SOURCE_DERIVED
+filters:
+- name: circle
+  type: string
+  required: false
+  guidance: Server-side circle scope
+response_mapping:
+  rows_path: byTechPlane
+  total_path: pagination.totalRecords
+  page_path: pagination.page
+  size_path: pagination.size
+  has_next_path: hasNext
+  status_path: success
+  error_path: message
+  data_version_path: null
+  data_as_of_path: null
+  field_aliases: {}
+circle_scope: server_side
+empty_result_message: No Data Found!!

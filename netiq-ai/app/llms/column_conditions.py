@@ -45,9 +45,26 @@ _NOT_A_VALUE = {"in", "for", "of", "the", "a", "an", "and", "or", "is", "are", "
                 "filled", "set", "given"}
 _FILTERED_ALREADY = {"circle", "vendor", "technology", "nodeType"}  # NETIQ's own filters: not column conditions
 _FILTER_WORDS = {"circle", "circle name", "vendor", "vendor name", "technology", "tech", "node type", "domain"}
+# The same, when the question calls them a column ("eNodeB under the Node Type column"): then they are one -> their fields
+_AS_COLUMN = {"vendor": {"vendor", "manufacturer"}, "vendor name": {"vendor", "manufacturer"}, "node type": {"nodetype"},
+              "technology": {"technology", "supportedtechnology", "supportedtech"},
+              "tech": {"technology", "supportedtechnology", "supportedtech"}}
+# "how many LOCKED under the admin status column", "under the node type column total count of eNodeB" (QA's point 18, 24 Dec)
+_COUNT_OF = r"(?:(?:total|exact|overall)\s+)?(?:(?:count|number|no\.?)\s+of|how\s+many|kitn[aei]|total|count)"
+_WORDS = r"\"[^\"]+\"|'[^']+'|[A-Za-z0-9][\w./:&-]*(?:\s+[\w./:&-]+){0,2}?"
+_THINGS = r"(?:records?|rows?|entries|values?|sites?|nodes?|cells?|cabinets?|boards?|links?|hops?|items?)"
+_JOINING = {"in", "for", "of", "the", "a", "an", "and", "or", "with", "where", "circle", "column", "each", "every", "any", "all"}
+_NOT_COUNTED = {"unique", "distinct", "different", "type", "types", "wise", "report", "reports", "circles", "name", "names", "total",
+                "count", "number"}
 # "where PCI is 100" with a column no report has: still a condition (the report can't apply it), never a plain total
 _UNKNOWN = re.compile(rf"\b(?:where|whose)\s+(?:(?:the|a|an)\s+)?(?P<col>(?!(?:no|not)\s)[a-z][a-z0-9]*(?:\s+[a-z0-9]+){{0,2}}?)\s+"
                       rf"(?:{_OP})\s+{_VALUE}", re.IGNORECASE)
+# "how many ABC under the flavour column", with a column no report has
+_NEW_COL = r"(?:under|in|within)\s+(?:the\s+)?(?P<col>(?!(?:this|that|same|which|each|every|any|all|first|second|last|other)\s)[a-z]\w*(?:\s+\w+){0,2}?)\s+(?:column|field)\b"
+_UNKNOWN_UNDER = (
+    re.compile(rf"\b{_COUNT_OF}\s+(?:the\s+)?(?P<val>{_WORDS})\s+(?:(?:is|are|present|available|there|listed|shown)\s+)*{_NEW_COL}", re.IGNORECASE),
+    re.compile(rf"\b(?P<at>{_NEW_COL})[\s,:-]*(?:(?:what|is|are|the|give|show|tell|me|provide|please)\s+)*{_COUNT_OF}\s+(?:the\s+)?"
+               rf"(?P<val>{_WORDS})(?=\s*(?:$|[?.!,]|\b(?:in|for|of|from|under|on|at|and|where|with)\b))", re.IGNORECASE))
 # Empty values, NETIQ's IS_EMPTY: null, blank, "NA", "N/A", "null" and "-"
 _EMPTY = r"empty|blank|missing|null|not\s+(?:filled(?:\s+in)?|available|present|set|given)"
 _FILLED = r"not\s+(?:empty|blank|null|missing)|filled(?:\s+in)?|present|available|set|given"
@@ -415,6 +432,18 @@ def _op(m: re.Match) -> str:
     return next((name for name, _ in _OPS if m.group(name)), "EQUALS")
 
 
+def _counted_value(text: str, col: str) -> str | None:
+    """The value in "count of <text> under the <col> column": "LOCKED cells" is LOCKED; None for "records", "each vendor"."""
+    if text[0] in "\"'":
+        return text[1:-1].strip() or None
+    text = re.sub(rf"\s+{_THINGS}$|^(?:the|all)\s+", "", text.strip(), flags=re.IGNORECASE)
+    words = set(_norm(text).split())
+    if words & (_NOT_COUNTED | _JOINING) or words <= _NOT_A_VALUE or words <= {w + s for w in col.split() for s in ("", "s")} or re.fullmatch(
+            _THINGS, text, re.IGNORECASE):
+        return None
+    return text
+
+
 def _alts(names: tuple[str, ...]) -> str:
     return "|".join(r"[\s_-]+".join(map(re.escape, n.split())) for n in sorted(names, key=len, reverse=True)) or "(?!)"
 
@@ -432,10 +461,19 @@ def _patterns(names: tuple[str, ...], date_names: tuple[str, ...]) -> tuple[re.P
     empty_after = re.compile(rf"\b{_MARKER}(?P<col>{alts})\s+(?:(?:is|are|was|were)\s+)?(?P<state>{_FILLED}|{_EMPTY})\b",
                              re.IGNORECASE)
     empty_before = re.compile(rf"(?:(?<=\w\s)(?:with|having|have|has)\s+(?:no|empty|blank|missing)\s+|"
-                              rf"(?<=\w\s)without\s+(?:(?:a|an|the|any)\s+)?|(?<=\w\s)missing\s+)(?P<col>{alts})\b",
+                              rf"(?<=\w\s)without\s+(?:(?:a|an|the|any)\s+)?|(?<=\w\s)missing\s+|(?<=\w\s)(?:empty|blank|null)\s+"
+                              rf"(?:(?:values?|records?|rows?|entries)\s+(?:in|under|of|for)\s+(?:the\s+)?)?)"
+                              rf"(?!(?:records?|rows?|values?|data)\b)(?P<col>{_alts((*names, *_AS_COLUMN))})\b(?!\s+(?:reports?|inventory)\b)",
                               re.IGNORECASE)
     named = re.compile(rf"\b{_MARKER}(?P<col>{alts})\s+(?:(?:{_OP})\s+)?{_VALUE}", re.IGNORECASE)
-    return has_value, dated, empty_after, empty_before, named, date_named
+    before, column = r"(?:under|in|within|from|of|for)\s+(?:the\s+)?", rf"(?P<col>{_alts((*names, *_AS_COLUMN))})\s+(?:column|field)\b"
+    value_under = re.compile(rf"\b(?:{_COUNT_OF}|with|having|(?:show|list)(?:\s+(?:me|all|only|of))*)\s+(?:the\s+)?(?P<val>{_WORDS})\s+"
+                             rf"(?:(?:is|are|present|available|there|listed|shown)\s+)*{before}{column}", re.IGNORECASE)
+    under_value = re.compile(rf"\b(?P<at>(?:{before})?{column})(?:\s+(?:of|in)\s+[\w /-]{{1,40}}?\s+report\b)?[\s,:-]*(?:(?:me(?:in)?|what|is|are|the|give|show|tell|provide|please)\s+)*"
+                             rf"{_COUNT_OF}\s+(?:the\s+)?(?P<val>{_WORDS})"
+                             r"(?=\s*(?:$|[?.!,]|\b(?:in|for|of|from|under|on|at|and|where|with|hai|hain|ka|ki|ke)\b))", re.IGNORECASE)
+    as_column = re.compile(rf"\bcount\s+of\s+(?:the\s+)?(?P<nn>{_alts(tuple(_AS_COLUMN))})\s+(?:column|field)\b", re.IGNORECASE)
+    return has_value, dated, empty_after, empty_before, named, date_named, value_under, under_value, as_column
 
 
 def find_condition(question: str, names: Iterable[str], date_names: Iterable[str] = (),
@@ -453,8 +491,15 @@ def find_condition(question: str, names: Iterable[str], date_names: Iterable[str
     names = tuple(sorted({_norm(n) for n in names if n}))
     if names:
         dates = tuple(sorted({_norm(n) for n in date_names}))
-        has_value, dated, empty_after, empty_before, named, date_named = _patterns(names, dates)
-        m = has_value.search(question)
+        has_value, dated, empty_after, empty_before, named, date_named, value_under, under_value, as_column = _patterns(names, dates)
+        for m in (*value_under.finditer(question), *under_value.finditer(question)):
+            col = _norm(m.group("col"))
+            value = _counted_value(m.group("val"), col) if col not in dates else None
+            if value:  # the words "count of" stay in the question
+                return ColumnCondition(col, "CONTAINS" if col in _AS_COLUMN and col != "node type" else "EQUALS", value,
+                                       m.start("val"), m.end("val") if m.re is under_value else m.end(),
+                                       also=m.span("at") if m.re is under_value else None)
+        m = has_value.search(question) or as_column.search(question)
         if m:  # "count of" stays in the question: it still asks how many
             said = "nn" if m.group("nn") else "nn2"
             return ColumnCondition(_norm(m.group(said)), "IS_NOT_EMPTY", None, m.start(said), m.end())
@@ -491,7 +536,14 @@ def find_condition(question: str, names: Iterable[str], date_names: Iterable[str
     m = _UNKNOWN.search(question)
     if m and _value(m) is not None and _norm(m.group("col")) not in _FILTER_WORDS:
         return ColumnCondition(_norm(m.group("col")), _op(m), _value(m), m.start(), m.end())
-    return _bare_date(question, date_named, today) if names else None
+    dated_alone = _bare_date(question, date_named, today) if names else None
+    if dated_alone:
+        return dated_alone
+    for m in filter(None, (words.search(question) for words in _UNKNOWN_UNDER)):
+        if (value := _counted_value(m.group("val"), _norm(m.group("col")))) and _norm(m.group("col")) not in _FILTER_WORDS:
+            at = m.span("at") if "at" in m.re.groupindex else None
+            return ColumnCondition(_norm(m.group("col")), "EQUALS", value, m.start("val"), m.end("val") if at else m.end(), also=at)
+    return None
 
 
 def _blank(text: str, cond: ColumnCondition) -> str:
@@ -543,9 +595,10 @@ def report_column(definition: dict[str, Any], cond: ColumnCondition) -> dict[str
     """The report's column the condition names, or None when the report has no such column. Reports name their dates in
     many ways (Created Date, Insert Date, Detected): "created" finds the report's own; no name at all, its first date."""
     field = column_names(definition.get("columns") or []).get(cond.said)
-    if not field and cond.operator in ("IS_EMPTY", "IS_NOT_EMPTY"):  # "where vendor is empty": not NETIQ's vendor filter
+    if not field:  # "where vendor is empty", "eNodeB under the node type column": a column here, not NETIQ's own filter
+        fields = _AS_COLUMN.get(cond.said, {cond.said})
         field = next((c["dto_accessor"] for c in definition.get("columns") or [] if c.get("dto_accessor")
-                      and cond.said in (c["dto_accessor"].lower(), _norm(c.get("ui_header") or ""))), None)
+                      and (c["dto_accessor"].lower() in fields or _norm(c.get("ui_header") or "") == cond.said)), None)
     if field:
         return next((c for c in definition["columns"] if c["dto_accessor"] == field), None)
     if not (cond.dated or cond.said in (CREATED, UPDATED)):

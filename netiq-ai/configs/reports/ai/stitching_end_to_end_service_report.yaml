@@ -34,7 +34,7 @@ api:
 columns:
 - ui_column_id: circle
   ui_header: Circle
-  dto_accessor: circle
+  dto_accessor: circleCode
   db_column_name: null
   data_type: null
   verification_status: SOURCE_DERIVED
@@ -250,6 +250,10 @@ columns:
   optional: true
   verification_status: SOURCE_DERIVED
 filters:
+- name: drillType
+  type: string
+  required: false
+  guidance: A list of NETIQ's stitching page (VLAN Mismatch, Edge Routing Discrepancy, Unassigned Identifiers)
 - name: stitchingStatus
   type: string
   required: false
@@ -297,6 +301,7 @@ response_mapping:
   data_version_path: null
   data_as_of_path: null
   field_aliases:
+    circleCode: circle
     vlan: sourceVlan
     aendSiteId: aEndSiteId
     aendLat: aEndLat

@@ -357,6 +357,25 @@ def test_a_question_assuming_netiq_changes_the_network_still_gets_the_out_of_sco
     client.delete_collection(col.name)
 
 
+@pytest.mark.parametrize("question, section", [
+    ("what are all the steps of the stitching logic", "9.10"), ("how does stitching work", "9.10"),
+    ("when is a service called partial in stitching", "9.10.17"), ("what does suggested mean in stitching", "9.10.17"),
+    ("what is the maximum VLAN ID", None),
+])
+def test_stitching_questions_get_the_steps_and_the_score_ranges(question, section):
+    """24 Dec: only the last step came back, and Partial was said to be "below 80%" instead of 70 to 79."""
+    import re
+    from pathlib import Path
+
+    import yaml
+    rules = yaml.safe_load(Path("configs/knowledge.yaml").read_text(encoding="utf-8"))["knowledge"]["retrieval"]["pinned_sections"]
+    sent = [r["section"] for r in rules if re.search("|".join(r["when_question_matches"]), question, re.I)]
+    assert section in sent if section else not sent
+    text = Path("data/knowledge/NETIQ_Solution_Document_Knowledge_Base.md").read_text(encoding="utf-8")
+    steps = text[text.index("\n## 9.10 "):text.index("\n### 9.10.1 ")]
+    assert all(f"Step {n} " in steps for n in range(1, 6)) and "|70 – 79|" in text[text.index("\n### 9.10.17 "):text.index("\n### 9.10.18 ")]
+
+
 def test_an_empty_question_searches_nothing(collection):
     calls = []
     result = retrieve("   ", store=StoreForTests(collection, lambda texts: calls.append(texts)), config=CONFIG)

@@ -8,7 +8,7 @@ source_provenance:
   worksheet: null
   row_number: null
   source_evidence: POST /api/v1/network-health/reports/network-ip-audit (NetworkHealthReportController, NETIQ Java 20 Nov build)
-  notes: No local data on 11 Dec, so no fixed column list; the chat shows the fields NETIQ sends.
+  notes: No local data on 11 Dec, so the columns are those of NETIQ's own screen (auditReportRegistry.ts, 24 Dec).
 verification:
   report_identity: SOURCE_DERIVED
   api_method_path: SOURCE_DERIVED
@@ -31,7 +31,140 @@ api:
   production_eligible: false
   verification_status: UNVERIFIED
   controller: NetworkHealthReportController.java
-columns: []
+columns:
+- ui_column_id: circle
+  ui_header: Circle
+  dto_accessor: circle
+  db_column_name: null
+  data_type: null
+  optional: true
+  verification_status: SOURCE_DERIVED
+- ui_column_id: technology
+  ui_header: Technology
+  dto_accessor: technology
+  db_column_name: null
+  data_type: null
+  optional: true
+  verification_status: SOURCE_DERIVED
+- ui_column_id: nodeId
+  ui_header: Node ID
+  dto_accessor: nodeId
+  db_column_name: null
+  data_type: null
+  optional: true
+  verification_status: SOURCE_DERIVED
+- ui_column_id: nodeName
+  ui_header: Node Name
+  dto_accessor: nodeName
+  db_column_name: null
+  data_type: null
+  optional: true
+  verification_status: SOURCE_DERIVED
+- ui_column_id: ipAddress
+  ui_header: IP Address
+  dto_accessor: ipAddress
+  db_column_name: null
+  data_type: null
+  optional: true
+  verification_status: SOURCE_DERIVED
+- ui_column_id: vlan
+  ui_header: VLAN
+  dto_accessor: vlan
+  db_column_name: null
+  data_type: null
+  optional: true
+  verification_status: SOURCE_DERIVED
+- ui_column_id: vlanId
+  ui_header: VLAN ID
+  dto_accessor: vlanId
+  db_column_name: null
+  data_type: null
+  optional: true
+  verification_status: SOURCE_DERIVED
+- ui_column_id: planeType
+  ui_header: Plane Type
+  dto_accessor: planeType
+  db_column_name: null
+  data_type: null
+  optional: true
+  verification_status: SOURCE_DERIVED
+- ui_column_id: ipType
+  ui_header: IP Type
+  dto_accessor: ipType
+  db_column_name: null
+  data_type: null
+  optional: true
+  verification_status: SOURCE_DERIVED
+- ui_column_id: gatewayIp
+  ui_header: Gateway IP
+  dto_accessor: gatewayIp
+  db_column_name: null
+  data_type: null
+  optional: true
+  verification_status: SOURCE_DERIVED
+- ui_column_id: subnet
+  ui_header: Subnet
+  dto_accessor: subnet
+  db_column_name: null
+  data_type: null
+  optional: true
+  verification_status: SOURCE_DERIVED
+- ui_column_id: uplaneIp
+  ui_header: U-Plane IP
+  dto_accessor: uplaneIp
+  db_column_name: null
+  data_type: null
+  optional: true
+  verification_status: SOURCE_DERIVED
+- ui_column_id: cplaneIp
+  ui_header: C-Plane IP
+  dto_accessor: cplaneIp
+  db_column_name: null
+  data_type: null
+  optional: true
+  verification_status: SOURCE_DERIVED
+- ui_column_id: issueType
+  ui_header: Issue Type
+  dto_accessor: issueType
+  db_column_name: null
+  data_type: null
+  optional: true
+  verification_status: SOURCE_DERIVED
+- ui_column_id: vendor
+  ui_header: Vendor
+  dto_accessor: vendor
+  db_column_name: null
+  data_type: null
+  optional: true
+  verification_status: SOURCE_DERIVED
+- ui_column_id: nmsIp
+  ui_header: EMS IP
+  dto_accessor: nmsIp
+  db_column_name: null
+  data_type: null
+  optional: true
+  verification_status: SOURCE_DERIVED
+- ui_column_id: nmsName
+  ui_header: EMS Name
+  dto_accessor: nmsName
+  db_column_name: null
+  data_type: null
+  optional: true
+  verification_status: SOURCE_DERIVED
+- ui_column_id: remarks
+  ui_header: Remarks
+  dto_accessor: remarks
+  db_column_name: null
+  data_type: null
+  optional: true
+  verification_status: SOURCE_DERIVED
+- ui_column_id: processedAt
+  ui_header: Processed At
+  dto_accessor: processed_at
+  db_column_name: null
+  data_type: null
+  optional: true
+  verification_status: SOURCE_DERIVED
 filters:
 - name: circle
   type: string

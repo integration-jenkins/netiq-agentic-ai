@@ -29,6 +29,16 @@ _NODE_TYPES = {
 }
 
 
+def named_vendors(q_lower: str) -> tuple[str, ...]:
+    """Every vendor the question names, as the database holds it."""
+    return tuple(v.upper() for v in _VENDORS if re.search(rf"\b{v}\b", q_lower))
+
+
+def named_node_types(q_lower: str) -> tuple[str, ...]:
+    """Every node type the question names ("eNodeBs" too), each once."""
+    return tuple(dict.fromkeys(t for kw, t in _NODE_TYPES.items() if re.search(rf"\b{kw}s?\b", q_lower)))
+
+
 def build_sql_query_plan(
     question: str,
     *,
@@ -67,20 +77,18 @@ def build_sql_query_plan(
     avail_cols = set(readiness.selected_columns.get(primary_obj, ()))
 
     filters: list[SQLFilterSpec] = []
-    # Vendor filter
-    for v in _VENDORS:
-        if re.search(rf"\b{v}\b", q_lower):
-            if "VENDOR" in avail_cols:
-                filters.append(SQLFilterSpec(object_name=primary_obj, column_name="VENDOR", operator="UPPER_TRIM_EQ", bind_name="vendor", value=v.upper()))
-            elif "VENDOR_NAME" in avail_cols:
-                filters.append(SQLFilterSpec(object_name=primary_obj, column_name="VENDOR_NAME", operator="UPPER_TRIM_EQ", bind_name="vendor", value=v.upper()))
-            break
+    # Vendor filter: every vendor named ("Nokia and Ericsson nodes")
+    vendors = named_vendors(q_lower)
+    vendor_col = next((c for c in ("VENDOR", "VENDOR_NAME") if c in avail_cols), None)
+    if vendors and vendor_col:
+        filters.append(SQLFilterSpec(object_name=primary_obj, column_name=vendor_col, operator="UPPER_TRIM_EQ", bind_name="vendor", value=vendors))
 
     # Node type filter (only when node type explicitly asked, never inferred solely from 4G/5G)
-    for kw, ntype in _NODE_TYPES.items():
-        if re.search(rf"\b{kw}s?\b", q_lower) and "NODE_TYPE" in avail_cols:  # "eNodeBs" too
-            filters.append(SQLFilterSpec(object_name=primary_obj, column_name="NODE_TYPE", operator="=", bind_name="node_type", value=ntype))
-            break
+    node_types = named_node_types(q_lower)
+    if "GHOST" in node_types:
+        node_types = ("GHOST",)  # a node has one type: "ghost eNodeBs" is not "ghost or eNodeB", so the model reads it
+    if node_types and "NODE_TYPE" in avail_cols:
+        filters.append(SQLFilterSpec(object_name=primary_obj, column_name="NODE_TYPE", operator="=", bind_name="node_type", value=node_types))
 
     # Supported technology filter on NODE_DATA
     if primary_obj == "NODE_DATA" and "SUPPORTED_TECHNOLOGY" in avail_cols:
@@ -122,6 +130,10 @@ def build_sql_query_plan(
         if (primary_obj, "VENDOR") not in group_by:
             group_by.append((primary_obj, "VENDOR"))
 
+    if is_count:  # two vendors or node types named: a number for each, not one sum
+        group_by += [(primary_obj, f.column_name) for f in filters
+                     if isinstance(f.value, tuple) and len(f.value) > 1 and (primary_obj, f.column_name) not in group_by]
+
     if is_count and primary_obj == "SITE_DATA" and "SITE_ID" in avail_cols:
         distinct_identity = "SITE_DATA.SITE_ID"
         aggregations.append("COUNT(DISTINCT s.SITE_ID)")
@@ -160,6 +172,13 @@ def build_sql_query_plan(
         mapping_evidence=(f"report={readiness.report_id or 'custom'}",),
         readiness_status=SchemaReadinessStatus.READY,
     )
+
+
+def _bind_values(flt: SQLFilterSpec, binds: dict[str, Any]) -> str:
+    """"= :vendor", or "IN (:vendor, :vendor_2)" when the question names two. Adds the values to `binds`."""
+    names = [f"{flt.bind_name}_{i}" if i > 1 else str(flt.bind_name) for i in range(1, len(flt.value) + 1)]
+    binds.update(zip(names, flt.value))
+    return f"= :{names[0]}" if len(names) == 1 else f"IN ({', '.join(f':{n}' for n in names)})"
 
 
 def compile_deterministic_oracle_sql(
@@ -235,11 +254,9 @@ def compile_deterministic_oracle_sql(
     for flt in plan.filters:
         a = aliases[flt.object_name]
         if flt.operator == "UPPER_TRIM_EQ" and flt.bind_name:
-            binds[flt.bind_name] = flt.value
-            where_parts.append(f"UPPER(TRIM({a}.{flt.column_name})) = :{flt.bind_name}")
+            where_parts.append(f"UPPER(TRIM({a}.{flt.column_name})) {_bind_values(flt, binds)}")
         elif flt.operator == "=" and flt.bind_name:
-            binds[flt.bind_name] = flt.value
-            where_parts.append(f"{a}.{flt.column_name} = :{flt.bind_name}")
+            where_parts.append(f"{a}.{flt.column_name} {_bind_values(flt, binds)}")
         elif flt.operator == "INSTR_GT_0" and flt.bind_name:
             binds[flt.bind_name] = flt.value
             where_parts.append(f"INSTR({a}.{flt.column_name}, :{flt.bind_name}) > 0")

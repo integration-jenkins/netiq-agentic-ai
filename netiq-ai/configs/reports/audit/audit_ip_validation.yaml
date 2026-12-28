@@ -35,13 +35,13 @@ api:
     updateDate: updateDate
 columns:
 - ui_column_id: circle
-  ui_header: Circle
+  ui_header: CIRCLE
   dto_accessor: circle
   db_column_name: null
   data_type: null
   verification_status: SOURCE_DERIVED
 - ui_column_id: siteId
-  ui_header: Site ID
+  ui_header: SITE ID
   dto_accessor: siteId
   db_column_name: null
   data_type: null
@@ -53,31 +53,31 @@ columns:
   data_type: null
   verification_status: SOURCE_DERIVED
 - ui_column_id: nodeName
-  ui_header: Node Name
+  ui_header: NODE NAME
   dto_accessor: nodeName
   db_column_name: null
   data_type: null
   verification_status: SOURCE_DERIVED
 - ui_column_id: nodeIp
-  ui_header: IP Address
+  ui_header: IP ADDRESS
   dto_accessor: nodeIp
   db_column_name: null
   data_type: null
   verification_status: SOURCE_DERIVED
 - ui_column_id: ipDescription
-  ui_header: IP Description
+  ui_header: IP DESCRIPTION
   dto_accessor: ipDescription
   db_column_name: null
   data_type: null
   verification_status: SOURCE_DERIVED
 - ui_column_id: subnetMask
-  ui_header: Subnet Mask
+  ui_header: SUBNET MASK
   dto_accessor: subnetMask
   db_column_name: null
   data_type: null
   verification_status: SOURCE_DERIVED
 - ui_column_id: gatewayIp
-  ui_header: Gateway IP
+  ui_header: GATEWAY IP
   dto_accessor: gatewayIp
   db_column_name: null
   data_type: null
@@ -89,13 +89,20 @@ columns:
   data_type: null
   verification_status: SOURCE_DERIVED
 - ui_column_id: remoteCoreIp
-  ui_header: Remote Core IP
+  ui_header: REMOTE CORE IP
   dto_accessor: remoteCoreIp
   db_column_name: null
   data_type: null
   verification_status: SOURCE_DERIVED
+- ui_column_id: destinetionIp
+  ui_header: Destination IP
+  dto_accessor: destinetionIp
+  db_column_name: null
+  data_type: null
+  optional: true
+  verification_status: SOURCE_DERIVED
 - ui_column_id: issueExpected
-  ui_header: Issues
+  ui_header: ISSUES
   dto_accessor: issueExpected
   db_column_name: null
   data_type: null
@@ -113,29 +120,22 @@ columns:
   data_type: null
   verification_status: SOURCE_DERIVED
 - ui_column_id: nmsName
-  ui_header: EMS Name
+  ui_header: EMS NAME
   dto_accessor: nmsName
   db_column_name: null
   data_type: null
   verification_status: SOURCE_DERIVED
 - ui_column_id: insertDate
-  ui_header: Insert Date
+  ui_header: INSERT DATE
   dto_accessor: insertDate
   db_column_name: null
   data_type: TIMESTAMP
   verification_status: SOURCE_DERIVED
 - ui_column_id: updateDate
-  ui_header: Update Date
+  ui_header: UPDATE DATE
   dto_accessor: updateDate
   db_column_name: null
   data_type: TIMESTAMP
-  verification_status: SOURCE_DERIVED
-- ui_column_id: destinetionIp
-  ui_header: Destination IP
-  dto_accessor: destinetionIp
-  db_column_name: null
-  data_type: null
-  optional: true
   verification_status: SOURCE_DERIVED
 - ui_column_id: processedAt
   ui_header: Processed At

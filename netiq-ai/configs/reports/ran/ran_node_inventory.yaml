@@ -121,66 +121,6 @@ columns:
   db_column_name: null
   data_type: null
   verification_status: SOURCE_DERIVED
-- ui_column_id: enodebId
-  ui_header: eNodeB ID
-  dto_accessor: enodebId
-  db_column_name: null
-  data_type: null
-  verification_status: SOURCE_DERIVED
-- ui_column_id: enodebName
-  ui_header: eNodeB Name
-  dto_accessor: enodebName
-  db_column_name: null
-  data_type: null
-  verification_status: SOURCE_DERIVED
-- ui_column_id: gnodebId
-  ui_header: gNodeB ID
-  dto_accessor: gnodebId
-  db_column_name: null
-  data_type: null
-  verification_status: SOURCE_DERIVED
-- ui_column_id: gnodebName
-  ui_header: gNodeB Name
-  dto_accessor: gnodebName
-  db_column_name: null
-  data_type: null
-  verification_status: SOURCE_DERIVED
-- ui_column_id: btsId
-  ui_header: BTS ID
-  dto_accessor: btsId
-  db_column_name: null
-  data_type: null
-  verification_status: SOURCE_DERIVED
-- ui_column_id: btsName
-  ui_header: BTS Name
-  dto_accessor: btsName
-  db_column_name: null
-  data_type: null
-  verification_status: SOURCE_DERIVED
-- ui_column_id: nmsIp
-  ui_header: EMS IP
-  dto_accessor: nmsIp
-  db_column_name: null
-  data_type: null
-  verification_status: SOURCE_DERIVED
-- ui_column_id: nmsName
-  ui_header: EMS Name
-  dto_accessor: nmsName
-  db_column_name: null
-  data_type: null
-  verification_status: SOURCE_DERIVED
-- ui_column_id: createdDate
-  ui_header: Created Date
-  dto_accessor: createdDate
-  db_column_name: null
-  data_type: TIMESTAMP
-  verification_status: SOURCE_DERIVED
-- ui_column_id: lastUpdatedDate
-  ui_header: Last Updated
-  dto_accessor: lastUpdatedDate
-  db_column_name: null
-  data_type: TIMESTAMP
-  verification_status: SOURCE_DERIVED
 - ui_column_id: freqBand2g
   ui_header: Freq Band 2G
   dto_accessor: freq_band_2g
@@ -230,12 +170,72 @@ columns:
   data_type: null
   optional: true
   verification_status: SOURCE_DERIVED
+- ui_column_id: enodebId
+  ui_header: eNodeB ID
+  dto_accessor: enodebId
+  db_column_name: null
+  data_type: null
+  verification_status: SOURCE_DERIVED
+- ui_column_id: enodebName
+  ui_header: eNodeB Name
+  dto_accessor: enodebName
+  db_column_name: null
+  data_type: null
+  verification_status: SOURCE_DERIVED
+- ui_column_id: gnodebId
+  ui_header: gNodeB ID
+  dto_accessor: gnodebId
+  db_column_name: null
+  data_type: null
+  verification_status: SOURCE_DERIVED
+- ui_column_id: gnodebName
+  ui_header: gNodeB Name
+  dto_accessor: gnodebName
+  db_column_name: null
+  data_type: null
+  verification_status: SOURCE_DERIVED
+- ui_column_id: btsId
+  ui_header: BTS ID
+  dto_accessor: btsId
+  db_column_name: null
+  data_type: null
+  verification_status: SOURCE_DERIVED
+- ui_column_id: btsName
+  ui_header: BTS Name
+  dto_accessor: btsName
+  db_column_name: null
+  data_type: null
+  verification_status: SOURCE_DERIVED
+- ui_column_id: nmsIp
+  ui_header: EMS IP
+  dto_accessor: nmsIp
+  db_column_name: null
+  data_type: null
+  verification_status: SOURCE_DERIVED
+- ui_column_id: nmsName
+  ui_header: EMS Name
+  dto_accessor: nmsName
+  db_column_name: null
+  data_type: null
+  verification_status: SOURCE_DERIVED
 - ui_column_id: processedAt
   ui_header: Processed At
   dto_accessor: processed_at
   db_column_name: null
   data_type: null
   optional: true
+  verification_status: SOURCE_DERIVED
+- ui_column_id: createdDate
+  ui_header: Created Date
+  dto_accessor: createdDate
+  db_column_name: null
+  data_type: TIMESTAMP
+  verification_status: SOURCE_DERIVED
+- ui_column_id: lastUpdatedDate
+  ui_header: Last Updated
+  dto_accessor: lastUpdatedDate
+  db_column_name: null
+  data_type: TIMESTAMP
   verification_status: SOURCE_DERIVED
 filters:
 - name: circle

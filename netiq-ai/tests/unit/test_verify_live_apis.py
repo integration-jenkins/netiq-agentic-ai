@@ -6,6 +6,7 @@ import pytest
 
 from scripts.verify_live_apis import (NO_ROWS, NO_SUCH_CIRCLE, ZEROS, check_report, empty_everywhere, report_flags,
                                      reports_to_check, set_flags)
+from src.adapters.netiq_http.response_adapters import ResponseAdapterRegistry
 from src.settings.loader import load_report_definition
 
 REPORT = load_report_definition("RAN_ENODEB")
@@ -50,6 +51,20 @@ def test_a_column_left_out_of_one_row_but_sent_in_another_is_found():
 def test_mw_ip_inventory_reads_the_subnet_field_netiq_sends():
     fields = [c["dto_accessor"] for c in load_report_definition("MW_UBR_IP_INVENTORY")["columns"]]
     assert "subnetMask" in fields and "subnet" not in fields
+
+
+def test_the_stitching_report_reads_the_circle_as_netiq_sends_it():
+    """24 Dec server: NETIQ sends `circleCode`, our list said `circle`, so the report failed its check."""
+    report = load_report_definition("STITCHING_END_TO_END_SERVICE_REPORT")
+    row = {c["dto_accessor"]: "x" for c in report["columns"] if c["ui_header"] != "Circle"} | {"circleCode": "GJ"}
+
+    def netiq(request: httpx.Request) -> httpx.Response:
+        known = json.loads(request.content)["circles"] != [NO_SUCH_CIRCLE]
+        return httpx.Response(200, json={"success": True, "data": [row], "total": 9} if known else NO_DATA)
+
+    with httpx.Client(base_url="http://netiq", transport=httpx.MockTransport(netiq)) as http:
+        assert check_report(http, report, circle="GJ")["verdict"] == "PASS"
+    assert ResponseAdapterRegistry.get_adapter(report).normalize_row_aliases(row)["circle"] == "GJ"  # shown under "Circle"
 
 
 def test_pass_records_the_total():
@@ -108,7 +123,7 @@ def test_only_allowed_reports_that_the_chatbot_may_call_are_checked():
     ids = {report["id"] for report, _, _ in reports_to_check()}
     assert "RAN_ENODEB" in ids and "MW_UBR_NODE_INVENTORY" in ids
     assert "MW_CONFIGURATION_VALIDATION" not in ids  # setup not finished (planner)
-    assert "AI_SITE_INFERENCE" not in ids  # no API
+    assert {"AI_SITE_INFERENCE", "AI_DUPLICATE_NODE_IDS"} <= ids  # connected on 24 Dec
 
 
 REPORT_YAML = (

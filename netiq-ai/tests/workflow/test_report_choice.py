@@ -23,7 +23,6 @@ async def _ask(question):
 
 @pytest.mark.anyio
 @pytest.mark.parametrize("question, report, reason, circle", [
-    ("Show the AI site inference report for Delhi", "AI_SITE_INFERENCE", "NETIQ has no API for this report", "DL"),
     ("Show MW configuration validation in BR", "MW_CONFIGURATION_VALIDATION", "setup for it is not finished", "BR"),
 ])
 async def test_report_that_cannot_be_fetched_gets_a_not_available_answer(question, report, reason, circle):

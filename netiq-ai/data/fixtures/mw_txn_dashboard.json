@@ -55,13 +55,111 @@
         "details": {},
         "status": "Excellent"
       }
+    },
+    "NMS_INVENTORY": {
+      "total": 4,
+      "kpis": [
+        {
+          "title": "Total Nms",
+          "value": "4",
+          "prevValue": "4",
+          "changePercent": "+0.00%",
+          "icon": "BarChart"
+        },
+        {
+          "title": "New Discovered Nms",
+          "value": "0",
+          "prevValue": "0",
+          "changePercent": "+0.00%",
+          "icon": "BarChart"
+        }
+      ],
+      "health": {
+        "health": 45.0,
+        "details": {
+          "totalNms": 4,
+          "deletedNms": 0,
+          "notUpdatedNms": 2
+        },
+        "status": "Poor"
+      }
+    },
+    "SITE_INVENTORY": {
+      "total": 90,
+      "kpis": [
+        {
+          "title": "Total Sites",
+          "value": "90",
+          "prevValue": "88",
+          "changePercent": "+0.00%",
+          "icon": "BarChart"
+        },
+        {
+          "title": "New Sites",
+          "value": "4",
+          "prevValue": "1",
+          "changePercent": "+0.00%",
+          "icon": "BarChart"
+        },
+        {
+          "title": "Stand Alone",
+          "value": "33",
+          "prevValue": "30",
+          "changePercent": "+0.00%",
+          "icon": "BarChart"
+        },
+        {
+          "title": "Stand Alone Ran",
+          "value": "21",
+          "prevValue": "20",
+          "changePercent": "+0.00%",
+          "icon": "BarChart"
+        },
+        {
+          "title": "Ran Matched",
+          "value": "57",
+          "prevValue": "58",
+          "changePercent": "+0.00%",
+          "icon": "BarChart"
+        }
+      ]
     }
   },
-  "auditSummary": [
+  "auditInsight": {
+    "Missing Txn Links": 80,
+    "Orphan RAN Sites": 25,
+    "Duplicate Node": 4
+  },
+  "vendorWiseNodeDistribution": {
+    "BR": {
+      "Nokia": 50,
+      "Huawei": 20
+    },
+    "GJ": {
+      "Nokia": 30
+    }
+  },
+  "capacityHopcategories": {
+    "0 – 250": 60,
+    "251 – 500": 25
+  },
+  "nodeIpVersionDistribution": [
     {
-      "name": "Orphan RAN Site",
-      "total": 14,
-      "consistent": 2
+      "ipVersion": "IPv4",
+      "count": 95
+    },
+    {
+      "ipVersion": "Missing IP",
+      "count": 5
+    }
+  ],
+  "hopTypeGraph": [
+    {
+      "circle": "BR",
+      "vendor": "Nokia",
+      "linkConfiguration": "1+0",
+      "nodeCategory": "MW",
+      "linkCount": 70
     }
   ]
 }

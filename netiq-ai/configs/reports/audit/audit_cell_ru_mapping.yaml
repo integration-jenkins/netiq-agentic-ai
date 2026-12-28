@@ -1,5 +1,5 @@
 id: AUDIT_CELL_RU_MAPPING
-name: RAN - Cell to RU Mapping Audit
+name: RAN - Cell-to-RU Link Audit
 description: Cells and the radio units they are linked to, with missing or wrong links.
 domain: RAN
 report_code: cell-ru-mapping
@@ -35,7 +35,7 @@ api:
     lastUpdatedDate: lastUpdatedDate
 columns:
 - ui_column_id: circle
-  ui_header: Circle
+  ui_header: CIRCLE
   dto_accessor: circle
   db_column_name: null
   data_type: null
@@ -47,55 +47,55 @@ columns:
   data_type: null
   verification_status: SOURCE_DERIVED
 - ui_column_id: nodeName
-  ui_header: Node Name
+  ui_header: NODE NAME
   dto_accessor: nodeName
   db_column_name: null
   data_type: null
   verification_status: SOURCE_DERIVED
 - ui_column_id: cellId
-  ui_header: Cell ID
+  ui_header: CELL ID
   dto_accessor: cellId
   db_column_name: null
   data_type: null
   verification_status: SOURCE_DERIVED
 - ui_column_id: cellName
-  ui_header: Cell Name
+  ui_header: CELL NAME
   dto_accessor: cellName
   db_column_name: null
   data_type: null
   verification_status: SOURCE_DERIVED
 - ui_column_id: siteId
-  ui_header: Site ID
+  ui_header: SITE ID
   dto_accessor: siteId
   db_column_name: null
   data_type: null
   verification_status: SOURCE_DERIVED
 - ui_column_id: nodeType
-  ui_header: Node Type
+  ui_header: NODE TYPE
   dto_accessor: nodeType
   db_column_name: null
   data_type: null
   verification_status: SOURCE_DERIVED
 - ui_column_id: rruName
-  ui_header: RU Name
+  ui_header: RU NAME
   dto_accessor: rruName
   db_column_name: null
   data_type: null
   verification_status: SOURCE_DERIVED
 - ui_column_id: rruSerialNumber
-  ui_header: RU Serial Number
+  ui_header: RU SERIAL NUMBER
   dto_accessor: rruSerialNumber
   db_column_name: null
   data_type: null
   verification_status: SOURCE_DERIVED
 - ui_column_id: mappingStatus
-  ui_header: Mapping Status
+  ui_header: MAPPING STATUS
   dto_accessor: mappingStatus
   db_column_name: null
   data_type: null
   verification_status: SOURCE_DERIVED
 - ui_column_id: status
-  ui_header: Status
+  ui_header: STATUS
   dto_accessor: status
   db_column_name: null
   data_type: null
@@ -107,19 +107,19 @@ columns:
   data_type: null
   verification_status: SOURCE_DERIVED
 - ui_column_id: nmsName
-  ui_header: EMS Name
+  ui_header: EMS NAME
   dto_accessor: nmsName
   db_column_name: null
   data_type: null
   verification_status: SOURCE_DERIVED
 - ui_column_id: createdDate
-  ui_header: Insert Date
+  ui_header: INSERT DATE
   dto_accessor: createdDate
   db_column_name: null
   data_type: TIMESTAMP
   verification_status: SOURCE_DERIVED
 - ui_column_id: lastUpdatedDate
-  ui_header: Last Updated
+  ui_header: LAST UPDATED
   dto_accessor: lastUpdatedDate
   db_column_name: null
   data_type: TIMESTAMP
