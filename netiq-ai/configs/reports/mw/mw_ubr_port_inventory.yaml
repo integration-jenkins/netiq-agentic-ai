@@ -72,6 +72,7 @@ columns:
   dto_accessor: manufacturer
   db_column_name: null
   data_type: null
+  optional: true  # the server's NETIQ doesn't send it (28 Dec)
   verification_status: SOURCE_DERIVED
 - ui_column_id: cabinetIndex
   ui_header: Cabinet Index

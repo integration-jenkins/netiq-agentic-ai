@@ -22,6 +22,8 @@ verification:
 api:
   method: POST
   path: /api/v1/audit/reports/planned-vs-configured-audit
+  # IDs NETIQ's search box finds on this report (from its code, 28 Dec)
+  search_finds: [site]
   path_template: /api/v1/audit/reports/{type}
   request_dto: AuditReportRequest
   paged: true

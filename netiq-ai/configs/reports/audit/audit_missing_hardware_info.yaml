@@ -21,6 +21,8 @@ verification:
 api:
   method: GET
   path: /api/audit/hardware-validation/missing-list
+  # IDs NETIQ's search box finds on this report (from its code, 28 Dec)
+  search_finds: [node]
   path_template: /api/audit/hardware-validation/missing-list
   request_dto: Query parameters
   body_extra:

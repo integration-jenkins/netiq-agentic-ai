@@ -14,6 +14,7 @@ import asyncio
 import re
 from collections.abc import Iterable, Sequence
 from dataclasses import dataclass
+from datetime import date
 from typing import Any
 
 import pandas as pd
@@ -232,6 +233,30 @@ class ReportAggregator:
         parts = {**named, **({OTHER: left} if left else {}), **({BLANK: blank} if blank else {})}
         table = pd.DataFrame({"value": list(parts), "recordCount": list(parts.values())}).astype({"recordCount": "int64"})
         return Split(_biggest_first(table), total if adds_up else sum(parts.values()), first.source)
+
+    async def by_period(self, query: ReportQuery, dated: dict[str, Any], starts: dict[date, str], end: date, *,
+                        user_permitted_circles: list[str] | None = None, correlation_id: str | None = None) -> Split:
+        """Records per day or month, in the order of time. `dated`: the date column as a NETIQ filter; `starts`: the first
+        day of each part with its name; `end`: the day after the last part.
+
+        NETIQ is asked how many records are before each of these days; the difference of two is the part between them.
+        Its own "on this day" and "between" also take a record of 00:00:00 the next day, so that one would count twice.
+        """
+        column = {k: v for k, v in dated.items() if k not in ("fromDate", "toDate")}
+        pages = await self.totals([query.model_copy(update={"page": 0, "size": 1, "columns": [], "skip_failed_circles": False,
+                                                            "column_filters": [*query.column_filters, {
+                                                                **column, "operator": "BEFORE", "value": day.isoformat()}]})
+                                   for day in (*starts, end)], user_permitted_circles, correlation_id)
+        for page in pages:
+            if isinstance(page, Exception):
+                raise page
+        before = [page.pagination.totalRecords for page in pages]
+        if None in before:
+            raise CannotCountError("no_total", None)
+        counts = [after - first for first, after in zip(before, before[1:])]
+        if min(counts) < 0:  # fewer records before a later day: these are not counts by date
+            raise CannotCountError("not_applied", None)
+        return Split(pd.DataFrame({"value": list(starts.values()), "recordCount": counts}), sum(counts), pages[-1].source)
 
     async def filled(self, query: ReportQuery, fields: Sequence[str] = (), *, user_permitted_circles: list[str] | None = None,
                      correlation_id: str | None = None) -> tuple[dict[str, int | None], int, ReportPage]:

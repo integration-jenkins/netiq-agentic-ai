@@ -5,6 +5,7 @@ permissions) reads the rest as any other question. The numbers come from src/too
 import re
 from collections.abc import Callable
 from dataclasses import dataclass, replace
+from datetime import date, timedelta
 from functools import lru_cache
 from typing import Any
 
@@ -32,6 +33,17 @@ class Aggregation:
     overall: bool = False  # "across all circles": only the total of the circles
 
 
+PERIODS = ("day", "month")  # counted by the record's Created Date (or Updated Date)
+_PERIOD_WORDS = [(re.compile(words, re.IGNORECASE), plain) for words, plain in (
+    (r"(\b(?:count|group)\w*\b.*?)\s+by\s+(?:the\s+)?(?:(?:creat\w+|insert\w*|(?:last\s+)?updated?)\s+)?date\b", r"\1 day wise"),
+    (r"\b(?:day|date|din)[\s-]*wise\b|\bday\s+(?:by|on)\s+day\b"
+     r"|\bdaily\b(?=\s+(?:counts?|trends?|totals?|numbers?|split|break\s*-?\s*(?:up|down))\b)", "day wise"),
+    (r"\b(?:month|mahin[ae])[\s-]*wise\b|\bmonth\s+(?:by|on|over)\s+month\b"
+     r"|\bmonthly\b(?=\s+(?:counts?|trends?|totals?|numbers?|split|break\s*-?\s*(?:up|down))\b)", "month wise"),
+    (r"\bhar\s+(?:din|roz)\b", "har day"), (r"\bhar\s+mahin[ae]\b", "har month"),
+    (r"\bmahin[ae](?=\s+ke\s+(?:hisaab|hisab|anusar)\b)", "month"), (r"\bdin(?=\s+ke\s+(?:hisaab|hisab|anusar)\b)", "day"))]
+_BY_PERIOD = re.compile(r"\b(?:day|month)\s+wise\b|\b(?:by|per|each|every|har|which)\s+(?:day|month)\b", re.IGNORECASE)
+_WHICH_DATE = re.compile(r"\b(?:(?:were|was|are|got|being)\s+)?(?:created|updated|modified)\b(?!\s+date)", re.IGNORECASE)
 # Other words for a column that NETIQ's reports name differently
 _SAME = {"manufacturer": "vendor", "oem": "vendor", "make": "vendor", "supplier": "vendor", "vendor name": "vendor",
          "state": "circle", "region": "circle", "circle name": "circle", "telecom circle": "circle", "tech": "technology"}
@@ -55,6 +67,9 @@ _COMPARE = re.compile(r"\b(?:compare|comparison|comparing)\b(?:\s+(?:of|between)
 _VERSUS = re.compile(r"\b(?:versus|vs\.?|than(?:\s+in)?)(?=\s)", re.IGNORECASE)
 _JOIN = r"(?:\s*(?:,|/|&)\s*(?:and\s+)?|\s+(?:and|or|with|to|aur|against)\s+(?:the\s+)?)"
 _TECH = {"2g": "2G", "3g": "3G", "4g": "4G", "5g": "5G", "bts": "2G", "enodeb": "4G", "gnodeb": "5G", "mw": "MW", "ubr": "UBR"}
+_TYPE = r"(?:mw|microwave|ubr|urb|both|total|all(?!\s+(?:the\s+)?(?:circle|vendor|state|region|india)s?\b))"  # "urb": as typed by the QA team
+_TYPES = re.compile(rf"(?:\b(?:for|of|with)\s+)?\b{_TYPE}(?:{_JOIN}{_TYPE})+\b", re.IGNORECASE)
+_SEPARATELY = re.compile(r"\b(?:separately|individually|respectively|each)\b", re.IGNORECASE)
 _DATA = re.compile(r"\b(node|cell|site|link|hop|board|port|cabinet|transceiver|ip|vlan)s?\b", re.IGNORECASE)
 _FIGURE_WORDS = r"(?:capacity|distance|height|power|bandwidth|azimuth|tilt|rsl|frequency|spacing|speed)"
 
@@ -63,7 +78,7 @@ _FIGURE_WORDS = r"(?:capacity|distance|height|power|bandwidth|azimuth|tilt|rsl|f
 def _patterns() -> dict[str, re.Pattern]:
     names = {n for n in all_column_names()
              if len(n) > 3 and not ONE_EACH.search(n.replace(" ", "")) and not _NOT_A_GROUP.fullmatch(n)}
-    names |= {"vendor", "circle", "node type", "technology", "domain", "band", "capacity", "site", *_SAME}
+    names |= {"vendor", "circle", "node type", "technology", "domain", "band", "capacity", "site", *PERIODS, *_SAME}
     # "vendors", "categories": the longest name first
 
     def either(words: set[str]) -> str:
@@ -159,11 +174,33 @@ def _compared(text: str) -> tuple[tuple[str, ...], str] | None:
     return None
 
 
+def _types_asked(text: str) -> tuple[tuple[str, ...], str]:
+    """"MW node report MW, UBR and ALL counts": the three figures of NETIQ's Type switch, and the text without them."""
+    m = _TYPES.search(text)
+    named = set(re.findall(r"[a-z]+", m[0].lower())) if m else set()
+    if not (m and _COUNTS.search(text) and named & {"mw", "microwave"} and named & {"ubr", "urb"}
+            and (named & {"all", "both", "total"} or _SEPARATELY.search(text))):
+        return (), text
+    rest = _SEPARATELY.sub(" ", _COMPARE.sub(" ", _cut(text, m)))
+    return ("MW", "UBR", "ALL"), rest if re.search(r"\b(?:mw|ubr|txn|microwave)\b", rest, re.IGNORECASE) else f"Txn {rest}"
+
+
+def _periods_said(text: str) -> str:
+    """"daily count", "datewise", "har mahine", "monthly trend of": in the words read below ("day wise", "month wise")."""
+    for words, plain in _PERIOD_WORDS:
+        text = words.sub(plain, text)
+    return re.sub(r"\b(?:trends?|growth)\b(?:\s+(?:of|for|in)\b)?", " ", text, flags=re.IGNORECASE) if _BY_PERIOD.search(text) else text
+
+
 def find_aggregation(question: str) -> tuple[Aggregation | None, str]:
     """What the question counts, and the question without those words; (None, the question) when it counts nothing."""
-    if _HOW_TO.search(question):
+    text = _periods_said(question)
+    if _HOW_TO.search(text):
         return None, question
-    p, agg, text = _patterns(), Aggregation(), question
+    p, agg = _patterns(), Aggregation()
+    types, text = _types_asked(text)
+    if types:
+        agg = Aggregation(versus=types)
 
     m = p["top_alone"].match(text)
     if m:
@@ -172,7 +209,7 @@ def find_aggregation(question: str) -> tuple[Aggregation | None, str]:
     if m:
         return Aggregation(limit=1, ascending=bool(m["least"])), ""
 
-    compares = bool(_COMPARE.search(text) or _VERSUS.search(text)) and not vs_in_report_name(question)
+    compares = not types and bool(_COMPARE.search(text) or _VERSUS.search(text)) and not vs_in_report_name(question)
     if compares:
         plain = " ".join(_VERSUS.sub("and", _COMPARE.sub(" ", text)).split())
         found = _compared(plain)
@@ -212,6 +249,9 @@ def find_aggregation(question: str) -> tuple[Aggregation | None, str]:
             said = m.groupdict()
             by = tuple(dict.fromkeys(_said(b) for b in (said["by"], said.get("by2")) if b))
             agg, text = replace(agg, by=by), _cut(text, m, f" {said.get('what') or ''} ")
+            more = p["wise"].search(text) if len(by) == 1 else None
+            if more and _said(more["by"]) not in by:  # "day wise vendor wise": both, as in "day and vendor wise"
+                agg, text = replace(agg, by=(*by, _said(more["by"]))), _cut(text, more)
             break
 
     # 3. the average of a column
@@ -224,6 +264,8 @@ def find_aggregation(question: str) -> tuple[Aggregation | None, str]:
         return None, question
     if agg.by:
         text = _LEFT_OVER.sub(" ", text)
+    if set(agg.by) & set(PERIODS):  # "nodes updated month wise": which date is counted, not the list "Updated Nodes"
+        text = _WHICH_DATE.sub(" ", text)
     if "circle" in agg.by and not agg.versus:
         techs, one_tech = _named_together(text, _TECH)
         if len(techs) > 1:  # "how many 4G and 5G cells in each circle": side by side
@@ -231,6 +273,20 @@ def find_aggregation(question: str) -> tuple[Aggregation | None, str]:
         elif len(agg.by) > 1:  # "circle and vendor wise": the circles side by side
             agg = replace(agg, versus=("circle",), by=tuple(b for b in agg.by if b != "circle"))
     return agg, _tidy(text)
+
+
+def period_starts(period: str, first: date, last: date) -> dict[date, str]:
+    """The first day of each day or month from `first` to `last`, with its name: "28 Dec 2026", "Dec 2026"."""
+    starts, day = {}, first
+    while day <= last:
+        starts[day] = f"{day:%d %b %Y}".lstrip("0") if period == "day" else f"{day:%b %Y}"
+        day = day + timedelta(days=1) if period == "day" else (day.replace(day=1) + timedelta(days=32)).replace(day=1)
+    return starts
+
+
+def usual_period(period: str, last: date) -> date:
+    """The first day counted when the question names none: 30 days, or 12 months."""
+    return last - timedelta(days=29) if period == "day" else date(last.year - (last.month < 12), last.month % 12 + 1, 1)
 
 
 def _number(text: str | None) -> int | None:
@@ -273,7 +329,7 @@ def split_column(definition: dict[str, Any], said: str, question: str = "") -> t
     if len(fields) == 1:
         col = next(iter(fields.values()))
         if col["date"]:
-            return None, f"I can't group '{name}' by day or month yet. Ask for one date or period instead, for example 'last 7 days'."
+            return None, f"I can count '{name}' day wise or month wise, but not by each {col['header']} value."
         return {"field": col["field"], "header": col["header"]}, ""
     if fields:
         *some, last = [c["header"] for c in fields.values()]
@@ -336,6 +392,24 @@ def say_counts(agg: Aggregation, title: str, header: str, counts: pd.DataFrame, 
     if empty[OTHER]:
         answer += f" {_records(empty[OTHER])} {'has' if empty[OTHER] == 1 else 'have'} another {header}, which NETIQ doesn't name here."
     return answer + (" The parts add up to NETIQ's own total." if proven else ""), table
+
+
+def say_periods(title: str, period: str, counts: pd.DataFrame, total: int) -> str:
+    """The answer for a count by day or month; the table has every one of them, in the order of time."""
+    if not total:
+        return f"I found no records in {title}."
+    rows = counts.to_dict("records")
+    filled = [r for r in rows if r["recordCount"]]
+    top = max(r["recordCount"] for r in rows)
+    best = [r["value"] for r in rows if r["recordCount"] == top]
+    answer = f"{title}, by {period}: {_records(total)} in {len(rows)} {period}{'' if len(rows) == 1 else 's'}."
+    if len(filled) <= 12:
+        answer += " " + ", ".join(f"{r['value']} {r['recordCount']:,}" for r in filled) + "."
+    if len(rows) > 1:
+        answer += f" The most: {top:,}{' each' if len(best) > 1 else ''} {'in' if period == 'month' else 'on'} {_and(best, 3)}."
+        none = len(rows) - len(filled)
+        answer += f" {none} {period}{' has' if none == 1 else 's have'} none." if none else ""
+    return answer
 
 
 def say_side_by_side(title: str, totals: dict[str, int], header: str | None = None, table: pd.DataFrame | None = None,

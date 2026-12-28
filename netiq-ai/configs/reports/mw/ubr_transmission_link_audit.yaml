@@ -21,6 +21,8 @@ verification:
 api:
   method: POST
   path: /api/v1/audit/reports/ubr-tr-audit
+  # IDs NETIQ's search box finds on this report (from its code, 28 Dec)
+  search_finds: [site, node]
   path_template: /api/v1/audit/reports/{type}
   request_dto: AuditReportRequest
   paged: true

@@ -69,7 +69,8 @@ _RAN_ONLY = {"Network Audit", "AI Inference", "Network IP Audit", "Node Distribu
 _TXN_ONLY = {"Vendor Wise Nodes", "Capacity Wise Hops", "Node IP Version", "Link Configuration"}
 _COUNTS = re.compile(r"\b(?:counts?|totals?|how\s+many|numbers?|kitn[aei]|figures?|kpis?|percent(?:age)?s?)\b|%", re.IGNORECASE)
 _SUMMARY = re.compile(r"\b(?:summary|overview|highlights?|snapshot)\b", re.IGNORECASE)
-_NOT_DONE = re.compile(r"\bnot\s+(?:yet\s+|been\s+)*(?:updated|changed|removed|deleted|new)\b", re.IGNORECASE)
+_NOT_DONE = re.compile(r"\bnot\s+(?:yet\s+|been\s+)*(?:updated|changed|removed?|deleted?|new)\b", re.IGNORECASE)
+_NO_UPDATE = re.compile(r"(?:\b(?:not|never|non|no|without)|n['’]t)[\s-]+(?:(?:yet|been|get|getting|any)\s+)*updat(?:e[sd]?|ion)\b", re.IGNORECASE)
 _TOTAL_OF = re.compile(r"\btotal\s+(?:(?:number|count|no\.?)\s+of\s+)?(?:ran\s+)?(?:cells?|hardware)\b", re.IGNORECASE)
 # The names of these pages in NETIQ's menu
 _PAGES = {"radio": "RAN", "transport": "Txn", "microwave": "MW", "ubr": "UBR"}
@@ -92,7 +93,9 @@ _NMS_ITSELF = re.compile(r"\bnms\s+(?:servers?|ip|names?|config\w*|status|availa
 _TOP = re.compile(r"\btop\b(?:\s+(\d+))?|\b(?:highest|biggest|most|largest)\b|\bsabse\b", re.IGNORECASE)
 _TXN_WORD = re.compile(r"\b(?:txn|tnx|mw|ubr|microwave)\b", re.IGNORECASE)
 _RAN_WORD = re.compile(r"\bran\b|\b[245]g\b", re.IGNORECASE)
-_SAME_WORD = {"deleted": "removed", "changed": "updated", "newly": "new", "ghost": "orphan", "without": "no", "degraded": "degrade",
+_SAME_WORD = {"deleted": "removed", "remove": "removed", "removal": "removed", "delete": "removed", "deletion": "removed",
+              "changed": "updated", "update": "updated", "updation": "updated",
+              "newly": "new", "add": "new", "added": "new", "ghost": "orphan", "without": "no", "degraded": "degrade",
               "hw": "inventory", "hardware": "inventory", "serial": "sr", "earfcn": "erfcn", "sranb": "sran", "srans": "sran"}
 _CAPITALS = re.compile(r"\b(?:nms|gps|lac|tac|erfcn|rsl|ran|id|ru|sr)\b", re.IGNORECASE)
 # The names NETIQ's screen gives some tiles (Dashboard.tsx); None: the RAN screen doesn't show that tile
@@ -255,6 +258,68 @@ def other_side(question: str, last_report: str | None, figures: str | None) -> s
     return f"count of AI inferred {kind[0]}s" if side else f"total count of {kind[0]} inference"
 
 
+# "Update site", "sites were removed": what people type for NETIQ's "Updated Sites", "Removed Sites"
+_THINGS = r"(?:(?:ran|mw|ubr|txn|tnx|[245]g)\s+)*(?:sites?|nodes?|cells?|links?|nms|hardware|hw)\b"
+_DONE = {"update": "updated", "updates": "updated", "remove": "removed", "delete": "deleted", "add": "new", "added": "new"}
+_THING_DONE = re.compile(rf"\b({_THINGS})\s+(?:(?:that|which|have|has|had|been|were|was|are|is|got|get|newly|recently)\s+)*"
+                         r"(updated|removed|deleted|added)\b", re.IGNORECASE)
+_THING_DO = re.compile(rf"\b({_THINGS})\s+(updates?|remove|delete|add)\b", re.IGNORECASE)
+_COUNT_OF_DO = re.compile(r"\b((?:counts?|totals?|numbers?|list|records?|how\s+many|kitn[aei]|which|show(?:\s+me)?|give\s+me)\s+(?:of\s+)?(?:(?:all|the)\s+)*)"
+                          rf"(update|remove|delete|add)(?=\s+{_THINGS})", re.IGNORECASE)
+_GONE = re.compile(rf"\b(?:removed|deleted)(\s+{_THINGS})", re.IGNORECASE)  # NETIQ says "Removed Sites" but "Deleted NMS"
+_UPDATE_COUNT = re.compile(rf"^(\W*)update(?=\s+{_THINGS}\s+(?:counts?|totals?)\b)", re.IGNORECASE)
+_KIND_WORDS = r"updat(?:e[sd]?|ion)|modified|remov(?:ed?|al)|delet(?:ed?|ion)|add(?:ed)?|new(?:ly)?|total"
+_PLAIN_WORDS = re.compile(rf"(?:{_KIND_WORDS}|sites?|nodes?|cells?|links?|nms|hardware|hw|ran|mw|ubr|txn|tnx|[245]g|dashboards?|recently|"
+                          r"counts?|numbers?|no|list|records?|reports?|how|many|kitn[aei]|which|what|about|show|give|tell|get|got|me|us|please|pls|can|"
+                          r"could|you|i|want|need|the|a|an|all|any|one|ones|that|there|and|also|aur|now|then|ok|okay|of|in|on|for|from|is|are|was|were|"
+                          r"have|has|had|been|circles?|nokia|ericsson|huawei|zte|samsung|ceragon|nec|aviat)", re.IGNORECASE)
+_AND = re.compile(r"^\W*(?:and|also|aur|now|ok(?:ay)?|what\s+about|how\s+about)\b", re.IGNORECASE)
+_LISTED = re.compile(r"\b(?:list|records?|reports?|which|show)\b", re.IGNORECASE)
+
+
+def _only_plain(rest: str) -> bool:
+    return all(_PLAIN_WORDS.fullmatch(w) for w in re.findall(r"\w+", rest))
+
+
+def in_netiqs_words(question: str, rest: str) -> str:
+    """"Total count of update site", "how many sites were removed": NETIQ's own "updated site", "removed sites". `rest`: the
+    question without its circles. One more word in it (an ID, a date, "not", "without GPS", "to 500") and it stays as typed: it
+    asks something else, or it is a request to change data, which the checks after this refuse."""
+    if not _only_plain(rest):
+        return question
+    done = lambda verb: _DONE.get(verb.lower(), verb)  # noqa: E731
+    said = _THING_DONE.sub(lambda m: f"{done(m[2])} {m[1]}", question)
+    if _COUNTS.search(question):
+        said = _THING_DO.sub(lambda m: f"{done(m[2])} {m[1]}", said)
+    said = _UPDATE_COUNT.sub(r"\1updated", _COUNT_OF_DO.sub(lambda m: m[1] + done(m[2]), said))
+    said = _GONE.sub(lambda m: ("deleted" if m[1].lower().endswith("nms") else "removed") + m[1], said)
+    return re.sub(r"\b(new|updated|removed|deleted)\s+\1\b", r"\1", said, flags=re.IGNORECASE)  # "new sites have been added"
+
+
+def board_of(question: str, last: str, last_report: str | None) -> str:
+    """The dashboard a follow-up is about: the one it names, else the one of the last answer (`last`, its question)."""
+    said = question if _RAN_WORD.search(question) or _TXN_WORD.search(question) else last
+    ran, txn = "RAN" if _RAN_WORD.search(said) or said is last and last_report == RAN else "", txn_type(said) or "Txn"
+    return f"{ran} and {txn} dashboard" if ran and _TXN_WORD.search(said) else f"{ran or txn} dashboard"
+
+
+def next_figure(question: str, rest: str, last: str, board: str, vendors: list[str]) -> str | None:
+    """"And removed sites?", "what about nodes?" after a dashboard figure (`last`, its question): the question in full, with
+    what it leaves out taken from the last one."""
+    if not _AND.search(question) or _LISTED.search(question) or not _only_plain(rest):
+        return None
+    changes = {"new", "updated", "removed"}
+    kinds, cards = _words(question) & {*changes, "total"}, [c for c, words in _CARDS.items() if words.search(question)]
+    if not kinds and not cards:
+        return None
+    kinds, cards = kinds & changes or kinds or _words(last) & changes or {"total"}, cards or [c for c, words in _CARDS.items() if words.search(last)]
+    if len(kinds) != 1 or len(cards) != 1:
+        return None
+    named = {"Transmission Inventory": "links"}.get(cards[0]) or cards[0].split()[0].lower()
+    where = "Txn dashboard" if named == "links" and "RAN" in board else board
+    return " ".join([*vendors, *kinds, named, "count on", where])
+
+
 def columns_asked(question: str) -> list[tuple[str, str, str]] | str | None:
     """What "column names of ..." asks for on NETIQ's dashboards: its cards as (name, "RAN" or "Txn", key in
     configs/dashboard_columns.yaml); the ID of the report an audit issue or a chart opens; [] when every issue of the card
@@ -319,6 +384,8 @@ def _more_cards(question: str) -> list[str]:
 def _page_names(question: str) -> str:
     """"Radio Intelligence" is what NETIQ's menu calls its RAN dashboard. Also "update nahi hue": not updated."""
     question = re.sub(r"\bupdated?\s+nah?in?\b|\bnah?in?\s+updated?\b", "not updated", question, flags=re.IGNORECASE)
+    question = _NO_UPDATE.sub(" not updated", question)  # "never updated", "with no update", "haven't been updated"
+    question = re.sub(r"\b(?:an|latest)\s+update\s+(?:on|about)\b", " ", question, flags=re.IGNORECASE)  # news, not the Updated figure
     return _PAGE.sub(lambda m: f"{_PAGES[m[1].lower()]} dashboard", question)
 
 
@@ -354,9 +421,10 @@ def vendors_of(question: str) -> str | None:
     if "Vendor Wise Nodes" in _more_cards(question) and txn and not ran:  # the Txn dashboard's own chart
         return None
     cards = [c for c, words in _CARDS.items() if words.search(question)]
-    if cards == ["Nms Inventory"] and (board or ran or txn or re.search(r"\btotal\s+nms\b", question, re.IGNORECASE)):
+    # "vendors on the RAN dashboard" alone: also Total NMS, where every vendor is (ZTE has servers, but no nodes there)
+    if cards == ["Nms Inventory"] and (board or ran or txn or re.search(r"\btotal\s+nms\b", question, re.IGNORECASE)) or board and not cards:
         return "DASH_TOTAL_TXN_NMS" if txn and not ran else "DASH_TOTAL_NMS"
-    if board and cards in ([], ["Node Inventory"], ["Site Inventory"]):  # NETIQ's site list has no vendor: its nodes do
+    if board and cards in (["Node Inventory"], ["Site Inventory"]):  # NETIQ's site list has no vendor: its nodes do
         return "MW_UBR_NODE_INVENTORY" if txn and not ran else "RAN_NODE_INVENTORY"
     return None
 
@@ -441,12 +509,18 @@ def pick(rows: list[dict[str, Any]], question: str, kind: str | None = None, by_
         "AI Inference", "Vendor Wise Nodes", "Discovery Health", "Technology Changes") and t["title"] not in _ALL_ISSUES]
     tiles = [t for t in tiles if t["section"] in _CARDS]
     cards = [c for c, words in _CARDS.items() if words.search(question)]
+    if "modified" in said and "Transmission Inventory" not in cards:  # only links have a Modified figure beside the Updated one
+        said.add("updated")
     named = _named(tiles, said, several) or _once(_named(others, said, several))  # "eNodeB count", "missing VLAN count"
     if _NOT_DONE.search(question):  # "sites not updated" is not the Updated Sites figure, and only NMS has its own
         named = [t for t in named if "not" in t["words"]]
         return named
+    if change := said & {"new", "updated", "removed"}:  # "updated sites" that NETIQ didn't send: said so, never the total instead
+        named = [t for t in named if several or change & t["words"]]
     if named:
         return _with_all_cells(named)
+    if change:
+        return [t for t in tiles if change & t["words"] and "not" not in t["words"] and (not cards or t["section"] in cards)]
     totals = [t for t in tiles if "total" in t["words"]]
     if not cards:
         return _with_all_cells(totals)

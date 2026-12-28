@@ -9,13 +9,14 @@ How a report is chosen (no AI model involved):
    NO_MATCH (nothing fits well enough). Every report ID returned exists in the catalog.
 """
 
+from functools import lru_cache
 import math
 import re
 from typing import Any, Literal
 
 from pydantic import BaseModel, ConfigDict, Field
 
-from src.session.identity import circles_in_text
+from src.session.identity import _NAME_IN_TEXT, circles_in_text
 from src.settings.loader import load_report_catalog
 
 
@@ -96,9 +97,12 @@ _EXTRA_WORDS: dict[str, tuple[str, ...]] = {
     "AUDIT_DUPLICATE_IP": ("duplicate ip", "ip duplicate"),
     "NH_IP_MISSING_GATEWAY": ("without gateway", "no gateway"),
     "NH_IP_MISSING_VLAN": ("without vlan", "no vlan"),
-    "DASH_STANDALONE_SITES": ("standalone site",),
+    "DASH_STANDALONE_SITES": ("standalone site", "standalone mw site", "standalone ubr site", "standalone mw ubr site", "standalone txn site",
+                              "standalone txn"),  # above "txn site"
     "DASH_STANDALONE_RAN_SITES": ("standalone ran site",),
-    "DASH_STANDALONE_SITES_NO_GPS": ("standalone site with no gps", "standalone site without gps"),
+    "DASH_STANDALONE_SITES_NO_GPS": ("standalone site with no gps", "standalone site without gps", "txn site without lat long",
+                                     "txn site without gps"),
+    "DASH_RAN_MATCHED_SITES": ("ran site with txn", "ran with txn"),
     "DASH_HARDWARE_MISSING_SERIAL": ("without serial number", "no serial number", "missing serial number", "serial number missing"),
     "AUDIT_DUPLICATE_2G_CELL": ("2g duplicate cell", "duplicate 2g cell"),
     "AUDIT_DUPLICATE_4G_CELL": ("4g duplicate cell", "duplicate 4g cell"),
@@ -113,6 +117,7 @@ _EXTRA_WORDS: dict[str, tuple[str, ...]] = {
     "AUDIT_DUPLICATE_NODE": ("duplicate node id", "duplicate node ids", "ran duplicate node"),
     # NETIQ's own names for a report, from its screens and its RAN data description, where they differ from ours
     "MW_UBR_NODE_INVENTORY": ("transmission node",),  # "Transmission Node Report"
+    "MW_UBR_SITE_INVENTORY": ("txn site",),  # else "Txn" alone names the orphan audit (its code says txn)
     "AUDIT_MISSING_REMARKS": ("missing remark",),  # "Missing Remarks Report"
     "AUDIT_MISSING_FIELDS": ("missing field detector",),  # NETIQ's name only: "missing fields" alone is in other questions
     "AUDIT_IP_VALIDATION": ("ip address validation", "ip validation", "ip validator", "ip address validator"),  # "IP Address Validator"
@@ -192,6 +197,13 @@ def _words(text: str) -> list[str]:
             w = w[:-1]
         words.append(_ALIASES.get(w, w))
     return [w for w in words if w not in _GENERIC]
+
+
+@lru_cache(maxsize=1)
+def _vendor_or_circle() -> re.Pattern[str]:
+    """A vendor's or a circle's name. In "standalone Nokia sites" it stands inside the report's name without being part of it."""
+    from app.orchestrator.entities import _CANONICAL_VENDORS  # here: that module imports this one
+    return re.compile(rf"\bnew\s+delhi\b|\b(?:{'|'.join(map(re.escape, sorted(_CANONICAL_VENDORS, reverse=True)))})\b(?:'s)?|{_NAME_IN_TEXT.pattern}", re.IGNORECASE)
 
 
 class ReportSelector:
@@ -343,10 +355,12 @@ class ReportSelector:
                                              explanation=f"The question fits several reports: {candidates}.")
 
         name_words, keys, weight = self._get_index()
-        q_words = _words(re.sub(r"\bend[\s-]*to[\s-]*end\b", "e2e", q))  # "end" and "to" alone are filler words
+        q = re.sub(r"\bend[\s-]*to[\s-]*end\b", "e2e", q)  # "end" and "to" alone are filler words
+        q_words = _words(q)
         if "txn" in q_words and not {"mw", "ubr"} & set(q_words):  # Txn is MW and UBR together (NETIQ's Type: ALL)
             q_words += ["mw", "ubr"]  # at the end, so phrases such as "txn orphan node" still match
-        q_text = f" {' '.join(q_words)} "
+        # as asked | without vendor and circle names, so "standalone Nokia sites" still says "standalone sites"
+        q_text = f" {' '.join(q_words)} | {' '.join(_words(_vendor_or_circle().sub(' ', q)))} "
         q_set = set(q_words)
 
         ranked: list[tuple[float, int, bool, bool, str]] = []

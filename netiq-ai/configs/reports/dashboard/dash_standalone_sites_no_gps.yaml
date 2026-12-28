@@ -1,7 +1,7 @@
 id: DASH_STANDALONE_SITES_NO_GPS
-name: RAN - Stand Alone Sites With No GPS
-description: Stand-alone sites with no GPS location (dashboard tile).
-domain: RAN
+name: MW / UBR - Stand Alone Sites With No GPS
+description: Txn sites without latitude or longitude (Txn dashboard, tile 'Txn Sites without Lat Long').
+domain: MW
 report_code: stand-alone-no-gps
 file_path: configs/reports/dashboard/dash_standalone_sites_no_gps.yaml
 source_provenance:
@@ -27,7 +27,7 @@ api:
     filters:
       dashboard: SITE_INVENTORY
       kpi: STAND ALONE NO GPS
-      subCategory: RAN
+      subCategory: ALL  # NETIQ knows this tile for ALL, MW and UBR only; for RAN it sends every site
   paged: true
   page_size: 50
   read_only: true

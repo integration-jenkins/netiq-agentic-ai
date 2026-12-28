@@ -1,7 +1,7 @@
 id: DASH_RAN_MATCHED_SITES
-name: RAN - RAN Matched Sites
-description: Sites matched to RAN data (dashboard tile).
-domain: RAN
+name: MW / UBR - RAN Matched Sites
+description: RAN sites that also have MW or UBR (Txn dashboard, tile 'RAN with Txn').
+domain: MW
 report_code: ran-matched
 file_path: configs/reports/dashboard/dash_ran_matched_sites.yaml
 source_provenance:
@@ -27,7 +27,7 @@ api:
     filters:
       dashboard: SITE_INVENTORY
       kpi: RAN MATCHED
-      subCategory: RAN
+      subCategory: ALL  # NETIQ knows this tile for ALL, MW and UBR only; for RAN it sends every site
   paged: true
   page_size: 50
   read_only: true

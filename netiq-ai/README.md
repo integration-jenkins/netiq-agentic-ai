@@ -1273,7 +1273,7 @@ Live check files: `scripts/verify_live_apis.py`, `src/schemas/metadata.py`, `con
 - **Good to know:**
   - A column with many different values can only be counted when the list has 1,000 records or fewer. Name a circle or
     add a condition to make it smaller.
-  - Counts by day or month, and trends over time, are not built yet.
+  - Counts by day and by month came later: see "Day-wise and Month-wise Counts".
   - The limits are in `configs/limits.yaml` under `aggregation`.
 
 ## Fixes from the QA Team's List (23 Dec)
@@ -1514,3 +1514,41 @@ This matters only where live SQL is switched on (`LIVE_SQL_EXECUTION_ENABLED=tru
 - **"And errors?"** after a stitching number showed the normal summary. It now gives the number of services with a stitching error.
   "Partial and errors" gives both numbers.
 - Tests: `tests/workflow/test_stitching_page.py` and `tests/workflow/test_cell_to_ru_and_inference.py`.
+
+## Day-wise and Month-wise Counts (28 Dec)
+
+- **Ask:** "month wise RAN nodes in Bihar", "day wise RAN nodes in October 2026", "which month has the most RAN nodes",
+  "har mahine kitne RAN nodes bane". The table has every day or month in order, also those with no records.
+- **Which date:** the created date (some reports call it Insert Date). When the question says "updated", the last updated date.
+- **Which period:** the one in the question. Without one, the last 30 days or the last 12 months, and the answer says so.
+- **Each record counts once.** NETIQ's own filter for one day also takes a record of exactly 00:00:00 the next day, so adding up
+  the days would count it twice. The chat asks how many records are before each date and takes the difference.
+- **Follow-ups work:** "now for Gujarat", "day wise", "vendor wise". Two circles or two vendors can stand side by side.
+- **When it gives no number, it says why:** the report has no date column, the period is too long (one circle: up to 59 days or
+  months), or RAN and MW are asked together.
+- **Good to know:** NETIQ keeps today's inventory, not its history. These are records by their date, not how the total changed.
+- Files: `app/orchestrator/aggregation.py`, `app/orchestrator/chat_service.py`, `src/tools/data_extraction/aggregation.py`.
+  Tests: `tests/workflow/test_day_month_counts.py`.
+
+## Fixes from the QA Team's List and the Server Check (28 Dec)
+
+- **Changed sites and nodes.** "Total count of update site in RAN", "how many sites were removed" and "and removed sites?" give the
+  Updated, New or Removed figure or list. Before, they gave the total of all sites.
+- **Four site reports gave every site:** Standalone Sites, Standalone RAN Sites, Standalone Sites without GPS and RAN Matched Sites.
+  Their setup sent NETIQ the wrong type. Each gives its own number now.
+- **A vendor or circle inside a report's name:** "standalone Nokia sites in Bihar", "new Nokia sites".
+- **Vendors of a dashboard:** "how many vendors are on the RAN dashboard" counts the vendors of its Total NMS, so ZTE is not missed.
+- **MW, UBR and ALL in one question:** "Txn node report count of MW, UBR and ALL" gives the three numbers together.
+- **A site, node or cell ID in the audit reports:** "is node MRBTS-938394 present in the IP Validation report?" is looked up in NETIQ.
+  This works in 19 audit and MW reports (`search_finds` in their files).
+- **"Txn site report"** opens the MW / UBR site report. Before, it opened the Orphan RAN Site Audit.
+- **Column names** are read from 50 of NETIQ's records, not one, because NETIQ may leave out a field that is empty in a record.
+- **MW / UBR Port Inventory** no longer fails the live check when NETIQ doesn't send Manufacturer.
+- **After deploying,** new report files are marked as not checked, so run the live check for them again and restart the backend.
+  Compare the four site reports with NETIQ's Txn dashboard before switching them on (add `--write`):
+  `python -m scripts.verify_live_apis --ids DASH_STANDALONE_SITES DASH_STANDALONE_RAN_SITES DASH_STANDALONE_SITES_NO_GPS
+  DASH_RAN_MATCHED_SITES`
+- **Still to check on the server:** the IDs in the audit reports that are empty on our local NETIQ, the column names of the RAN IP
+  report, and month-wise counts of cells.
+- Tests: `tests/workflow/test_qa_feedback_28dec.py`, `tests/workflow/test_change_words.py`,
+  `tests/workflow/test_dashboard_tiles_batch4.py`, `tests/unit/test_verify_live_apis.py`.

@@ -1,7 +1,7 @@
 id: DASH_STANDALONE_SITES
-name: RAN - Stand Alone Sites
-description: Stand-alone sites (dashboard tile).
-domain: RAN
+name: MW / UBR - Stand Alone Sites
+description: MW and UBR sites without a RAN site (Txn dashboard, tile 'Standalone MW/UBR').
+domain: MW
 report_code: stand-alone
 file_path: configs/reports/dashboard/dash_standalone_sites.yaml
 source_provenance:
@@ -26,8 +26,8 @@ api:
   body_extra:
     filters:
       dashboard: SITE_INVENTORY
-      kpi: STAND ALONE
-      subCategory: RAN
+      kpi: STANDALONE MW/UBR
+      subCategory: ALL  # NETIQ knows this tile for ALL, MW and UBR only; for RAN it sends every site
   paged: true
   page_size: 50
   read_only: true

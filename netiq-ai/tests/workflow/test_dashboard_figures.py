@@ -5,6 +5,7 @@ import uuid
 
 import pytest
 
+from app.orchestrator.dashboard import pick, read_dashboard
 from scripts.eval_orchestrator import chat_service_without_model
 from src.adapters.netiq_http.client import BackendTimeoutError
 from src.schemas.chat import ChatRequest
@@ -203,3 +204,44 @@ async def test_what_the_dashboard_cannot_give_is_said(question, says):
 def test_other_questions_are_left_alone(question):
     from app.orchestrator.dashboard import read_dashboard
     assert read_dashboard(question, names_circle="BR" in question) is None
+
+
+# The tiles of each discovery card, with the titles NETIQ sends (KpiBuilder.java)
+KINDS = ("Total", "New", "Updated", "Removed")
+TILES = [{"section": f"{card} Inventory", "title": title, "value": str(i)} for i, (card, title) in enumerate(
+    [("Nms", t) for t in ("Total Nms", "New Discovered Nms", "Updated Nms", "Deleted Nms", "Not Updated NMS")]
+    + [("Site", f"{k} Sites") for k in KINDS] + [("Node", f"{k} Nodes") for k in KINDS] + [("Hardware", f"{k} Inventory") for k in KINDS]
+    + [("Cell", f"{k} Cells{t}") for k in KINDS for t in ("", "5g", "2g")]
+    + [("Transmission", t) for t in ("Total Trans Link", "New Trans Link", "Updated Link", "Removed Link", "Modified Link")])]
+
+
+def _titles(question, tiles=TILES):
+    asked = read_dashboard(question)
+    return [t["title"] for t in pick(tiles, asked.question, "ALL" if asked.reports == ("MW_TXN_DASHBOARD",) else None)]
+
+
+@pytest.mark.parametrize("said, kind", [("update", "Updated"), ("updates of", "Updated"), ("updation of", "Updated"), ("modified", "Updated"),
+                                        ("add", "New"), ("newly added", "New"), ("remove", "Removed"), ("delete", "Removed"), ("removal of", "Removed")])
+def test_a_change_in_any_wording_is_its_own_figure_and_never_the_total(said, kind):
+    """The server said "Total Sites is 112,068" for "Give me total count of update site in Ran Dashboard" (28 Dec)."""
+    assert _titles(f"Give me total count of {said} site in Ran Dashboard") == [f"{kind} Sites"]
+    assert _titles(f"total count of {said} node on RAN dashboard") == [f"{kind} Nodes"]
+    assert _titles(f"total count of {said} hardware on RAN dashboard") == [f"{kind} Hardware"]
+    assert _titles(f"how many {said} cells on RAN dashboard") == [f"{kind} Cells ({t})" for t in ("4G", "5G", "2G")]
+    assert _titles(f"total count of {said} NMS on RAN dashboard") == [{"New": "New Discovered NMS", "Removed": "Deleted NMS"}.get(kind, "Updated NMS")]
+
+
+def test_modified_links_are_a_figure_of_their_own():
+    assert _titles("total count of modified links on Txn dashboard") == ["Modified Link"]
+    assert _titles("total count of update links on Txn dashboard") == ["Updated Link"]
+
+
+@pytest.mark.parametrize("said", ["not update", "not updated", "never updated", "with no update", "that haven't been updated", "without any update"])
+def test_not_updated_is_never_the_updated_figure(said):
+    assert _titles(f"how many NMS {said} on RAN dashboard") == ["Not Updated NMS"]
+    assert _titles(f"how many sites {said} on RAN dashboard") == []
+
+
+def test_a_change_the_dashboard_did_not_send_is_not_answered_with_the_total():
+    assert _titles("total count of updated sites on RAN dashboard", [t for t in TILES if t["title"] != "Updated Sites"]) == []
+    assert _titles("give me an update on total sites on RAN dashboard") == ["Total Sites"]  # "an update" is news, not a figure

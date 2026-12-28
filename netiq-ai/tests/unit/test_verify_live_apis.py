@@ -241,6 +241,19 @@ def test_a_column_an_older_netiq_does_not_send_yet_does_not_fail_the_report():  
         "verdict"] != "FAIL"
 
 
+def test_the_mw_port_report_passes_without_its_manufacturer():
+    """18 and 28 Dec server: NETIQ sends 25 of its 26 columns, all but Manufacturer, so the report stayed off."""
+    report = load_report_definition("MW_UBR_PORT_INVENTORY")
+    row = {c["dto_accessor"]: "x" for c in report["columns"] if c.get("dto_accessor") and c["dto_accessor"] != "manufacturer"}
+
+    def netiq(request: httpx.Request) -> httpx.Response:
+        right = json.loads(request.content)["filters"].get("circle") != NO_SUCH_CIRCLE
+        return httpx.Response(200, json={"success": True, "data": [row], "total": 1} if right else NO_DATA)
+    with httpx.Client(base_url="http://netiq", transport=httpx.MockTransport(netiq)) as http:
+        result = check_report(http, report, circle="BR")
+    assert result["verdict"] == "PASS", result["note"]
+
+
 def test_a_missing_column_still_fails_a_report_without_the_mark():
     assert _check(200, {"success": True, "data": [SOME_BLANK], "total": 1})["verdict"] == "FAIL"
 
