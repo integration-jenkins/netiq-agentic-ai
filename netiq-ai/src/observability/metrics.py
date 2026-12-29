@@ -49,17 +49,23 @@ def summary(day: str | None = None, log_dir: Path | None = None) -> dict[str, An
     requests = _entries(log_dir, "api", "request_done", day)
     llm = _entries(log_dir, "llm", "llm_call", day)
     netiq = _entries(log_dir, "tools", "netiq_api_call", day)
+    sql_events = _entries(log_dir, "audit", "sql_agent_lifecycle", day)
 
     times = sorted(e["duration_ms"] for e in requests)
     slowest = max(requests, key=lambda e: e["duration_ms"], default=None)
     llm_ok = [e for e in llm if e.get("status") == "ok"]
+    sql_times = sorted(e["end_to_end_ms"] for e in sql_events if "end_to_end_ms" in e)
+    sql_db_times = [e["execution_total_ms"] for e in sql_events if e.get("execution_total_ms", 0) > 0]
+    sql_n = len(sql_events)
     return {
         "day": day,
         "requests": len(requests),
         "server_errors": sum(e["status"] >= 500 for e in requests),
         "refused": sum(e["status"] in (401, 403) for e in requests),
         "avg_ms": _avg(times),
+        "p50_ms": times[len(times) // 2] if times else None,
         "p95_ms": times[int(0.95 * (len(times) - 1))] if times else None,
+        "p99_ms": times[int(0.99 * (len(times) - 1))] if times else None,
         "slowest": {"route": slowest["route"], "ms": slowest["duration_ms"]} if slowest else None,
         "llm_calls": len(llm),
         "llm_failed": len(llm) - len(llm_ok),
@@ -70,6 +76,15 @@ def summary(day: str | None = None, log_dir: Path | None = None) -> dict[str, An
         "netiq_api_calls": len(netiq),
         "netiq_api_failed": sum(e.get("status") != "ok" for e in netiq),
         "netiq_api_avg_ms": _avg([e["latency_ms"] for e in netiq]),
+        "sql_requests": sql_n,
+        "sql_avg_ms": _avg(sql_times),
+        "sql_p50_ms": sql_times[len(sql_times) // 2] if sql_times else None,
+        "sql_p95_ms": sql_times[int(0.95 * (len(sql_times) - 1))] if sql_times else None,
+        "sql_p99_ms": sql_times[int(0.99 * (len(sql_times) - 1))] if sql_times else None,
+        "sql_cache_hit_rate": round(sum(1 for e in sql_events if e.get("cache_hit")) / sql_n, 4) if sql_n else None,
+        "sql_validation_rate": round(sum(1 for e in sql_events if e.get("validation_status") == "VALIDATED_READ_ONLY") / sql_n, 4) if sql_n else None,
+        "sql_repair_rate": round(sum(1 for e in sql_events if e.get("repair_attempts", 0) > 0) / sql_n, 4) if sql_n else None,
+        "sql_db_avg_ms": _avg(sql_db_times),
     }
 
 

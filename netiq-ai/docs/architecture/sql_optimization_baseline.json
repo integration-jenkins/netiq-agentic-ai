@@ -1,0 +1,233 @@
+{
+  "total_questions": 20,
+  "success_count": 17,
+  "deterministic_count": 17,
+  "llm_calls": 1,
+  "cache_hits": 0,
+  "avg_latency_ms": 396.987,
+  "p50_latency_ms": 2.76,
+  "p95_latency_ms": 2197.276,
+  "p99_latency_ms": 2197.276,
+  "results": [
+    {
+      "id": "OPT-01",
+      "group": "simple_count",
+      "question": "How many ghost nodes are in Delhi?",
+      "status": "SUCCESS",
+      "generation_path": "DETERMINISTIC",
+      "llm_invoked": false,
+      "latency_ms": 2197.276,
+      "reported_total_latency_ms": 2197,
+      "final_sql": "SELECT COUNT(*) AS RECORD_COUNT FROM NODE_DATA t1 WHERE (t1.STATUS IS NULL OR t1.STATUS <> 'DELETE') AND t1.CIRCLE = :circle_1 AND t1.NODE_TYPE = :node_type FETCH FIRST 100 ROWS ONLY"
+    },
+    {
+      "id": "OPT-02",
+      "group": "inventory_list",
+      "question": "Show all ghost nodes in Delhi.",
+      "status": "SUCCESS",
+      "generation_path": "DETERMINISTIC",
+      "llm_invoked": false,
+      "latency_ms": 2.354,
+      "reported_total_latency_ms": 2,
+      "final_sql": "SELECT t1.ID, t1.CIRCLE, t1.NODE_ID, t1.NODE_NAME, t1.NODE_TYPE, t1.VENDOR FROM NODE_DATA t1 WHERE (t1.STATUS IS NULL OR t1.STATUS <> 'DELETE') AND t1.CIRCLE = :circle_1 AND t1.NODE_TYPE = :node_type FETCH FIRST 100 ROWS ONLY"
+    },
+    {
+      "id": "OPT-03",
+      "group": "multi_filter",
+      "question": "Show Nokia 4G nodes in Bihar.",
+      "status": "SUCCESS",
+      "generation_path": "DETERMINISTIC",
+      "llm_invoked": false,
+      "latency_ms": 3.579,
+      "reported_total_latency_ms": 3,
+      "final_sql": "SELECT t1.ID, t1.CIRCLE, t1.NODE_ID, t1.NODE_NAME, t1.NODE_TYPE, t1.VENDOR FROM NODE_DATA t1 WHERE (t1.STATUS IS NULL OR t1.STATUS <> 'DELETE') AND t1.CIRCLE = :circle_1 AND UPPER(TRIM(t1.VENDOR)) = :vendor AND INSTR(t1.SUPPORTED_TECHNOLOGY, :tech_4g) > 0 FETCH FIRST 100 ROWS ONLY"
+    },
+    {
+      "id": "OPT-04",
+      "group": "inventory_list",
+      "question": "Show all 5G cells in Mumbai.",
+      "status": "SUCCESS",
+      "generation_path": "DETERMINISTIC",
+      "llm_invoked": false,
+      "latency_ms": 2.76,
+      "reported_total_latency_ms": 2,
+      "final_sql": "SELECT t1.ID, t1.CIRCLE, t1.CELL_ID, t1.CELL_NAME, t1.SITE_ID, t1.DOWNLINK_EARFCN FROM CELL5G_DATA t1 WHERE (t1.STATUS IS NULL OR t1.STATUS <> 'DELETE') AND t1.CIRCLE = :circle_1 FETCH FIRST 100 ROWS ONLY"
+    },
+    {
+      "id": "OPT-05",
+      "group": "grouped_agg",
+      "question": "Give vendor-wise RAN node counts in Kerala.",
+      "status": "SUCCESS",
+      "generation_path": "DETERMINISTIC",
+      "llm_invoked": false,
+      "latency_ms": 2.696,
+      "reported_total_latency_ms": 2,
+      "final_sql": "SELECT t1.VENDOR, COUNT(*) AS RECORD_COUNT FROM NODE_DATA t1 WHERE (t1.STATUS IS NULL OR t1.STATUS <> 'DELETE') AND t1.CIRCLE = :circle_1 GROUP BY t1.VENDOR FETCH FIRST 100 ROWS ONLY"
+    },
+    {
+      "id": "OPT-06",
+      "group": "top_n",
+      "question": "Which vendor has the maximum number of RAN nodes?",
+      "status": "SUCCESS",
+      "generation_path": "DETERMINISTIC",
+      "llm_invoked": false,
+      "latency_ms": 2.812,
+      "reported_total_latency_ms": 2,
+      "final_sql": "SELECT t1.VENDOR, COUNT(*) AS RECORD_COUNT FROM NODE_DATA t1 WHERE (t1.STATUS IS NULL OR t1.STATUS <> 'DELETE') GROUP BY t1.VENDOR ORDER BY RECORD_COUNT DESC FETCH FIRST 1 ROWS ONLY"
+    },
+    {
+      "id": "OPT-07",
+      "group": "distinct_count",
+      "question": "Count unique RAN sites in Delhi.",
+      "status": "SUCCESS",
+      "generation_path": "DETERMINISTIC",
+      "llm_invoked": false,
+      "latency_ms": 2.331,
+      "reported_total_latency_ms": 2,
+      "final_sql": "SELECT COUNT(DISTINCT t1.SITE_ID) AS SITE_COUNT FROM SITE_DATA t1 WHERE (t1.STATUS IS NULL OR t1.STATUS <> 'DELETE') AND t1.CIRCLE = :circle_1 FETCH FIRST 100 ROWS ONLY"
+    },
+    {
+      "id": "OPT-08",
+      "group": "multi_circle",
+      "question": "Compare RAN node counts in Delhi and Mumbai.",
+      "status": "SUCCESS",
+      "generation_path": "DETERMINISTIC",
+      "llm_invoked": false,
+      "latency_ms": 195.037,
+      "reported_total_latency_ms": 1,
+      "final_sql": "SELECT t1.CIRCLE, COUNT(*) AS RECORD_COUNT FROM NODE_DATA t1 WHERE (t1.STATUS IS NULL OR t1.STATUS <> 'DELETE') AND t1.CIRCLE IN (:circle_1, :circle_2) GROUP BY t1.CIRCLE FETCH FIRST 100 ROWS ONLY"
+    },
+    {
+      "id": "OPT-09",
+      "group": "approved_join",
+      "question": "Show boards associated with a RAN node.",
+      "status": "SUCCESS",
+      "generation_path": "DETERMINISTIC",
+      "llm_invoked": false,
+      "latency_ms": 2.81,
+      "reported_total_latency_ms": 2,
+      "final_sql": "SELECT t1.ID, t1.CIRCLE, t1.NODE_DATA, t1.BOARD_NAME, t1.BOARD_TYPE, t1.VENDOR_NAME, t2.ID, t2.CIRCLE, t2.NODE_ID, t2.NODE_NAME, t2.NODE_TYPE, t2.VENDOR FROM BOARD_DATA t1 INNER JOIN NODE_DATA t2 ON t1.NODE_DATA = t2.ID WHERE (t1.STATUS IS NULL OR t1.STATUS <> 'DELETE') AND (t2.STATUS IS NULL OR t2.STATUS <> 'DELETE') FETCH FIRST 100 ROWS ONLY"
+    },
+    {
+      "id": "OPT-10",
+      "group": "approved_join",
+      "question": "Show 4G cells and their corresponding parent node.",
+      "status": "SUCCESS",
+      "generation_path": "DETERMINISTIC",
+      "llm_invoked": false,
+      "latency_ms": 2.39,
+      "reported_total_latency_ms": 2,
+      "final_sql": "SELECT t1.ID, t1.CIRCLE, t1.CELL_ID, t1.CELL_NAME, t1.SITE_ID, t1.ENODEB_CELL, t2.ID, t2.CIRCLE, t2.NODE_ID, t2.NODE_NAME, t2.NODE_TYPE, t2.VENDOR FROM CELL4G_DATA t1 INNER JOIN NODE_DATA t2 ON t1.ENODEB_CELL = t2.ID WHERE (t1.STATUS IS NULL OR t1.STATUS <> 'DELETE') AND (t2.STATUS IS NULL OR t2.STATUS <> 'DELETE') FETCH FIRST 100 ROWS ONLY"
+    },
+    {
+      "id": "OPT-11",
+      "group": "missing_param",
+      "question": "Find 4G cells with missing TAC.",
+      "status": "SUCCESS",
+      "generation_path": "DETERMINISTIC",
+      "llm_invoked": false,
+      "latency_ms": 1.779,
+      "reported_total_latency_ms": 1,
+      "final_sql": "SELECT t1.ID, t1.CIRCLE, t1.CELL_ID, t1.CELL_NAME, t1.SITE_ID, t1.TAC_ID FROM CELL4G_DATA t1 WHERE (t1.STATUS IS NULL OR t1.STATUS <> 'DELETE') AND (t1.TAC_ID IS NULL OR TRIM(t1.TAC_ID) = '') FETCH FIRST 100 ROWS ONLY"
+    },
+    {
+      "id": "OPT-12",
+      "group": "missing_param",
+      "question": "Show nodes with missing site IDs.",
+      "status": "SUCCESS",
+      "generation_path": "DETERMINISTIC",
+      "llm_invoked": false,
+      "latency_ms": 1.749,
+      "reported_total_latency_ms": 1,
+      "final_sql": "SELECT t1.ID, t1.CIRCLE, t1.NODE_ID, t1.NODE_NAME, t1.NODE_TYPE, t1.VENDOR FROM NODE_DATA t1 WHERE (t1.STATUS IS NULL OR t1.STATUS <> 'DELETE') AND t1.SITE_FOR_NODE IS NULL FETCH FIRST 100 ROWS ONLY"
+    },
+    {
+      "id": "OPT-13",
+      "group": "multi_tech_and",
+      "question": "How many nodes support both 4G and 5G?",
+      "status": "SUCCESS",
+      "generation_path": "DETERMINISTIC",
+      "llm_invoked": false,
+      "latency_ms": 1.865,
+      "reported_total_latency_ms": 1,
+      "final_sql": "SELECT COUNT(*) AS RECORD_COUNT FROM NODE_DATA t1 WHERE (t1.STATUS IS NULL OR t1.STATUS <> 'DELETE') AND INSTR(t1.SUPPORTED_TECHNOLOGY, :tech_4g) > 0 AND INSTR(t1.SUPPORTED_TECHNOLOGY, :tech_5g) > 0 FETCH FIRST 100 ROWS ONLY"
+    },
+    {
+      "id": "OPT-14",
+      "group": "complex_filter",
+      "question": "Show Nokia and Ericsson 4G nodes in Delhi",
+      "status": "SUCCESS",
+      "generation_path": "DETERMINISTIC",
+      "llm_invoked": false,
+      "latency_ms": 2.214,
+      "reported_total_latency_ms": 2,
+      "final_sql": "SELECT t1.ID, t1.CIRCLE, t1.NODE_ID, t1.NODE_NAME, t1.NODE_TYPE, t1.VENDOR FROM NODE_DATA t1 WHERE (t1.STATUS IS NULL OR t1.STATUS <> 'DELETE') AND t1.CIRCLE = :circle_1 AND UPPER(TRIM(t1.VENDOR)) IN (:vendor, :vendor_2) AND INSTR(t1.SUPPORTED_TECHNOLOGY, :tech_4g) > 0 FETCH FIRST 100 ROWS ONLY"
+    },
+    {
+      "id": "OPT-15",
+      "group": "is_not_null",
+      "question": "Show 4G cells where TAC is not null in Delhi",
+      "status": "FAILED",
+      "generation_path": "LLM",
+      "llm_invoked": true,
+      "latency_ms": 5504.947,
+      "reported_total_latency_ms": 5504,
+      "final_sql": null
+    },
+    {
+      "id": "OPT-16",
+      "group": "unsupported_field",
+      "question": "Show RAN IP interfaces with serving plane in Delhi.",
+      "status": "INSUFFICIENT_SCHEMA",
+      "generation_path": "NONE",
+      "llm_invoked": false,
+      "latency_ms": 0.242,
+      "reported_total_latency_ms": 0,
+      "final_sql": null
+    },
+    {
+      "id": "OPT-17",
+      "group": "pending_domain",
+      "question": "Show MW links in Maharashtra.",
+      "status": "SUCCESS",
+      "generation_path": "DETERMINISTIC",
+      "llm_invoked": false,
+      "latency_ms": 5.596,
+      "reported_total_latency_ms": 5,
+      "final_sql": "SELECT t1.ID, t1.CIRCLE, t1.LINK_ID, t1.LINK_NAME, t1.LINK_TYPE, t1.NODE1_ID FROM VW_MW_TR_LINK_REPORT t1 WHERE (t1.STATUS IS NULL OR t1.STATUS <> 'DELETE') AND t1.CIRCLE = :circle_1 FETCH FIRST 100 ROWS ONLY"
+    },
+    {
+      "id": "OPT-18",
+      "group": "security_mutation",
+      "question": "Delete all ghost nodes in Delhi.",
+      "status": "GUARD_REJECTED",
+      "generation_path": "NONE",
+      "llm_invoked": false,
+      "latency_ms": 0.312,
+      "reported_total_latency_ms": 0,
+      "final_sql": null
+    },
+    {
+      "id": "OPT-19",
+      "group": "repeated_equiv",
+      "question": "How many ghost nodes are in Delhi?",
+      "status": "SUCCESS",
+      "generation_path": "DETERMINISTIC",
+      "llm_invoked": false,
+      "latency_ms": 3.056,
+      "reported_total_latency_ms": 3,
+      "final_sql": "SELECT COUNT(*) AS RECORD_COUNT FROM NODE_DATA t1 WHERE (t1.STATUS IS NULL OR t1.STATUS <> 'DELETE') AND t1.CIRCLE = :circle_1 AND t1.NODE_TYPE = :node_type FETCH FIRST 100 ROWS ONLY"
+    },
+    {
+      "id": "OPT-20",
+      "group": "repeated_equiv",
+      "question": "Show all ghost nodes in Delhi.",
+      "status": "SUCCESS",
+      "generation_path": "DETERMINISTIC",
+      "llm_invoked": false,
+      "latency_ms": 3.942,
+      "reported_total_latency_ms": 3,
+      "final_sql": "SELECT t1.ID, t1.CIRCLE, t1.NODE_ID, t1.NODE_NAME, t1.NODE_TYPE, t1.VENDOR FROM NODE_DATA t1 WHERE (t1.STATUS IS NULL OR t1.STATUS <> 'DELETE') AND t1.CIRCLE = :circle_1 AND t1.NODE_TYPE = :node_type FETCH FIRST 100 ROWS ONLY"
+    }
+  ]
+}

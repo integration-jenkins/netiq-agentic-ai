@@ -1610,17 +1610,29 @@ class ChatService:
         # would answer without that circle, vendor or condition. The chat route sends history for a follow-up only.
         saved = self._nlu_contexts.get((user.username, request.session_id))
         continues = bool(request.history or saved and saved[1].pending_original_question)
-        reply = await self._process_chat_api_first(request, user)
-        if continues or not _wants_sql_fallback(reply, request.query):
-            return reply
-        return await self._sql_fallback(request, user, reply) or reply
+        try:
+            reply = await self._process_chat_api_first(request, user)
+            if continues or not _wants_sql_fallback(reply, request.query):
+                return reply
+            return await self._sql_fallback(request, user, reply) or reply
+        finally:
+            req_intents = getattr(self, "_last_request_intents", None)
+            if req_intents is not None:
+                req_intents.pop(request.request_id, None)
 
     async def _sql_fallback(self, request: ChatRequest, user: UserContext, api_reply: ChatResponse) -> ChatResponse | None:
         """The SQL Agent's rows (Oracle, read-only, the user's circles), or None to keep the API-first reply."""
         t0 = time.perf_counter()
-        intent_res = await self.intent_service.understand(request.query, correlation_id=request.request_id)
+        normalized_q = normalize_query(request.query)
+        req_intents = getattr(self, "_last_request_intents", None)
+        cached = req_intents.pop(request.request_id, None) if req_intents is not None else None
+        if cached is not None and cached[0] == normalized_q and cached[1].extraction_status != ExtractionStatus.FAILED:
+            intent_res = cached[1]
+        else:
+            intent_res = await self.intent_service.understand(normalized_q, correlation_id=request.request_id)
         res = await default_sql_agent.run(
-            request.query, user_context=user,
+            normalized_q, user_context=user,
+            request_context={"request_id": request.request_id},
             intent_result=None if intent_res.extraction_status == ExtractionStatus.FAILED else intent_res)
         log.info("sql_fallback", extra={"request_id": request.request_id, "generation_status": res.status.value,
                                         "execution_status": res.execution_status})
@@ -1989,6 +2001,12 @@ class ChatService:
                     "needs_clarification": False, "clarification_question": None, "unsupported_reason": None,
                     "operations": [op for op in intent_res.operations if op == RequestedOperation.COUNT]})
             nlu_intent_res = intent_res
+            if intent_res.extraction_status != ExtractionStatus.FAILED:
+                if not hasattr(self, "_last_request_intents"):
+                    self._last_request_intents: dict[str, tuple[str, IntentResult]] = {}
+                if len(self._last_request_intents) >= 64:
+                    self._last_request_intents.clear()
+                self._last_request_intents[request.request_id] = (query, intent_res)
 
             def _save_nlu_ctx(hint: ConversationContextHint) -> None:
                 if len(self._nlu_contexts) >= self._nlu_context_max_entries and ctx_key not in self._nlu_contexts:

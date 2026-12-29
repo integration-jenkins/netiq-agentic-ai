@@ -138,6 +138,7 @@ class OracleSQLGuard:
         max_rows: int | None = None,
         enforce_live_gate: bool = True,
         bind_params: dict[str, Any] | None = None,
+        allowed_tables: set[str] | None = None,
     ) -> str:
         """Validate an Oracle SQL query against security policies and approved schema.
 
@@ -199,6 +200,11 @@ class OracleSQLGuard:
                 )
 
         # 5. Table Allowlist Verification (a database link, table@link, is not on the list either)
+        effective_allow = (
+            {t.upper() for t in allowed_tables} & set(APPROVED_SCHEMA.keys())
+            if allowed_tables is not None
+            else APPROVED_SCHEMA.keys()
+        )
         referenced_tables = set()
         for tbl in ast.find_all(exp.Table):
             # with its schema when it has one: SYS.CELL4G_DATA is not the approved CELL4G_DATA
@@ -206,6 +212,10 @@ class OracleSQLGuard:
             if tbl_name not in APPROVED_SCHEMA:
                 raise SQLSecurityError(
                     f"Access denied: Table or view '{tbl_name}' is not in the approved NETIQ schema."
+                )
+            if tbl_name not in effective_allow:
+                raise SQLSecurityError(
+                    f"Access denied: Table or view '{tbl_name}' is outside the selected schema context {sorted(effective_allow)}."
                 )
             referenced_tables.add(tbl_name)
 

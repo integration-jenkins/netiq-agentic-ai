@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import re
+from functools import lru_cache
 from typing import Iterable
 
 from app.sql.registry import UnifiedSchemaRegistry, get_schema_registry
@@ -332,20 +333,23 @@ _TABLE_NOTES = {
 }
 
 
-def _build_focused_ddl(
-    selected_objects: Iterable[str],
-    selected_columns: dict[str, tuple[str, ...]],
-    relationships: Iterable[ApprovedRelationship],
-    rules: Iterable[BusinessRuleDefinition],
-    registry: UnifiedSchemaRegistry,
+@lru_cache(maxsize=128)
+def _cached_focused_ddl(
+    objects_key: tuple[str, ...],
+    columns_key: tuple[tuple[str, tuple[str, ...]], ...],
+    rel_ids: tuple[str, ...],
+    rule_ids: tuple[str, ...],
+    metadata_version: str,
 ) -> str:
-    lines: list[str] = ["-- Focused NETIQ Oracle 19c Schema (SQL-eligible only)"]
-    for obj_name in selected_objects:
-        meta = registry.get_object(obj_name)
+    reg = get_schema_registry()
+    cols_map = dict(columns_key)
+    lines: list[str] = [f"-- Focused NETIQ Oracle 19c Schema (v{metadata_version})"]
+    for obj_name in objects_key:
+        meta = reg.get_object(obj_name)
         if meta is None:
             continue
         col_defs = []
-        for cname in selected_columns.get(obj_name, ()):
+        for cname in cols_map.get(obj_name, ()):
             cmeta = meta.columns.get(cname)
             dtype = cmeta.data_type if cmeta else "VARCHAR2"
             note = _COLUMN_NOTES.get(cname)
@@ -353,15 +357,13 @@ def _build_focused_ddl(
         note = f"  -- {_TABLE_NOTES[obj_name]}" if obj_name in _TABLE_NOTES else ""
         lines.append(f"TABLE {obj_name} ({meta.object_type}, circle_col={meta.circle_scope_strategy.value}):{note}")
         lines.extend(col_defs)
-    rels = list(relationships)
-    if rels:
+    if rel_ids:
         lines.append("-- Approved Joins:")
-        for r in rels:
-            lines.append(f"--   {r.left_object}.{r.left_column} = {r.right_object}.{r.right_column} ({r.business_purpose})")
-    rule_list = list(rules)
-    if rule_list:
-        # Only the current-rows rule is always applied. The rest show how to write a condition WHEN the question asks
-        # for it: labelled "mandatory", the model added a Nokia or 4G filter to questions that never named one.
+        for r in reg.relationships:
+            if r.relationship_id in rel_ids:
+                lines.append(f"--   {r.left_object}.{r.left_column} = {r.right_object}.{r.right_column} ({r.business_purpose})")
+    if rule_ids:
+        rule_list = [r for r in reg.business_rules if r.rule_id in rule_ids]
         must = [r for r in rule_list if "current rows" in r.title.lower()]
         how = [r for r in rule_list if r not in must]
         if must:
@@ -371,6 +373,22 @@ def _build_focused_ddl(
             lines.append("-- How to write a condition, only when the question asks for it (the values are examples):")
             lines.extend(f"--   {r.title}: {r.sql_pattern}" for r in how)
     return "\n".join(lines)
+
+
+def _build_focused_ddl(
+    selected_objects: Iterable[str],
+    selected_columns: dict[str, tuple[str, ...]],
+    relationships: Iterable[ApprovedRelationship],
+    rules: Iterable[BusinessRuleDefinition],
+    registry: UnifiedSchemaRegistry,
+) -> str:
+    objs_key = tuple(selected_objects)
+    cols_key = tuple((o, selected_columns.get(o, ())) for o in objs_key)
+    rel_ids = tuple(r.relationship_id for r in relationships)
+    rule_ids = tuple(r.rule_id for r in rules)
+    return _cached_focused_ddl(
+        objs_key, cols_key, rel_ids, rule_ids, registry.reconciliation.metadata_version
+    )
 
 
 def check_schema_readiness_and_select(

@@ -24,3 +24,5 @@ netiq-ai/src/schemas/__pycache__/evidence.cpython-314.pyc
 /netiq-ai/src/settings/__pycache__
 *.pyc
 *.pyc
+/netiq-ai/app/orchestrator/__pycache__
+/netiq-ai/app/orchestrator/__pycache__

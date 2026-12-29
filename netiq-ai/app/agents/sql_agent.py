@@ -18,6 +18,7 @@ import sqlglot
 from sqlglot import exp
 
 from app.llms.llm_client import LLMClient, default_llm_client
+from app.sql.plan_cache import CachedSQLTemplate, SQLPlanTemplateCache, default_sql_plan_cache
 from app.sql.planner import (
     _NODE_TYPES,
     _VENDORS,
@@ -30,6 +31,7 @@ from app.sql.readiness_and_selector import check_schema_readiness_and_select
 from app.sql.registry import UnifiedSchemaRegistry, get_schema_registry
 from src.adapters.llm.provider import LLMProviderError
 from src.observability.audit import audit_log
+from src.observability.correlation import request_id as get_correlation_id
 from src.adapters.oracle.read_only import LiveSQLDisabledError, blocked_reply, run_read_only
 from src.schemas.intent import IntentResult
 from src.schemas.sql_registry import (
@@ -37,6 +39,7 @@ from src.schemas.sql_registry import (
     SchemaReadinessStatus,
     SQLAgentResult,
     SQLGenerationStatus,
+    SQLPerformanceProfile,
 )
 from src.schemas.user import UserContext
 from src.security.circle_access import UnauthorizedCircleError
@@ -93,9 +96,16 @@ _CIRCLE_WORDS = re.compile(r"\b(?:" + "|".join(re.escape(n) for n in sorted({*_A
                            + r")\b|\b[245]g\b", re.IGNORECASE)
 
 
+_READ_SAFE_PHRASES = re.compile(
+    r"\b(?:where\s+(?:tac|site\s*ids?)\s+is\s+not\s+null|(?:tac|site\s*ids?)\s+is\s+not\s+null)\b",
+    re.IGNORECASE,
+)
+
+
 def _rules_leave_out_a_condition(question: str) -> bool:
-    return bool(_RULES_LEAVE_OUT.search(question)
-                or set(re.findall(r"[a-z]+", _CIRCLE_WORDS.sub(" ", question.lower()))) - _RULES_READ)
+    cleaned = _READ_SAFE_PHRASES.sub(" ", question)
+    return bool(_RULES_LEAVE_OUT.search(cleaned)
+                or set(re.findall(r"[a-z]+", _CIRCLE_WORDS.sub(" ", cleaned.lower()))) - _RULES_READ)
 
 
 # Words the model writes as SQL syntax (ORDER BY, AVG), not as a name or a value.
@@ -279,9 +289,11 @@ class SQLAgent:
         self,
         llm_client: LLMClient | None = None,
         registry: UnifiedSchemaRegistry | None = None,
+        plan_cache: SQLPlanTemplateCache | None = None,
     ) -> None:
         self.llm_client = llm_client or default_llm_client
         self.registry = registry or get_schema_registry()
+        self.plan_cache = plan_cache or default_sql_plan_cache
 
     async def run(
         self,
@@ -299,6 +311,7 @@ class SQLAgent:
         Step 8 runs only while LIVE_SQL_EXECUTION_ENABLED is on; the agent checks it here, and run_read_only
         checks it again. Rows only ever come from Oracle: off, failed or timed out means no rows and a plain reason.
         """
+        t_run0 = time.perf_counter()
         res = await self.generate(
             question, intent_result=intent_result, user_context=user_context, request_context=request_context,
             explicit_circle=explicit_circle, force_llm=force_llm,
@@ -308,26 +321,56 @@ class SQLAgent:
         if not settings.live_sql_execution_enabled:
             return res.model_copy(update={"execution_status": "EXECUTION_OFF",
                                           "answer": blocked_reply(LiveSQLDisabledError(), user_context)})
+        db_timings: dict[str, float] = {}
+        t_exec0 = time.perf_counter()
         try:
             out = await asyncio.to_thread(
                 run_read_only, res.final_sql, user_context, max_rows=res.query_plan.effective_row_limit,
-                binds=res.bind_parameters, **({"connect": connect} if connect else {}),
+                binds=res.bind_parameters, timing_out=db_timings, **({"connect": connect} if connect else {}),
             )
         except Exception as err:  # run_read_only has written the audit line; the user gets the plain reason
-            return res.model_copy(update={"execution_status": "FAILED", "answer": blocked_reply(err, user_context)})
+            exec_ms = int((time.perf_counter() - t_exec0) * 1000)
+            return res.model_copy(update={
+                "execution_status": "FAILED",
+                "execution_latency_ms": exec_ms,
+                "total_latency_ms": int((time.perf_counter() - t_run0) * 1000),
+                "answer": blocked_reply(err, user_context),
+            })
+        exec_total_ms = (time.perf_counter() - t_exec0) * 1000
         plan = res.query_plan
-        # The SQL asks for at most effective_row_limit rows, so Oracle never sends one more: reaching that limit means
-        # there may be more, unless the question asked for that many ("top 5 vendors")
         truncated = out.truncated or (plan.requested_limit is None and len(out.rows) >= plan.effective_row_limit)
-        # The circles the SQL really searched: the plan's, or the ones the model was told to filter on and did (22 Dec:
-        # "in PB and HR" was searched but the answer said "all circles")
         bound = {str(v) for v in (res.bind_parameters or {}).values()}
         searched = plan.effective_circle_scope or tuple(
             c for c in _named_circles(question, intent_result) if f"'{c}'" in res.final_sql or c in bound)
+        t_comp = time.perf_counter()
+        answer = _describe_rows(out.columns, out.rows, truncated, user_context, searched, plan.requested_limit)
+        comp_ms = (time.perf_counter() - t_comp) * 1000
+        end_to_end_ms = (time.perf_counter() - t_run0) * 1000
+        perf = (res.performance or SQLPerformanceProfile()).model_copy(update={
+            "oracle_connect_ms": db_timings.get("oracle_connect_ms", 0.0),
+            "privilege_check_ms": db_timings.get("privilege_check_ms", 0.0),
+            "sql_execution_ms": db_timings.get("sql_execution_ms", 0.0),
+            "result_fetch_ms": db_timings.get("result_fetch_ms", 0.0),
+            "response_composition_ms": round(comp_ms, 3),
+            "execution_total_ms": round(exec_total_ms, 3),
+            "end_to_end_ms": round(end_to_end_ms, 3),
+        })
+        audit_log.info("sql_agent_lifecycle", extra={
+            "correlation_id": perf.correlation_id,
+            "generation_path": res.generation_path,
+            "cache_hit": res.cache_hit,
+            "validation_status": res.validation_status,
+            "repair_attempts": res.repair_attempts,
+            "execution_total_ms": round(exec_total_ms, 3),
+            "end_to_end_ms": round(end_to_end_ms, 3),
+        })
         return res.model_copy(update={
             "execution_status": "EXECUTED", "live_execution": True, "columns": out.columns,
             "rows": [list(r) for r in out.rows], "truncated": truncated,
-            "answer": _describe_rows(out.columns, out.rows, truncated, user_context, searched, plan.requested_limit),
+            "execution_latency_ms": int(exec_total_ms),
+            "total_latency_ms": int(end_to_end_ms),
+            "answer": answer,
+            "performance": perf,
         })
 
     async def generate(
@@ -342,6 +385,7 @@ class SQLAgent:
     ) -> SQLAgentResult:
         """Steps 1-7: plan, generate, circle-enforce and validate Oracle SQL. Doesn't run it: run() does."""
         t0 = time.perf_counter()
+        corr_id = (request_context or {}).get("request_id") or get_correlation_id()
         if is_destructive_request(question):  # before the schema, the rules or the model see it
             reason = "The question asks to delete or change data."
             audit_log.warning("sql_request_blocked", extra={
@@ -351,11 +395,13 @@ class SQLAgent:
                 readiness=SchemaReadinessResult(status=SchemaReadinessStatus.UNSUPPORTED, reason=reason),
                 validation_status="DESTRUCTIVE_REQUEST", validation_error=reason,
                 total_latency_ms=int((time.perf_counter() - t0) * 1000), live_execution=False,
+                performance=SQLPerformanceProfile(correlation_id=corr_id, end_to_end_ms=round((time.perf_counter() - t0) * 1000, 3)),
             )
         named = _named_circles(question, intent_result)
         if explicit_circle is None and len(named) == 1 and not (intent_result and intent_result.entities.circles):
             explicit_circle = next(iter(named))  # the reading is missing: the circle comes from the words
 
+        t_ready = time.perf_counter()
         readiness, effective_circles = check_schema_readiness_and_select(
             question,
             intent_result=intent_result,
@@ -363,6 +409,7 @@ class SQLAgent:
             explicit_circle=explicit_circle,
             registry=self.registry,
         )
+        readiness_ms = (time.perf_counter() - t_ready) * 1000
         if readiness.status != SchemaReadinessStatus.READY:
             return SQLAgentResult(
                 status=_READINESS_TO_GEN_STATUS.get(readiness.status, SQLGenerationStatus.FAILED),
@@ -375,21 +422,75 @@ class SQLAgent:
                 clarification_question=readiness.clarification_question,
                 total_latency_ms=int((time.perf_counter() - t0) * 1000),
                 live_execution=False,
+                performance=SQLPerformanceProfile(
+                    correlation_id=corr_id,
+                    readiness_validation_ms=round(readiness_ms, 3),
+                    end_to_end_ms=round((time.perf_counter() - t0) * 1000, 3),
+                ),
             )
 
+        t_plan = time.perf_counter()
         plan = build_sql_query_plan(
             question,
             intent_result=intent_result,
             readiness=readiness,
             effective_circles=effective_circles,
-            request_id=(request_context or {}).get("request_id"),
+            request_id=corr_id,
+        )
+        planning_ms = (time.perf_counter() - t_plan) * 1000
+        meta_ver = self.registry.reconciliation.metadata_version
+        norm_q_for_cache = _CIRCLE_WORDS.sub("<CIRCLE>", question)
+        cache_key = SQLPlanTemplateCache.build_key(
+            normalized_question=norm_q_for_cache,
+            operations=plan.operations,
+            report_id=plan.report_id,
+            selected_objects=plan.database_objects,
+            join_ids=tuple(r.relationship_id for r in plan.approved_joins),
+            circle_arity=len(plan.effective_circle_scope),
+            row_limit=plan.effective_row_limit,
+            metadata_version=meta_ver,
+        )
+        can_use_deterministic = (
+            not force_llm
+            and not _rules_leave_out_a_condition(question)
+            and _plan_leaves_out(question, plan, intent_result) is None
         )
 
+        # Path 0: Safe SQL template cache lookup (never caches binds/permissions/rows; re-validates every hit)
+        if can_use_deterministic:
+            t_cache = time.perf_counter()
+            cached = self.plan_cache.get(cache_key, metadata_version=meta_ver)
+            cache_ms = (time.perf_counter() - t_cache) * 1000
+            if cached is not None:
+                _, fresh_binds = compile_deterministic_oracle_sql(plan, registry=self.registry)
+                return self._validate_and_finalize(
+                    question=question,
+                    readiness=readiness,
+                    plan=plan,
+                    proposed_sql=cached.sql_template,
+                    binds=fresh_binds,
+                    user_context=user_context,
+                    generation_path="CACHE",
+                    model_used=cached.model_used,
+                    llm_invoked=False,
+                    repair_attempts=0,
+                    generation_latency_ms=0,
+                    t0=t0,
+                    cache_hit=True,
+                    perf_seed={
+                        "correlation_id": corr_id,
+                        "readiness_validation_ms": round(readiness_ms, 3),
+                        "sql_planning_ms": round(planning_ms, 3),
+                        "cache_lookup_ms": round(cache_ms, 3),
+                    },
+                )
+
         # Path A: Deterministic AST/plan compilation for supported common patterns, when it keeps every condition
-        if (not force_llm and not _rules_leave_out_a_condition(question)
-                and _plan_leaves_out(question, plan, intent_result) is None):
+        if can_use_deterministic:
+            t_comp = time.perf_counter()
             det_sql, binds = compile_deterministic_oracle_sql(plan, registry=self.registry)
-            return self._validate_and_finalize(
+            comp_ms = (time.perf_counter() - t_comp) * 1000
+            res = self._validate_and_finalize(
                 question=question,
                 readiness=readiness,
                 plan=plan,
@@ -402,7 +503,27 @@ class SQLAgent:
                 repair_attempts=0,
                 generation_latency_ms=0,
                 t0=t0,
+                perf_seed={
+                    "correlation_id": corr_id,
+                    "readiness_validation_ms": round(readiness_ms, 3),
+                    "sql_planning_ms": round(planning_ms, 3),
+                    "deterministic_compile_ms": round(comp_ms, 3),
+                },
             )
+            if res.status == SQLGenerationStatus.SUCCESS and res.final_sql:
+                self.plan_cache.put(
+                    cache_key,
+                    CachedSQLTemplate(
+                        sql_template=res.final_sql,
+                        generation_path="DETERMINISTIC",
+                        report_id=plan.report_id,
+                        selected_objects=plan.database_objects,
+                        model_used=None,
+                        metadata_version=meta_ver,
+                        created_at=time.monotonic(),
+                    ),
+                )
+            return res
 
         # Path B: LLM-assisted generation using focused schema fragment + 1 bounded repair
         t_llm = time.perf_counter()
@@ -500,15 +621,21 @@ class SQLAgent:
         repair_attempts: int,
         generation_latency_ms: int,
         t0: float,
+        cache_hit: bool = False,
+        perf_seed: dict[str, Any] | None = None,
     ) -> SQLAgentResult:
+        t_val0 = time.perf_counter()
+        enforce_ms = 0.0
+        allowed_ctx = set(readiness.selected_objects) if readiness and readiness.selected_objects else None
         try:
-            # Pass 1: Structural & schema validation (for LLM path, circle may be injected next)
-            if generation_path == "DETERMINISTIC":
+            # Pass 1: Structural & schema validation (restricted to selected schema context)
+            if generation_path in ("DETERMINISTIC", "CACHE"):
                 OracleSQLGuard.validate_query(
                     proposed_sql,
                     user=user_context,
                     max_rows=plan.effective_row_limit,
                     bind_params=binds,
+                    allowed_tables=allowed_ctx,
                 )
                 final_sql, final_binds = proposed_sql, binds
             else:
@@ -518,16 +645,21 @@ class SQLAgent:
                 if re.search(r"\bstatus\s+is\s+null\s+and\s+(?:\w+\.)?status\s*(?:<>|!=)", proposed_sql, re.IGNORECASE):
                     raise SQLSecurityError("STATUS can't be NULL and also differ from 'DELETE', so no row matches. "
                                            "Write (STATUS IS NULL OR STATUS <> 'DELETE').")
+                t_enf = time.perf_counter()
                 enforced_sql, final_binds = OracleSQLGuard.enforce_circle_scope(
                     proposed_sql, user=user_context, bind_params=binds
                 )
+                enforce_ms = (time.perf_counter() - t_enf) * 1000
                 final_sql = OracleSQLGuard.validate_query(
                     enforced_sql,
                     user=user_context,
                     max_rows=plan.effective_row_limit,
                     bind_params=final_binds,
+                    allowed_tables=allowed_ctx,
                 )
         except UnauthorizedCircleError as auth_err:
+            val_ms = (time.perf_counter() - t_val0) * 1000
+            end_ms = (time.perf_counter() - t0) * 1000
             return SQLAgentResult(
                 status=SQLGenerationStatus.UNAUTHORIZED,
                 question=question,
@@ -543,11 +675,15 @@ class SQLAgent:
                 model_used=model_used,
                 llm_invoked=llm_invoked,
                 repair_attempts=repair_attempts,
+                cache_hit=cache_hit,
                 generation_latency_ms=generation_latency_ms,
-                total_latency_ms=int((time.perf_counter() - t0) * 1000),
+                total_latency_ms=int(end_ms),
                 live_execution=False,
+                performance=SQLPerformanceProfile(**(perf_seed or {}), sql_validation_ms=round(val_ms, 3), circle_enforcement_ms=round(enforce_ms, 3), generation_total_ms=round(end_ms, 3), end_to_end_ms=round(end_ms, 3), cache_hit=cache_hit),
             )
         except SQLSecurityError as sec_err:
+            val_ms = (time.perf_counter() - t_val0) * 1000
+            end_ms = (time.perf_counter() - t0) * 1000
             return SQLAgentResult(
                 status=SQLGenerationStatus.GUARD_REJECTED,
                 question=question,
@@ -563,11 +699,31 @@ class SQLAgent:
                 model_used=model_used,
                 llm_invoked=llm_invoked,
                 repair_attempts=repair_attempts,
+                cache_hit=cache_hit,
                 generation_latency_ms=generation_latency_ms,
-                total_latency_ms=int((time.perf_counter() - t0) * 1000),
+                total_latency_ms=int(end_ms),
                 live_execution=False,
+                performance=SQLPerformanceProfile(**(perf_seed or {}), sql_validation_ms=round(val_ms, 3), circle_enforcement_ms=round(enforce_ms, 3), generation_total_ms=round(end_ms, 3), end_to_end_ms=round(end_ms, 3), cache_hit=cache_hit),
             )
 
+        val_ms = (time.perf_counter() - t_val0) * 1000
+        end_ms = (time.perf_counter() - t0) * 1000
+        perf = SQLPerformanceProfile(
+            **(perf_seed or {}),
+            sql_validation_ms=round(val_ms, 3),
+            circle_enforcement_ms=round(enforce_ms, 3),
+            generation_total_ms=round(end_ms, 3),
+            end_to_end_ms=round(end_ms, 3),
+            cache_hit=cache_hit,
+        )
+        audit_log.info("sql_agent_lifecycle", extra={
+            "correlation_id": perf.correlation_id,
+            "generation_path": generation_path,
+            "cache_hit": cache_hit,
+            "validation_status": "VALIDATED_READ_ONLY",
+            "repair_attempts": repair_attempts,
+            "end_to_end_ms": round(end_ms, 3),
+        })
         return SQLAgentResult(
             status=SQLGenerationStatus.SUCCESS,
             question=question,
@@ -583,9 +739,11 @@ class SQLAgent:
             model_used=model_used,
             llm_invoked=llm_invoked,
             repair_attempts=repair_attempts,
+            cache_hit=cache_hit,
             generation_latency_ms=generation_latency_ms,
-            total_latency_ms=int((time.perf_counter() - t0) * 1000),
+            total_latency_ms=int(end_ms),
             live_execution=False,
+            performance=perf,
         )
 
 

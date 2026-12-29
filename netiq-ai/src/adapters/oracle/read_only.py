@@ -61,6 +61,7 @@ def run_read_only(
     max_rows: int | None = None,
     binds: dict[str, Any] | None = None,
     connect: Callable[[], Any] = oracle_connect,
+    timing_out: dict[str, float] | None = None,
 ) -> SQLResult:
     """Check `sql`, then run it on Oracle read-only. Raises SQLSecurityError or
     UnauthorizedCircleError for an unsafe query, LiveSQLDisabledError while live SQL is off."""
@@ -77,24 +78,43 @@ def run_read_only(
 
     limits = load_limits_config()["sql"]
     cap = min(max_rows or limits["max_rows"], limits["max_rows"])
+    t_conn = time.perf_counter()
     conn = connect()
+    conn_ms = (time.perf_counter() - t_conn) * 1000
     try:
         conn.call_timeout = int(limits["timeout_seconds"] * 1000)  # milliseconds, per call to the database
         cursor = conn.cursor()
+        t_priv = time.perf_counter()
         cursor.execute("SET TRANSACTION READ ONLY")  # refuses INSERT / UPDATE / DELETE, not DDL
         cursor.execute(UNSAFE_PRIVILEGES_SQL)
         unsafe = [r[0] for r in cursor.fetchmany(5)]
+        priv_ms = (time.perf_counter() - t_priv) * 1000
         if unsafe:
             raise UnsafeAccountError(f"The Oracle account is not read-only: {'; '.join(unsafe)}")
+        t_exec = time.perf_counter()
         cursor.execute(safe_sql, binds or {})  # values only as binds: never pasted into the SQL text
+        exec_ms = (time.perf_counter() - t_exec) * 1000
+        t_fetch = time.perf_counter()
         columns = [d[0] for d in cursor.description]
         rows = cursor.fetchmany(cap + 1)
+        fetch_ms = (time.perf_counter() - t_fetch) * 1000
+        if timing_out is not None:
+            timing_out.update({
+                "oracle_connect_ms": round(conn_ms, 3),
+                "privilege_check_ms": round(priv_ms, 3),
+                "sql_execution_ms": round(exec_ms, 3),
+                "result_fetch_ms": round(fetch_ms, 3),
+            })
     except Exception as err:
         audit_log.warning("sql_failed", extra={**who, "error_type": type(err).__name__, "error": str(err),
                                                "elapsed_ms": _ms(t0)})
         raise
     finally:
-        conn.close()  # closing ends the transaction; nothing is ever committed
+        try:
+            if hasattr(conn, "rollback"):
+                conn.rollback()
+        finally:
+            conn.close()  # closing ends the transaction; nothing is ever committed
 
     elapsed_ms = _ms(t0)
     result = SQLResult(columns, [tuple(r) for r in rows[:cap]], len(rows) > cap, elapsed_ms)

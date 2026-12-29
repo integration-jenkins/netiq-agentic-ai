@@ -243,8 +243,41 @@ class SQLQueryPlan(BaseModel):
     readiness_status: SchemaReadinessStatus = SchemaReadinessStatus.READY
 
 
+class SQLPerformanceProfile(BaseModel):
+    """Granular stage-by-stage latency and token metrics across the SQL Agent lifecycle."""
+
+    model_config = ConfigDict(frozen=True)
+
+    correlation_id: str | None = None
+    intent_detection_ms: float = 0.0
+    registry_access_ms: float = 0.0
+    readiness_validation_ms: float = 0.0
+    schema_selection_ms: float = 0.0
+    sql_planning_ms: float = 0.0
+    cache_lookup_ms: float = 0.0
+    deterministic_compile_ms: float = 0.0
+    llm_queue_wait_ms: float = 0.0
+    model_load_ms: float = 0.0
+    prompt_eval_ms: float = 0.0
+    token_generation_ms: float = 0.0
+    sql_validation_ms: float = 0.0
+    circle_enforcement_ms: float = 0.0
+    sql_repair_ms: float = 0.0
+    oracle_connect_ms: float = 0.0
+    privilege_check_ms: float = 0.0
+    sql_execution_ms: float = 0.0
+    result_fetch_ms: float = 0.0
+    response_composition_ms: float = 0.0
+    generation_total_ms: float = 0.0
+    execution_total_ms: float = 0.0
+    end_to_end_ms: float = 0.0
+    cache_hit: bool = False
+    prompt_tokens: int = 0
+    output_tokens: int = 0
+
+
 class SQLAgentResult(BaseModel):
-    """Structured output of SQLAgent.generate() (generation-only; live_execution=False)."""
+    """Structured output of SQLAgent.generate() / SQLAgent.run()."""
 
     model_config = ConfigDict(frozen=True)
 
@@ -254,7 +287,7 @@ class SQLAgentResult(BaseModel):
     resolved_report: str | None = None
     readiness: SchemaReadinessResult
     query_plan: SQLQueryPlan | None = None
-    generation_path: str = "NONE"  # DETERMINISTIC | LLM | NONE
+    generation_path: str = "NONE"  # DETERMINISTIC | LLM | CACHE | NONE
     generated_sql: str | None = None
     final_sql: str | None = None
     bind_parameters: dict[str, Any] = Field(default_factory=dict)
@@ -264,7 +297,9 @@ class SQLAgentResult(BaseModel):
     model_used: str | None = None
     llm_invoked: bool = False
     repair_attempts: int = 0
+    cache_hit: bool = False
     generation_latency_ms: int = 0
+    execution_latency_ms: int = 0
     total_latency_ms: int = 0
     live_execution: bool = False
     # Steps 8-10 (SQLAgent.run): the read-only run on Oracle, only while LIVE_SQL_EXECUTION_ENABLED is on
@@ -273,3 +308,4 @@ class SQLAgentResult(BaseModel):
     rows: list[list[Any]] = Field(default_factory=list)
     truncated: bool = False  # Oracle had more rows than the row limit
     answer: str | None = None  # the plain reply: what the rows show, or why nothing ran
+    performance: SQLPerformanceProfile | None = None

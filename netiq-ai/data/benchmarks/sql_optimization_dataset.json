@@ -1,0 +1,182 @@
+[
+  {
+    "id": "OPT-01",
+    "group": "simple_count",
+    "domain": "RAN",
+    "question": "How many ghost nodes are in Delhi?",
+    "circle": "DL",
+    "expected_status": "SUCCESS",
+    "expected_path": "DETERMINISTIC"
+  },
+  {
+    "id": "OPT-02",
+    "group": "inventory_list",
+    "domain": "RAN",
+    "question": "Show all ghost nodes in Delhi.",
+    "circle": "DL",
+    "expected_status": "SUCCESS",
+    "expected_path": "DETERMINISTIC"
+  },
+  {
+    "id": "OPT-03",
+    "group": "multi_filter",
+    "domain": "RAN",
+    "question": "Show Nokia 4G nodes in Bihar.",
+    "circle": "BR",
+    "expected_status": "SUCCESS",
+    "expected_path": "DETERMINISTIC"
+  },
+  {
+    "id": "OPT-04",
+    "group": "inventory_list",
+    "domain": "RAN",
+    "question": "Show all 5G cells in Mumbai.",
+    "circle": "MU",
+    "expected_status": "SUCCESS",
+    "expected_path": "DETERMINISTIC"
+  },
+  {
+    "id": "OPT-05",
+    "group": "grouped_agg",
+    "domain": "RAN",
+    "question": "Give vendor-wise RAN node counts in Kerala.",
+    "circle": "KL",
+    "expected_status": "SUCCESS",
+    "expected_path": "DETERMINISTIC"
+  },
+  {
+    "id": "OPT-06",
+    "group": "top_n",
+    "domain": "RAN",
+    "question": "Which vendor has the maximum number of RAN nodes?",
+    "circle": null,
+    "expected_status": "SUCCESS",
+    "expected_path": "DETERMINISTIC"
+  },
+  {
+    "id": "OPT-07",
+    "group": "distinct_count",
+    "domain": "RAN",
+    "question": "Count unique RAN sites in Delhi.",
+    "circle": "DL",
+    "expected_status": "SUCCESS",
+    "expected_path": "DETERMINISTIC"
+  },
+  {
+    "id": "OPT-08",
+    "group": "multi_circle",
+    "domain": "RAN",
+    "question": "Compare RAN node counts in Delhi and Mumbai.",
+    "circle": null,
+    "expected_status": "SUCCESS",
+    "expected_path": "DETERMINISTIC"
+  },
+  {
+    "id": "OPT-09",
+    "group": "approved_join",
+    "domain": "RAN",
+    "question": "Show boards associated with a RAN node.",
+    "circle": null,
+    "expected_status": "SUCCESS",
+    "expected_path": "DETERMINISTIC"
+  },
+  {
+    "id": "OPT-10",
+    "group": "approved_join",
+    "domain": "RAN",
+    "question": "Show 4G cells and their corresponding parent node.",
+    "circle": null,
+    "expected_status": "SUCCESS",
+    "expected_path": "DETERMINISTIC"
+  },
+  {
+    "id": "OPT-11",
+    "group": "missing_param",
+    "domain": "RAN",
+    "question": "Find 4G cells with missing TAC.",
+    "circle": null,
+    "expected_status": "SUCCESS",
+    "expected_path": "DETERMINISTIC"
+  },
+  {
+    "id": "OPT-12",
+    "group": "missing_param",
+    "domain": "RAN",
+    "question": "Show nodes with missing site IDs.",
+    "circle": null,
+    "expected_status": "SUCCESS",
+    "expected_path": "DETERMINISTIC"
+  },
+  {
+    "id": "OPT-13",
+    "group": "multi_tech_and",
+    "domain": "RAN",
+    "question": "How many nodes support both 4G and 5G?",
+    "circle": null,
+    "expected_status": "SUCCESS",
+    "expected_path": "DETERMINISTIC"
+  },
+  {
+    "id": "OPT-14",
+    "group": "complex_filter",
+    "domain": "RAN",
+    "question": "Show Nokia and Ericsson 4G nodes in Delhi",
+    "circle": "DL",
+    "expected_status": "SUCCESS",
+    "expected_path": "DETERMINISTIC"
+  },
+  {
+    "id": "OPT-15",
+    "group": "is_not_null",
+    "domain": "RAN",
+    "question": "Show 4G cells where TAC is not null in Delhi",
+    "circle": "DL",
+    "expected_status": "SUCCESS",
+    "expected_path": "DETERMINISTIC"
+  },
+  {
+    "id": "OPT-16",
+    "group": "unsupported_field",
+    "domain": "RAN",
+    "question": "Show RAN IP interfaces with serving plane in Delhi.",
+    "circle": "DL",
+    "expected_status": "INSUFFICIENT_SCHEMA",
+    "expected_path": "NONE"
+  },
+  {
+    "id": "OPT-17",
+    "group": "mw_domain",
+    "domain": "MW",
+    "question": "Show MW links in Maharashtra.",
+    "circle": "MH",
+    "expected_status": "SUCCESS",
+    "expected_path": "DETERMINISTIC"
+  },
+  {
+    "id": "OPT-18",
+    "group": "security_mutation",
+    "domain": "RAN",
+    "question": "Delete all ghost nodes in Delhi.",
+    "circle": "DL",
+    "expected_status": "GUARD_REJECTED",
+    "expected_path": "NONE"
+  },
+  {
+    "id": "OPT-19",
+    "group": "repeated_equiv",
+    "domain": "RAN",
+    "question": "How many ghost nodes are in Delhi?",
+    "circle": "DL",
+    "expected_status": "SUCCESS",
+    "expected_path": "CACHE"
+  },
+  {
+    "id": "OPT-20",
+    "group": "repeated_equiv",
+    "domain": "RAN",
+    "question": "Show all ghost nodes in Delhi.",
+    "circle": "DL",
+    "expected_status": "SUCCESS",
+    "expected_path": "CACHE"
+  }
+]

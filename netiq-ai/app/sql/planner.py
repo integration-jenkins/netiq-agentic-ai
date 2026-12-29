@@ -19,7 +19,7 @@ from src.settings.loader import load_limits_config
 _VENDORS = ("nokia", "ericsson", "huawei", "zte", "samsung")
 _NODE_TYPES = {
     "ghost": "GHOST",
-    "enodeb": "ENODEB",
+    "enodeb": "ENODEB", 
     "enb": "ENODEB",
     "gnodeb": "GNODEB",
     "gnb": "GNODEB",
@@ -77,14 +77,16 @@ def build_sql_query_plan(
     avail_cols = set(readiness.selected_columns.get(primary_obj, ()))
 
     filters: list[SQLFilterSpec] = []
-    # Vendor filter: every vendor named ("Nokia and Ericsson nodes")
-    vendors = named_vendors(q_lower)
+    # Vendor filter: prefer structured NLU entities, fall back to text
+    nlu_vendors = tuple(v.upper() for v in intent_result.entities.vendors) if intent_result and intent_result.entities.vendors else ()
+    vendors = nlu_vendors or named_vendors(q_lower)
     vendor_col = next((c for c in ("VENDOR", "VENDOR_NAME") if c in avail_cols), None)
     if vendors and vendor_col:
         filters.append(SQLFilterSpec(object_name=primary_obj, column_name=vendor_col, operator="UPPER_TRIM_EQ", bind_name="vendor", value=vendors))
 
     # Node type filter (only when node type explicitly asked, never inferred solely from 4G/5G)
-    node_types = named_node_types(q_lower)
+    nlu_ntypes = tuple(nt.upper() for nt in intent_result.entities.node_types) if intent_result and intent_result.entities.node_types else ()
+    node_types = nlu_ntypes or named_node_types(q_lower)
     if "GHOST" in node_types:
         node_types = ("GHOST",)  # a node has one type: "ghost eNodeBs" is not "ghost or eNodeB", so the model reads it
     if node_types and "NODE_TYPE" in avail_cols:
@@ -92,8 +94,9 @@ def build_sql_query_plan(
 
     # Supported technology filter on NODE_DATA
     if primary_obj == "NODE_DATA" and "SUPPORTED_TECHNOLOGY" in avail_cols:
+        nlu_techs = {t.upper() for t in intent_result.entities.technologies} if intent_result and intent_result.entities.technologies else set()
         for tech in ("2G", "4G", "5G"):
-            if re.search(rf"\b{tech.lower()}\b", q_lower):
+            if tech in nlu_techs or re.search(rf"\b{tech.lower()}\b", q_lower):
                 filters.append(
                     SQLFilterSpec(
                         object_name="NODE_DATA",
@@ -104,14 +107,21 @@ def build_sql_query_plan(
                     )
                 )
 
-    # Missing TAC / Missing Site ID business filters
+    # Missing / IS NOT NULL business filters (Oracle-correct TRIM IS NULL / IS NOT NULL)
     if re.search(r"\bmissing\s+tac\b", q_lower) and "TAC_ID" in avail_cols:
         filters.append(SQLFilterSpec(object_name=primary_obj, column_name="TAC_ID", operator="IS_NULL_OR_BLANK"))
+    elif re.search(r"\btac\s+is\s+not\s+null\b|\bwith\s+tac\b", q_lower) and "TAC_ID" in avail_cols:
+        filters.append(SQLFilterSpec(object_name=primary_obj, column_name="TAC_ID", operator="IS_NOT_NULL"))
     if re.search(r"\b(?:missing|no|empty|blank)\s+site\s*ids?\b", q_lower):
         if "SITE_FOR_NODE" in avail_cols:
             filters.append(SQLFilterSpec(object_name=primary_obj, column_name="SITE_FOR_NODE", operator="IS_NULL"))
         elif "SITE_ID" in avail_cols and primary_obj != "SITE_DATA":  # "4G cells with no site ID"
             filters.append(SQLFilterSpec(object_name=primary_obj, column_name="SITE_ID", operator="IS_NULL_OR_BLANK"))
+    elif re.search(r"\bsite\s*ids?\s+is\s+not\s+null\b", q_lower):
+        if "SITE_FOR_NODE" in avail_cols:
+            filters.append(SQLFilterSpec(object_name=primary_obj, column_name="SITE_FOR_NODE", operator="IS_NOT_NULL"))
+        elif "SITE_ID" in avail_cols:
+            filters.append(SQLFilterSpec(object_name=primary_obj, column_name="SITE_ID", operator="IS_NOT_NULL"))
 
     # Grouping & projections
     group_by: list[tuple[str, str]] = []
@@ -262,8 +272,11 @@ def compile_deterministic_oracle_sql(
             where_parts.append(f"INSTR({a}.{flt.column_name}, :{flt.bind_name}) > 0")
         elif flt.operator == "IS_NULL":
             where_parts.append(f"{a}.{flt.column_name} IS NULL")
+        elif flt.operator == "IS_NOT_NULL":
+            where_parts.append(f"{a}.{flt.column_name} IS NOT NULL")
         elif flt.operator == "IS_NULL_OR_BLANK":
-            where_parts.append(f"({a}.{flt.column_name} IS NULL OR TRIM({a}.{flt.column_name}) = '')")
+            # In Oracle SQL '' is NULL, so TRIM(col) IS NULL covers both NULL and whitespace-only strings
+            where_parts.append(f"({a}.{flt.column_name} IS NULL OR TRIM({a}.{flt.column_name}) IS NULL)")
 
     parts = [f"SELECT {', '.join(select_parts)}", from_clause]
     parts.extend(join_clauses)

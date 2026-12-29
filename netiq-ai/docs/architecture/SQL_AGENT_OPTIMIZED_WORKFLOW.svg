@@ -1,0 +1,23 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="960" height="420" viewBox="0 0 960 420">
+  <style>
+    .opt { fill: #ecfdf5; stroke: #059669; stroke-width: 1.8; rx: 8; }
+    .cache { fill: #eff6ff; stroke: #2563eb; stroke-width: 1.8; rx: 8; }
+    .guard { fill: #fef2f2; stroke: #dc2626; stroke-width: 1.8; rx: 8; }
+    .off { fill: #f1f5f9; stroke: #94a3b8; stroke-dasharray: 5,4; stroke-width: 1.5; rx: 8; }
+    .t { font: bold 13px sans-serif; fill: #0f172a; }
+    .s { font: 11px sans-serif; fill: #334155; }
+    .a { stroke: #475569; stroke-width: 1.5; fill: none; marker-end: url(#m); }
+  </style>
+  <defs><marker id="m" markerWidth="8" markerHeight="8" refX="7" refY="4" orient="auto"><path d="M0,0 L8,4 L0,8 Z" fill="#475569"/></marker></defs>
+  <text x="20" y="28" class="t">NETIQ SQL Agent — Optimized Execution &amp; Profiling Workflow</text>
+  <rect x="20" y="50" width="210" height="64" class="opt"/><text x="32" y="74" class="t">1. ChatService (Single NLU)</text><text x="32" y="94" class="s">Reuse IntentResult in _sql_fallback</text>
+  <rect x="260" y="50" width="210" height="64" class="opt"/><text x="272" y="74" class="t">2. Readiness &amp; DDL Cache</text><text x="272" y="94" class="s">lru_cache registry + focused DDL</text>
+  <rect x="500" y="50" width="210" height="64" class="cache"/><text x="512" y="74" class="t">3. SQLPlanTemplateCache</text><text x="512" y="94" class="s">Template only (no binds/auth)</text>
+  <rect x="740" y="50" width="200" height="64" class="opt"/><text x="752" y="74" class="t">4. Planner / Compiler</text><text x="752" y="94" class="s">IS NOT NULL, TRIM IS NULL</text>
+  <rect x="20" y="180" width="290" height="72" class="guard"/><text x="32" y="204" class="t">5. OracleSQLGuard (Context-Scoped)</text><text x="32" y="224" class="s">allowed_tables + fresh UserContext binds</text><text x="32" y="240" class="s">No SELECT *, no UNION, alias-aware</text>
+  <rect x="350" y="180" width="280" height="72" class="off"/><text x="362" y="204" class="t">6. Oracle Pool &amp; Read-Only (OFF)</text><text x="362" y="224" class="s">OracleConnectionPool + ping + rollback</text><text x="362" y="240" class="s">LIVE_SQL_EXECUTION_ENABLED = false</text>
+  <rect x="670" y="180" width="270" height="72" class="opt"/><text x="682" y="204" class="t">7. SQLPerformanceProfile</text><text x="682" y="224" class="s">P50/P95/P99 + audit_log + metrics.py</text><text x="682" y="240" class="s">live_execution reflects actual run()</text>
+  <path d="M230,82 L260,82" class="a"/><path d="M470,82 L500,82" class="a"/><path d="M710,82 L740,82" class="a"/>
+  <path d="M840,114 L165,180" class="a"/><path d="M310,216 L350,216" class="a"/><path d="M630,216 L670,216" class="a"/>
+</svg>
+

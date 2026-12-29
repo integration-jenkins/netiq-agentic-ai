@@ -1,0 +1,21 @@
+id,group,question,baseline_path,baseline_ms,optimized_path,optimized_ms,cache_hit,speedup_x
+OPT-01,simple_count,How many ghost nodes are in Delhi?,DETERMINISTIC,2197.276,DETERMINISTIC,4200.184,False,0.52
+OPT-02,inventory_list,Show all ghost nodes in Delhi.,DETERMINISTIC,2.354,DETERMINISTIC,6.535,False,0.36
+OPT-03,multi_filter,Show Nokia 4G nodes in Bihar.,DETERMINISTIC,3.579,DETERMINISTIC,6.229,False,0.57
+OPT-04,inventory_list,Show all 5G cells in Mumbai.,DETERMINISTIC,2.76,DETERMINISTIC,4.452,False,0.62
+OPT-05,grouped_agg,Give vendor-wise RAN node counts in Kerala.,DETERMINISTIC,2.696,DETERMINISTIC,5.241,False,0.51
+OPT-06,top_n,Which vendor has the maximum number of RAN nodes?,DETERMINISTIC,2.812,DETERMINISTIC,3.607,False,0.78
+OPT-07,distinct_count,Count unique RAN sites in Delhi.,DETERMINISTIC,2.331,DETERMINISTIC,3.883,False,0.6
+OPT-08,multi_circle,Compare RAN node counts in Delhi and Mumbai.,DETERMINISTIC,195.037,DETERMINISTIC,434.296,False,0.45
+OPT-09,approved_join,Show boards associated with a RAN node.,DETERMINISTIC,2.81,DETERMINISTIC,5.187,False,0.54
+OPT-10,approved_join,Show 4G cells and their corresponding parent node.,DETERMINISTIC,2.39,DETERMINISTIC,5.282,False,0.45
+OPT-11,missing_param,Find 4G cells with missing TAC.,DETERMINISTIC,1.779,DETERMINISTIC,3.531,False,0.5
+OPT-12,missing_param,Show nodes with missing site IDs.,DETERMINISTIC,1.749,DETERMINISTIC,3.412,False,0.51
+OPT-13,multi_tech_and,How many nodes support both 4G and 5G?,DETERMINISTIC,1.865,DETERMINISTIC,5.646,False,0.33
+OPT-14,complex_filter,Show Nokia and Ericsson 4G nodes in Delhi,DETERMINISTIC,2.214,DETERMINISTIC,5.685,False,0.39
+OPT-15,is_not_null,Show 4G cells where TAC is not null in Delhi,LLM,5504.947,DETERMINISTIC,3.759,False,1464.47
+OPT-16,unsupported_field,Show RAN IP interfaces with serving plane in Delhi.,NONE,0.242,NONE,0.203,False,1.19
+OPT-17,pending_domain,Show MW links in Maharashtra.,DETERMINISTIC,5.596,DETERMINISTIC,5.408,False,1.03
+OPT-18,security_mutation,Delete all ghost nodes in Delhi.,NONE,0.312,NONE,0.453,False,0.69
+OPT-19,repeated_equiv,How many ghost nodes are in Delhi?,DETERMINISTIC,3.056,CACHE,5.3,True,0.58
+OPT-20,repeated_equiv,Show all ghost nodes in Delhi.,DETERMINISTIC,3.942,CACHE,5.817,True,0.68
