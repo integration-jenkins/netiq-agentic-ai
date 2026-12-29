@@ -36,12 +36,14 @@ from app.llms.knowledge_agent import KnowledgeDocument, default_knowledge_agent
 from app.llms.report_selector import (
     STITCH_STATUS_LIST,
     ReportSelectionResult,
+    asks_ledger,
     default_report_selector,
+    ledger_lacks,
     names_summary_report,
     says_report_name,
     vs_in_report_name,
 )
-from app.orchestrator import dashboard, stitching_page
+from app.orchestrator import dashboard, report_menu, stitching_page
 from app.orchestrator.aggregation import (PERIODS, VENDORS, Aggregation, _and, _records, find_aggregation, period_starts,
                                           same_data, say_counts, say_figures, say_periods, say_side_by_side, split_column,
                                           usual_period)
@@ -52,6 +54,7 @@ from app.orchestrator.planner import PlanValidationError, default_orchestration_
 from app.orchestrator.query_normalizer import close_words, normalize_query
 from app.orchestrator.screen_columns import card_columns, screen_columns, table_headers
 from app.orchestrator.verify import ResponseVerifier
+from app.sql import distinct_values, stitching
 from src.adapters.netiq_http.allowed_api import SecurityViolationError, UnverifiedContractError
 from src.adapters.netiq_http.client import (
     BackendTimeoutError,
@@ -223,6 +226,12 @@ _IN_SECTION = re.compile(
     re.IGNORECASE)
 # A sentence that still points into a document ("Section 22 (Appendix) carries ...") is dropped whole.
 _POINTS_INTO_DOCUMENT = re.compile(r"\b(?:sections?|chapters?|figures?|fig\.)\s*\d|§\s*\d|\bappendix\b", re.IGNORECASE)
+# So is one that only says where the answer came from: "Reason: Evidence states ...", "This is stated in 6.2." (28 Dec)
+_ABOUT_THE_SOURCE = re.compile(
+    r"^Reason:(?:\W*$|.*\b(?:evidence|directly|explicit\w*|state[ds]|listed|defined|specif\w+)\b)"
+    r"|^\(?(?:Answer\s+)?based\s+on\s+(?:the\s+)?(?:\w+\s+)?evidence\b"
+    r"|^(?:The\s+)?evidence\s+(?:\w+\s+)?(?:states|shows|defines|specifies|confirms|lists)\b"
+    r"|^This\s+is\s+(?:\w+\s+)?(?:stated|listed|specified|defined|confirmed)\b(?!\s+(?:as|by)\b)", re.IGNORECASE)
 
 
 def _strip_document_references(text: str, doc_ids: list[str]) -> str:
@@ -235,11 +244,14 @@ def _strip_document_references(text: str, doc_ids: list[str]) -> str:
     for doc_id in doc_ids:
         text = text.replace(f"[{doc_id}]", "")
     text = _DOCUMENT_TAG.sub("", text)
+    text = re.sub(r"\s*\bReason:[^\n]*(?:\bsections?|§)\s*\d[^\n]*", "", text, flags=re.IGNORECASE)
     text = _SECTION_POINTER.sub("", text)
     text = _IN_SECTION.sub("", text)
+    text = re.sub(r"\s+(?:in|by|from)\s+the\s+(?:(?:supplied|provided|given)\s+)?evidence\b", "", text, flags=re.IGNORECASE)
     text = re.sub(r"^\s*Answer:\s*", "", text)
-    sentences = re.split(r"(?<=[.!?])\s+", text.strip())
-    text = " ".join(s for s in sentences if not _POINTS_INTO_DOCUMENT.search(s))
+    parts = re.split(r"((?<=[.!?])\s+|\s*\n\s*)", text.strip())  # sentence, gap, sentence, ...: a list keeps its lines
+    text = "".join(s + gap for s, gap in zip(parts[::2], [*parts[1::2], ""])
+                   if not _POINTS_INTO_DOCUMENT.search(s) and not _ABOUT_THE_SOURCE.search(s))
     text = re.sub(r"[ \t]+([.,;:!?])", r"\1", re.sub(r"[ \t]{2,}", " ", text))
     return text.strip()
 
@@ -322,7 +334,7 @@ _ASKS_COLUMN_NAMES = re.compile(
     r"\b(?:what|which|show|list|give|provide|get|tell|name|how\s+many)\b(?:\s+(?!with\b|only\b|just\b)[\w/-]+){0,5}?\s+(?:columns|fields|headers)\b"
     r"(?!\s+(?:\w+\s+){0,2}(?:empty|blank|missing|null|filled)\b)|"
     r"\b(?:columns|fields|headers)\s+(?:(?:are|is|that|which)\s+)?(?:available|present|shown|there|of|in|under|for|on)\b|"
-    r"\b(?:kaun\w*|kya|kitne)\s+(?:\w+\s+)?(?:columns?|fields?)\b", re.IGNORECASE)
+    r"\b(?:kaun\w*|kya|kitne)\s+(?:\w+\s+)?(?:columns?|fields?)\b|\breports?\s+(?:columns|fields|headers)\s*[?.]*\s*$", re.IGNORECASE)
 _CIRCLE_WISE_COUNT = re.compile(
     r"\b(?:circle[- ]wise|by\s+circle|per\s+circle|across\s+all\s+circles)\b",
     re.IGNORECASE)
@@ -659,6 +671,11 @@ def _name_the_data(question: str) -> str:
     ids = find_ids(question)
     return (f"Please name the data you need for {ids[0].value}, for example 'RAN nodes at {ids[0].value}' or "
             f"'4G cells at {ids[0].value}'.") if ids else ""
+
+
+_LEDGER_NODE_TYPE = re.compile(r"\b(?:enodeb|gnodeb|bts|sran(?:bs)?)s?\b(?:\s+nodes?\b)?", re.IGNORECASE)
+_MSG_NOT_IN_LEDGER = ("I can show what was decommissioned for NMS, sites, nodes, cells and hardware (RAN), and for NMS, sites, nodes and "
+                      "hardware (MW/UBR), but not for this. For links gone since the last data import, ask for 'removed MW links'.")
 
 
 def _no_report(question: str) -> str:
@@ -1026,6 +1043,11 @@ def _filter_refusal(report_id: str, name: str, ent: ExtractedEntities | None, qu
     if said:
         return (f"NETIQ can't filter '{name}' by '{said}' yet, so I can't show only those records. "
                 f"Ask without '{said}' to see all of them.")
+    if report_id.startswith("LEDGER_") and ent is not None and ent.technologies and set(ent.technologies) != {"MW", "UBR"}:
+        if not api.get("technology_column"):
+            return f"NETIQ keeps no technology for '{name}', so I can't show only {' and '.join(ent.technologies)}. Ask without it to see all of them."
+        if len(ent.technologies) > 1:
+            return f"I can filter '{name}' by one technology at a time. Please ask for one of: {', '.join(ent.technologies)}."
     if ent is None or not (ent.node_types or ent.vendors):
         return None
     if api.get("node_type"):
@@ -1037,14 +1059,18 @@ def _filter_refusal(report_id: str, name: str, ent: ExtractedEntities | None, qu
     if wrong_node_type:
         return (f"I can't pick out {' and '.join(ent.node_types)} in '{name}' yet. "
                 "Please ask for one node type, for example 'Show eNodeB in BR'.")
-    if len(ent.vendors) > 1:
+    if len(ent.vendors) > 1 and report_id in (dashboard.RAN, dashboard.TXN):  # its tiles and percentages can't be added up
         return f"I can filter '{name}' by one vendor at a time. Please ask for one of: {', '.join(ent.vendors)}."
     if ent.vendors and api.get("vendor_filter") is not True:
-        return (f"NETIQ can't filter '{name}' by vendor yet, so I can't show only {ent.vendors[0]}. "
+        return (f"NETIQ can't filter '{name}' by vendor yet, so I can't show only {_and(list(ent.vendors))}. "
                 "Ask without the vendor to see all of them.")
     return None
 
 
+_ONE_VENDOR = rf"(?:{'|'.join(map(re.escape, _CANONICAL_VENDORS))})"
+# "4G nodes without Nokia": the vendor is not the one to show
+_VENDOR_LEFT_OUT = re.compile(rf"\b(?:except(?:\s+for)?|exclud\w+|other\s+than|apart\s+from|without|but\s+not|not(?:\s+(?:of|from|by|made\s+by))?)\s+"
+                              rf"(?:the\s+)?(?:vendors?\s+)?{_ONE_VENDOR}\b|\b{_ONE_VENDOR}\s+(?:ko\s+ch?ho?d\w*|ke\s+(?:alaa?wa|siwa\w*|siva\w*))", re.IGNORECASE)
 _LOOKUP_ID = re.compile(r"\b(?:of|for)\s+([A-Za-z0-9][A-Za-z0-9_-]*\d[A-Za-z0-9_-]*)\b", re.IGNORECASE)
 _THANKS = re.compile(r"^\s*(?:thanks?|thank\s+you|thanks\s+a\s+lot|shukriya|dhanyavaa?d)\b[\s\w,.!]*$", re.IGNORECASE)
 
@@ -1137,6 +1163,10 @@ def _by_node_type(query: str, conds: list[ColumnCondition]) -> tuple[str, list[C
     """A node type as a condition on the Node Type column, in NETIQ's spelling ("ENODEB"): (the question without it, the
     conditions, the report). NETIQ has a report for each RAN node type, so that one answers for "eNodeB in the RAN node report"."""
     at = next((i for i, c in enumerate(conds) if c.said == "node type" and c.operator == "EQUALS"), None)
+    if at is None and asks_ledger(query) and (m := _LEDGER_NODE_TYPE.search(query)):  # "decommissioned eNodeBs": the node list
+        rest = f"{query[:m.start()]}RAN nodes{query[m.end():]}"
+        if default_report_selector.select_report(rest).report_id == "LEDGER_RAN_NODES":
+            query, at, conds = rest, len(conds), [*conds, ColumnCondition("node type", "EQUALS", m[0], m.start(), m.end())]
     if at is None:
         m = _NODE_TYPE_SAID.search(query) if _IN_SITE_REPORT.search(query) else None
         rest = " ".join((query[:m.start()] + query[m.end():]).split()) if m else ""
@@ -1182,7 +1212,8 @@ def _txn_title(report_name: str, filters: dict[str, Any]) -> str:
 
 def _only(filters: dict[str, Any], column_filters: list[dict[str, Any]]) -> str:
     """The filters of an answer in words: " (only Nokia) where Created Date is on 20 Oct 2026"."""
-    only = f" (only {filters['vendor']})" if isinstance(filters.get("vendor"), str) else ""
+    vendors = filters.get("vendor") or []
+    only = f" (only {_and([vendors] if isinstance(vendors, str) else vendors)})" if vendors else ""
     lo, hi = filters.get("minConfidenceScore"), filters.get("maxConfidenceScore")
     if lo is not None or hi is not None:
         only += " with Confidence " + (f"{hi} or less" if lo is None else f"{lo} or more" if hi is None else f"{lo} to {hi}")
@@ -1620,37 +1651,45 @@ class ChatService:
             if req_intents is not None:
                 req_intents.pop(request.request_id, None)
 
-    async def _sql_fallback(self, request: ChatRequest, user: UserContext, api_reply: ChatResponse) -> ChatResponse | None:
-        """The SQL Agent's rows (Oracle, read-only, the user's circles), or None to keep the API-first reply."""
+    async def _sql_fallback(self, request: ChatRequest, user: UserContext, api_reply: ChatResponse | None = None,
+                            circle: str | None = None) -> ChatResponse | None:
+        """The SQL Agent's rows (Oracle, read-only, the user's circles), or None to keep the API-first reply.
+
+        No `api_reply`: no report was tried (stitching errors and paths). The rules read those, so the reading model isn't asked.
+        """
         t0 = time.perf_counter()
         normalized_q = normalize_query(request.query)
         req_intents = getattr(self, "_last_request_intents", None)
         cached = req_intents.pop(request.request_id, None) if req_intents is not None else None
         if cached is not None and cached[0] == normalized_q and cached[1].extraction_status != ExtractionStatus.FAILED:
             intent_res = cached[1]
+        elif api_reply is None:
+            intent_res = None
         else:
             intent_res = await self.intent_service.understand(normalized_q, correlation_id=request.request_id)
         res = await default_sql_agent.run(
             normalized_q, user_context=user,
             request_context={"request_id": request.request_id},
-            intent_result=None if intent_res.extraction_status == ExtractionStatus.FAILED else intent_res)
+            intent_result=None if intent_res is None or intent_res.extraction_status == ExtractionStatus.FAILED else intent_res,
+            explicit_circle=circle)
         log.info("sql_fallback", extra={"request_id": request.request_id, "generation_status": res.status.value,
                                         "execution_status": res.execution_status})
         if res.execution_status != "EXECUTED":
             return None
         rows = [dict(zip(res.columns, r)) for r in res.rows]
         answer = res.answer
-        default_result_store.update_session(session_id=api_reply.session_id, owner_username=user.username,
+        session_id = api_reply.session_id if api_reply else request.session_id
+        default_result_store.update_session(session_id=session_id, owner_username=user.username,
                                             user_question=request.query, assistant_answer=answer)
         return ChatResponse(
-            request_id=request.request_id, session_id=api_reply.session_id, status="SUCCESS" if rows else "EMPTY",
+            request_id=request.request_id, session_id=session_id, status="SUCCESS" if rows else "EMPTY",
             intent="SQL", agent="SQL_AGENT", answer=answer, structured_data=rows,
             table=TablePayload(columns=_build_columns(rows), rows=rows, pagination=ReportPagination(
                 page=0, size=len(rows), returnedRecords=len(rows), totalRecords=None if res.truncated else len(rows),
                 hasNext=False)) if rows else None,
             limitations=["This answer doesn't come from a standard NETIQ report. Excel export isn't available for it yet."],
             mode=settings.netiq_api_mode.value,
-            execution_time_ms=(api_reply.execution_time_ms or 0) + int((time.perf_counter() - t0) * 1000),
+            execution_time_ms=(api_reply and api_reply.execution_time_ms or 0) + int((time.perf_counter() - t0) * 1000),
         )
 
     async def _process_chat_api_first(self, request: ChatRequest, user: UserContext) -> ChatResponse:
@@ -1697,6 +1736,38 @@ class ChatService:
             where = _extract_circles_from_text(query) or ([kept["circle"]] if kept.get("circle") else list(kept.get("circles") or []))
             query = named + (f" in {_names(where)}" if where else "")
             request = request.model_copy(update={"query": query})
+        if page is None and not (request.filters or {}).get("report_id") and stitching_page.asks_logic(
+                query, _extract_circles_from_text):  # its words ("core node", "port", "VLAN") were taken for a report (28 Dec)
+            return (self._handle_guardrails(request, user, session_id, session_state, t0)
+                    or await self._handle_knowledge(request, user, session_id, t0))
+        if page is None and _VENDOR_LEFT_OUT.search(query) and default_report_selector.select_report(query).status != "NO_MATCH":
+            return self._selector_reply(request, session_id, t0, "NO_MATCH", "I can't leave a vendor out of a report: I can only show the "
+                                        "vendors you name. For example, ask 'Samsung 4G nodes in Delhi', or 'vendor wise 4G nodes in Delhi' "
+                                        "for the number of each vendor.")
+        if page is None and not (request.filters or {}).get("report_id") and (menu := report_menu.asked(query)):
+            return self._selector_reply(request, session_id, t0, "SUCCESS", menu)
+        named = _extract_circles_from_text(query)
+        values = distinct_values.asks(_without_circles(query, named), named, bool(shown))  # "how many circle data are present"
+        if page is None and not (request.filters or {}).get("report_id") and (values or not request.history
+                and stitching.asks(query, _extract_circles_from_text)):  # no NETIQ report has it: they would drop "error category"
+            if guarded := self._handle_guardrails(request, user, session_id, session_state, t0):
+                return guarded
+            chosen = request.circle or (request.filters or {}).get("circle")
+            for c in named or [chosen]:
+                try:
+                    self.auth_service.authorize_report_query(user_permitted_circles=permitted_circles, requested_circle=c, user_roles=roles)
+                except (UnauthorizedCircleError, AuthorizationError) as err:
+                    raise PermissionError(str(err)) from err
+            found = settings.live_sql_execution_enabled and await self._sql_fallback(
+                request, user, circle=None if named else chosen)
+            if found or not values:
+                return found or self._selector_reply(request, session_id, t0, "NO_MATCH", stitching.CANT_READ).model_copy(
+                    update={"intent": "SQL", "agent": "SQL_AGENT"})
+            query = distinct_values.for_reports(values, query) + (f" in {_names(named)}" if named else "")
+            request = request.model_copy(update={"query": query})  # NETIQ's node report counts them, only slower
+        if page is None and ledger_lacks(query) and not _asks_about_netiq(query, circles_in_text(query)):
+            return self._handle_guardrails(request, user, session_id, session_state, t0) or self._selector_reply(
+                request, session_id, t0, "NO_MATCH", _MSG_NOT_IN_LEDGER)
         # A column condition ("where EARFCN DL is 1300") filters the report: its words are not a circle ("DL"), a
         # report or an ID, so every step below reads the question without them
         conds = [c for c in find_conditions(query, all_column_names(), all_date_names())
@@ -2381,7 +2452,9 @@ class ChatService:
             # Vendors and node types are checked once the report is chosen (_filter_refusal)
             lookup = _lookup_filter(ent.report_candidates)  # a look-up report uses its own kind of ID
             # an ID NETIQ can search for is checked once the report is chosen too (_condition_filters)
-            search = len(ent.report_candidates) == 1 and any(c.operator == "SEARCH" for c in conds)
+            search = any(c.operator == "SEARCH" for c in conds) and (
+                len(ent.report_candidates) == 1  # or a node ID and "RAN or MW?" comes first
+                or (ent.node_ids and not ent.site_ids and default_report_selector.select_report(query).domain_choice))
             has_unimplemented_filters = bool(
                 (ent.site_ids and lookup != "site_ids" and not search)
                 or (ent.node_ids and lookup != "node_ids" and not search)
@@ -2424,7 +2497,8 @@ class ChatService:
                 requested_circle = ent.circles[0]
             if not requested_circle and session_state.last_circle and \
                     ent.requested_circle_scope != RequestedCircleScope.ALL and len(extracted_circles) < 2 \
-                    and not (agg and agg.by == ("circle",)) and not (request.filters or {}).get("circles"):
+                    and not (agg and agg.by == ("circle",)) and not (request.filters or {}).get("circles") \
+                    and (intent_res.followup_context.is_followup or not any(c.operator == "SEARCH" for c in conds)):  # an ID is of any circle
                 if _names_its_own_count(query, request.query):  # "Total count of Cabinet report": all circles
                     count_note += (f" This counts {'all circles' if '*' in permitted_circles else 'all your circles'}. For only "
                                    f"{circle_name(session_state.last_circle)}, add 'in {circle_name(session_state.last_circle)}'.")
@@ -2814,12 +2888,13 @@ class ChatService:
             data_as_of=source_ref.dataAsOf,
             mode=source_ref.mode,
             total_records=total_records,
+            has_next=page_result.pagination.hasNext,
         )
 
         failed = page_result.failed_circles
         where = _where(source_ref.circle, permitted_circles, asked_circles, failed)
         title = _txn_title(report_name, applied_filters)  # "Txn → UBR - Port Inventory" when one Txn type was asked
-        vendor = applied_filters.get("vendor") if isinstance(applied_filters.get("vendor"), str) else None
+        vendor = applied_filters.get("vendor")
         only = _only(applied_filters, column_filters)
         if report_id == "STITCHING_END_TO_END_SERVICE_REPORT" and isinstance(applied_filters.get("technology"), str):
             only = f" (only {applied_filters['technology']})" + only
@@ -2862,6 +2937,8 @@ class ChatService:
             answer += stitching_page.HOPS_NOTE + stitching_page.best_status_note(applied_filters.get("stitchingStatus"))
         if report_id == "STITCHING_END_TO_END_SERVICE_REPORT" and _WHY.search(report_question) and any(r.get("remarks") for r in rows):
             answer += " The Remarks column says why."
+        if rows and page_result.vendor_totals and None not in page_result.vendor_totals.values():
+            answer += " " + ", ".join(f"{v} {n:,}" for v, n in page_result.vendor_totals.items()) + "."
         answer += date_note + count_note + _missing(failed)
         if rows and any(f.get("date") for f in column_filters):
             note = ((load_report_definition(report_id) or {}).get("api") or {}).get("date_filter_note")
@@ -3792,7 +3869,7 @@ class ChatService:
         by_circle = bool(agg and "circle" in (*agg.by, *agg.versus)) or len(circles) > 1 or not circles and not every and len(mine) > 1
         counted = circles or (mine if by_circle or not every else [])
         ent = extract_entities_deterministic(asked.question).entities
-        if asked.elsewhere:
+        if asked.elsewhere and not asked.instead:
             return self._selector_reply(request, session_id, t0, "NO_MATCH", asked.elsewhere, report_id=asked.reports[0])
         names, calls = {}, []
         for rid in asked.reports:
@@ -3885,7 +3962,8 @@ class ChatService:
                 "Please check on the NETIQ screen, or ask the NETIQ team when it will be filled.", report_id=asked.reports[0])
         table = list(rows.values())
         columns = [ColumnMeta(field="circle", label="Circle"), *columns] if by_circle else _build_columns(table)
-        answer = " ".join(said) + (f" NETIQ has no figures on its {empty[0]} yet." if empty else "")
+        answer = " ".join([*([asked.elsewhere] if asked.elsewhere else []), *said]) + (
+            f" NETIQ has no figures on its {empty[0]} yet." if empty else "")
         if failed:
             answer += (f" NETIQ didn't answer for {_names(failed)}, so {'its' if len(failed) == 1 else 'their'} figures are missing. "
                        "Please ask again in a few minutes.")

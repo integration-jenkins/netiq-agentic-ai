@@ -9,10 +9,10 @@ from __future__ import annotations
 
 import re
 from dataclasses import dataclass, field, replace
-from typing import Any
+from typing import Any, Callable
 
 from app.llms.report_selector import STITCH_STATUS_LIST, UNSTITCHED
-from src.session.identity import circle_name
+from src.session.identity import circle_name, circles_in_text
 
 REPORT, SUMMARY, BOQ = "STITCHING_END_TO_END_SERVICE_REPORT", "STITCHING_SUMMARY", "STITCHING_BOQ"
 CIRCLES, TECH = "STITCHING_CIRCLE_STATS", "STITCHING_TECH_PLANE"
@@ -89,6 +89,36 @@ _MEDIA = (("MW", re.compile(r"\bmw\b|\bmicrowave\b", re.I)), ("UBR", re.compile(
 _OVER = re.compile(r"\b(?:over|via|through|using|on)\s+(?:the\s+)?(?=(?:mw|microwave|ubr|ftth|fib(?:er|re)|l2|l3|wireline)\b)", re.I)
 _CONFIDENCE_WISE = re.compile(r"\bconfidence\b.*\b(?:ranges?|distribution|spread|buckets?|histogram|bands?|breakdown|wise)\b", re.I)
 
+# How stitching works: parts of the logic ("the steps", "the flags"), and words only the logic has ("hop chain", "Default_AP")
+_LOGIC_PART = re.compile(
+    r"\b(?:steps?|logic|rules?|algorithm|layers?|inputs?|feeds?|examples?|formula|flags?|categor(?:y|ies)|score\s+(?:bands?|ranges?)|points?|"
+    r"conditions?|targets?|thresholds?|alert\s+limits?|improvements?|enhancements?|placeholders?|entity|who\s+changed|fix|improve|increase|raise|flow|samjha\w*|"
+    r"apis?|difference|explain|describe|used\s+for|(?:done|made)\s+by|owns?|owner)\b", re.I)
+_LOGIC_OF = re.compile(r"\bstit?ch|\bconfidence\s+score|\bai\s+audit\b", re.I)
+_LOGIC_TERM = re.compile(
+    r"^\s*(?:what\s+(?:if|happens)|agar)\b.*\b(?:vlans?|wireline|mw|ubr|ftth|ran\s+node|cascade|gateway)\b|"
+    r"\bparent\s+(?:tx|transmission|node|uniqueness|rule)|\bprobability\s+match|\bconnection\s+hierarchy\b|\bcloud\s+connection\b|\bip\s+cloud\b|\bdefault\s+lat\w*\b|"
+    r"\bfree\s+inventory\b|\binventory\s+mismatch\s+remark|\bscore\s+breakdown\b|\bconfidence\s+levels?\b|\bgives?\s+\d+\s+points?\b|"
+    r"^\s*(?:no|missing|blank|suspect|gateway|vlan|mw|ubr|ftth|l2|agw|tx|free|proximity)_\w+(?:\s+(?:flag|error))?\s*\??\s*$|\b[57]0\s*(?:%|percent)\s+threshold\b|\bhop\s+chains?\b|\bproximity\b|\bloop\s+(?:prevention|avoid)|\bhaversine\b|\bsame[\s-]service\b|"
+    r"\b(?:alternate|another)\s+ip\b|\bkey\s+id\b|\bcondition\s+[a1-4]\b|\bcase\s+[a-d]\b|\bgap\s+types?\b|\bfeedback\s+loop\b|"
+    r"\b(?:coloco|default|infered|inferred)[_\s](?:ap|agw|mw)\b|\bservice\s+type\b|\bvlan\s+(?:match(?:ing)?|group)\b|"
+    r"\b(?:internal|external)\s+links?\b|\binternal\s+(?:or|and|vs)\s+external\b|\b(?:6|10)\s*km\b|\bl[23]_(?:me|loc|port)_\w+.*\b(?:kya|kaha\w*|where|from|mean\w*|matlab)\b|"
+    r"\bremarks?\b.*\b(?:shown|when|mean\w*)\b|\bexamples?\b.*\bpaths?\b|\bmw\b.*\bubr\b.*\b(?:which\s+one|kaun\w*|choose|chosen|prefer\w*|priority)\b|"
+    r"\b(?:default|preferred|priority|chosen)\b.*\b(?:interfaces?|ports?)\b|\bports?\b.*\b(?:priority|preferred|chosen)\b|"
+    r"\bcore\s+node\b.*\b(?:plane|used|kaunsa)\b|\bplane\b.*\bcore\s+node\b|\b(?:which|what|kaunsa)\b.*\bplane\b.*\bcore\b|\bagw\b|\baccess\s+pop\b|"
+    r"\bwhat\s+does\s+stit?ching\s+do\b|\bplanes?\b.*\b(?:defined|classified)\b|\bvlans?\b.*\b(?:wireline|mw)\b.*\b(?:which\s+one|chosen|prefer\w*)\b|"
+    r"\bwireline\s+(?:vs|or|versus)\s+mw\b|\bmw\s+(?:vs|or|versus)\s+wireline\b|\bai\s+suggestions?\b.*\b(?:change|appl\w+|written|automatic\w*)\b|"
+    # an error or a flag by its name, with "cause", "meaning", "fix"; "services with NO_TX_NODE" are records
+    r"\b(?:no|missing|blank|suspect|gateway|vlan|mw|ubr|ftth|l2|agw|tx|free|proximity)_\w+.*\b(?:cause|reason|mean\w*|matlab|kya|kyu\w*|kyo\w*|kaise|why|fix|solve)\b|"
+    r"\b(?:cause|reason|meaning|why|fix|solve)\b.*\b(?:no|missing|blank|suspect|gateway|vlan|mw|ubr|ftth|l2|agw|tx|free|proximity)_\w+", re.I)
+_RECORDS_WANTED = re.compile(r"^\s*(?:show|list|give|get|export|download|fetch|display|find|count|pull|open)\b|\blist\b", re.I)
+_NEVER_LOGIC = re.compile(r"[\s-]wise\b|\b(?:sites?|services?|nodes?|records?|links?|paths?)\s+(?:with|where|having|whose)\b|\bflags?\s+(?:is|=|contains)\b", re.I)
+# "What score does stitched till L2 have": the score a status stands for, not the score of records
+_SCORE_OF_STATUS = re.compile(
+    r"^(?=.*\bscores?\b)(?=.*\b(?:(?:un)?stitched|partial|suggested|unresolved)\b)"
+    r"(?!.*\b(?:sites|services|nodes|hops|links|records|average|avg|mean|above|below|under|over|less|more|than|between|how\s+many)\b)", re.I)
+_PARTS_COUNTED = re.compile(r"\b(?:points?|steps?|layers?|conditions?|categor(?:y|ies)|phases?|types?\s+of)\b", re.I)
+
 # The map's panel: its three groups and their parts, as on the screen; then what else the same reply counts
 _GROUPS = (("RAN", "nodes", (("eNodeB", "enodebSites"), ("gNodeB", "gnodebSites"), ("SRAN", "sranSites"))),
            ("Transport", "nodes", (("Microwave", "mwNodes"), ("UBR", "ubrNodes"), ("Fiber", "ftthNodes"))),
@@ -128,6 +158,20 @@ NO_HISTORY = ("NETIQ keeps only its latest stitching result, so I can't show a t
 _NOT_BY_NODE = ("NETIQ counts stitched, partial and unresolved sites by technology, plane and circle, not by {0}, so I haven't given a "
                 "number that would ignore it. You can ask 'how many stitched 4G sites in Gujarat' or 'how many {0} in stitching in Gujarat'.")
 _NO_DATA = "NETIQ has no stitching data yet"
+
+
+def asks_logic(question: str, circles_of: Callable[[str], list[str]] = circles_in_text) -> bool:
+    """How stitching works ("the steps", "which port is chosen", "NO_TX_NODE cause"): the documents answer it. False for
+    NETIQ's numbers and records, and for one site or circle."""
+    no_planes = re.sub(r"\b[ucm]p\b(?=.*\bplanes?\b)", " ", question, flags=re.I)  # "MP" is a circle too
+    if _NEVER_LOGIC.search(question) or one_id(question) or circles_of(no_planes) or (_ASKS_COUNT.search(question) and not (
+            _PARTS_COUNTED.search(question) or _SCORE_OF_STATUS.search(question))):
+        return False
+    if _SCORE_OF_STATUS.search(question):
+        return True
+    if _LOGIC_OF.search(question) and _LOGIC_PART.search(question):
+        return True
+    return bool(_LOGIC_TERM.search(question)) and not _RECORDS_WANTED.search(question)
 
 
 def one_id(question: str) -> str | None:

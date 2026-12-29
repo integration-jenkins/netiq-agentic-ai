@@ -264,10 +264,14 @@ class OfflineKnowledgeStore:
                 name=str(self.cfg.get("collection", "netiq_manuals")),
                 metadata={"hnsw:space": "cosine", "embedding_model": self.model},
             )
-        # Upsert makes re-runs idempotent; IDs are content-addressed.
+        # IDs are content-addressed: a stored ID is the same passage, so only new ones are embedded. Passages that are no
+        # longer in the documents go last (a removed rule must not be quoted; a run that fails half-way loses nothing).
+        # A new embedding model needs --force.
+        stored = set(self.collection.get(include=[])["ids"])
+        new = [r for r in records if r[0] not in stored]
         batch_size = int(self.cfg.get("upsert_batch_size", 64))
-        for offset in range(0, len(records), batch_size):
-            batch = records[offset:offset + batch_size]
+        for offset in range(0, len(new), batch_size):
+            batch = new[offset:offset + batch_size]
             vectors = self._embed([r[1] for r in batch])
             self.collection.upsert(
                 ids=[r[0] for r in batch],
@@ -275,11 +279,13 @@ class OfflineKnowledgeStore:
                 metadatas=[r[2] for r in batch],
                 embeddings=vectors,
             )
+        if gone := list(stored - {r[0] for r in records}):
+            self.collection.delete(ids=gone)
         return {
             "status": "SUCCESS", "collection": self.collection.name,
             "embedding_model": self.model, "documents": len(self.source_paths),
             "pages": total_pages, "sections": total_sections,
-            "chunks_processed": len(records), "table_chunks": table_chunks, "vectors_stored": self.collection.count(),
+            "chunks_processed": len(records), "chunks_embedded": len(new), "chunks_removed": len(gone), "table_chunks": table_chunks, "vectors_stored": self.collection.count(),
             "persist_directory": str(self.db_dir),
         }
 

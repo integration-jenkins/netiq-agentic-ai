@@ -72,8 +72,10 @@ def retrieve(query: str, *, filters: dict[str, Any] | None = None, top_k: int | 
     passages = _rerank(query, passages, cfg.get("reranker") or {}, reranker_scorer, result)
 
     gate = cfg["validation"]
+    max_distance = max([gate["max_distance"], *(r["max_distance"] for r in gate.get("max_distance_for") or []
+                                                if re.search("|".join(r["when_question_matches"]), query, re.IGNORECASE))])
     result.status, passages = validate(passages, bm25_ok=bm25_ok, vector_ok=vector_ok,
-                                       max_distance=gate["max_distance"], bm25_min_score=gate["bm25_min_score"],
+                                       max_distance=max_distance, bm25_min_score=gate["bm25_min_score"],
                                        max_passage_distance=gate.get("max_passage_distance"))
     if result.status == RETRIEVAL_ERROR:
         return _finish(_error(result, "both_searches_failed"), t0)

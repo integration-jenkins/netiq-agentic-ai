@@ -10,10 +10,15 @@ limits:
     max_retries: 2
     max_response_bytes: 5242880 # 5 MB
     backoff_factor: 0.5
-  export: # NETIQ's own Excel file for the Excel button (POST /api/nodes/{reportType}/export), LIVE only
-    max_records: 5000 # local NETIQ: 3,842 records took 110 s; bigger answers get the chat's own file (first page + real total)
-    max_bytes: 52428800 # 50 MB
-    read_timeout_seconds: 240.0 # under the chat window's 300 s wait
+  export: # the Excel button, LIVE only: every record of the answer
+    max_records: 150000 # most records in one file (RAN sites of India: 112,075); for more, the user is asked to narrow the question
+    max_bytes: 104857600 # 100 MB, NETIQ's own file
+    read_timeout_seconds: 240.0 # NETIQ's own file (one call; local NETIQ: 3,842 records took 110 s)
+    # When NETIQ has no file for the answer or can't send it, the chat reads its pages and makes the file itself
+    page_size: 200 # local NETIQ: 5 to 20 s a page; NETIQ takes at most 1,000
+    parallel_pages: 3 # calls to NETIQ at the same time, for one file
+    page_timeout_seconds: 60.0
+    pages_seconds: 600 # all pages together; what came by then goes in the file, and its name says how many of how many
   circle:
     enforce_circle_scope: true
     allow_cross_circle_without_override: false

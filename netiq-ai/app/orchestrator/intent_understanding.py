@@ -26,6 +26,7 @@ from app.agents.intent_classifier import (
 )
 from app.agents.semantic_classifier import (
     SemanticClassifier,
+    SemanticErrorCategory,
     SemanticExtractionError,
 )
 from app.llms.report_selector import ReportSelector, vs_in_report_name
@@ -732,13 +733,21 @@ class IntentUnderstandingService:
 
         # Step 11-18: Normalize, Evidence-Aware Merge, Validate Invariants
         t_merge0 = time.perf_counter()
-        result, merge_conflicts = self._merge_and_build_result(
-            raw_q,
-            det=det,
-            stage=stage,
-            draft=draft,
-            context_hint=context_hint,
-        )
+        try:
+            result, merge_conflicts = self._merge_and_build_result(
+                raw_q,
+                det=det,
+                stage=stage,
+                draft=draft,
+                context_hint=context_hint,
+            )
+        except ValueError as err:  # pydantic's too: the model's reading breaks a rule, so it counts as no reading
+            log.warning("model_reading_rejected", extra={"correlation_id": correlation_id, "error_type": type(err).__name__})
+            return self._handle_semantic_failure(
+                raw_q, det=det, stage=stage, gaps=gaps, det_ms=det_ms, cls_ms=cls_ms, sem_ms=sem_ms, t_start=t_start,
+                err=SemanticExtractionError(category=SemanticErrorCategory.INVALID_SEMANTIC_REQUEST, message=type(err).__name__),
+                correlation_id=correlation_id,
+            )
         merge_ms = round((time.perf_counter() - t_merge0) * 1000, 2)
 
         diag = HybridUnderstandingDiagnostics(

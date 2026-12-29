@@ -202,7 +202,7 @@ class NetiqApiClient:
         return self._get(f"/v1/results/{result_id}", params=params, timeout=self.config.request_timeout)
 
     def generate_export(self, result_id: str) -> dict[str, Any]:
-        return self._post("/v1/export", {"resultId": result_id, "format": "XLSX"})
+        return self._post("/v1/export", {"resultId": result_id, "format": "XLSX"}, timeout=self.config.export_timeout)
 
     def download_export_bytes(self, file_id: str) -> bytes:
         cid = str(uuid.uuid4())

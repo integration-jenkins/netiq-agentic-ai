@@ -1,13 +1,17 @@
 """Export API routes for generating and downloading verified Excel reports."""
 
+import asyncio
 import logging
+from collections.abc import Iterator
+from typing import Any
 
 from fastapi import Header, HTTPException
 from fastapi.responses import FileResponse
 
 from src.adapters.netiq_http.client import NetIQHttpClient
 from src.schemas.export import ExportRequest, ExportResponse
-from src.tools.data_extraction.retrieval import saved_query
+from src.tools.data_extraction.retrieval import ReportRetrievalService, saved_query
+from src.settings.loader import load_limits_config
 from src.security.authentication import AuthManager, AuthenticationError
 from src.session.identity import session_user_context
 from src.session.result_store import (
@@ -17,6 +21,7 @@ from src.session.result_store import (
     default_result_store,
 )
 from src.tools.export.excel import (
+    ExportedFileRecord,
     ExportNotFoundError,
     ExportSecurityError,
     default_excel_export_service,
@@ -24,26 +29,49 @@ from src.tools.export.excel import (
 
 XLSX_MIME = "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"
 log = logging.getLogger(__name__)
-_netiq = NetIQHttpClient()
+_netiq = NetIQHttpClient(read_timeout=load_limits_config()["export"]["page_timeout_seconds"])
+
+
+def _has_more(result: VerifiedResult) -> bool:
+    """The answer showed only its first page: a plain LIVE report answer, not a comparison (no NETIQ total) or rows filtered
+    in Python ("only Nokia" on shown rows)."""
+    total = result.total_records
+    return (result.mode == "LIVE" and bool(result.report_id) and (total is not None and total > len(result.rows) or result.has_next)
+            and "followup_filter" not in result.applied_filters)
 
 
 async def _netiq_file(result: VerifiedResult, permitted_circles: list[str]) -> bytes | None:
-    """NETIQ's own file with every record, when the answer showed only its first page; None means use our own.
-
-    Only plain LIVE report answers: not comparisons (no NETIQ total), not rows filtered in Python
-    ("only Nokia" on shown rows), and not more records than the export limit.
-    """
-    total = result.total_records
-    if (result.mode != "LIVE" or not result.report_id or total is None or total <= len(result.rows)
-            or total > _netiq.export_max_records or "followup_filter" in result.applied_filters
-            or result.applied_filters.get("circles")):  # several circles joined: NETIQ's file would hold every circle
+    """NETIQ's own file with every record, when the answer showed only its first page; None means make our own."""
+    if not _has_more(result) or result.applied_filters.get("circles") or isinstance(result.applied_filters.get("vendor"), list):
+        # circles joined: NETIQ's file would hold every circle; vendors joined: it takes one
         return None
     query = saved_query(result.report_id, result.circle, result.applied_filters)
     try:
-        return await _netiq.export_report_file(query, permitted_circles)
-    except Exception as err:  # logged in tools.log; our own file (first page + the real total) is the fallback
+        return await _netiq.export_report_file(query, permitted_circles, total=result.total_records)
+    except Exception as err:  # logged in tools.log; our own file (every page read from NETIQ) is the fallback
         log.warning("netiq_export_fallback", extra={"result_id": result.result_id, "error": str(err)[:300]})
         return None
+
+
+async def _our_file(result: VerifiedResult, permitted_circles: list[str]) -> ExportedFileRecord:
+    """Our own Excel file: every record, read from NETIQ page by page while the file is written; else the rows shown."""
+    make, loop = default_excel_export_service.generate_excel, asyncio.get_running_loop()
+    if _has_more(result):
+        pages = ReportRetrievalService(http_client=_netiq).every_page(
+            saved_query(result.report_id, result.circle, result.applied_filters), permitted_circles)
+
+        async def next_page() -> list[dict[str, Any]] | None:
+            return await anext(pages, None)
+
+        def rows() -> Iterator[dict[str, Any]]:  # runs in the thread that writes the file
+            while (page := asyncio.run_coroutine_threadsafe(next_page(), loop).result()) is not None:
+                yield from page
+
+        try:
+            return await asyncio.to_thread(make, result, rows())
+        except Exception as err:  # noqa: BLE001 - the rows on the screen are the fallback
+            log.warning("excel_pages_fallback", extra={"result_id": result.result_id, "error": str(err)[:300]})
+    return await asyncio.to_thread(make, result)
 
 
 async def export_report(
@@ -72,12 +100,17 @@ async def export_report(
     except ResultAccessDeniedError as err:
         raise HTTPException(status_code=403, detail=str(err))
 
+    most = _netiq.export_limits["max_records"]
+    if _has_more(result) and result.total_records > most:
+        raise HTTPException(status_code=413, detail=(
+            f"This answer has {result.total_records:,} records and one Excel file here takes up to {most:,}. "
+            "Ask for one circle or one vendor, then export again."))
     content = await _netiq_file(result, user.permitted_circles)
     try:
         if content is not None:
             rec = default_excel_export_service.save_file(result, content, row_count=result.total_records)
         else:
-            rec = default_excel_export_service.generate_excel(result)
+            rec = await _our_file(result, user.permitted_circles)
     except ExportSecurityError as err:
         raise HTTPException(status_code=403, detail=str(err))
     except Exception as err:

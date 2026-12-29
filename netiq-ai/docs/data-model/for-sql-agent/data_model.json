@@ -1,7 +1,7 @@
 {
  "source": "Team mapping NETIQ_RAN_MW_FTTH_Wireline_Mappings (23 Nov 2026); report sources, view base tables and query rules from the updated NETIQ Java code (received 23 Nov 2026, last commit 20 Nov 2026)",
  "object_counts": {
-  "Table": 62,
+  "Table": 63,
   "View": 41,
   "Materialized view": 36
  },
@@ -2190,7 +2190,7 @@
    "primary_key": [
     "ID"
    ],
-   "columns": 39,
+   "columns": 40,
    "links_out": [],
    "links_in": [],
    "used_by_reports": [],
@@ -2199,6 +2199,24 @@
    "in_deployed_schema": true,
    "access": "Allow",
    "access_reason": "Core data."
+  },
+  {
+   "name": "STITCHING_LINEAR_DATA",
+   "type": "Table",
+   "area": "Stitching",
+   "entities": [],
+   "primary_key": [
+    "ID"
+   ],
+   "columns": 37,
+   "links_out": [],
+   "links_in": [],
+   "used_by_reports": [],
+   "sql_source": null,
+   "built_from": [],
+   "in_deployed_schema": true,
+   "access": "Allow",
+   "access_reason": "Stitching errors, paths and suggestions (approved 29 Dec 2026, read only)."
   },
   {
    "name": "TMP_NMS_LIST",
@@ -2998,7 +3016,7 @@
     "StitchingReportView"
    ],
    "primary_key": [],
-   "columns": 39,
+   "columns": 38,
    "links_out": [],
    "links_in": [],
    "used_by_reports": [

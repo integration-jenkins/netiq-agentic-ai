@@ -2,8 +2,8 @@
 
 The chat table holds only the first page, so an Excel file built from it would hold only those rows. When NETIQ has
 more, it builds the full file itself, for the same report, circle and filters as the answer. Only that one export
-call is allowed: never the export job (it writes a job and a file on NETIQ) or the scheduler. Anything that doesn't
-qualify, or a NETIQ export that fails, gets our own file, which then states the real total.
+call is allowed: never the export job (it writes a job and a file on NETIQ) or the scheduler. When NETIQ has no file for
+the answer or can't send it, the chat reads every page and makes the file itself (test_export_every_record.py).
 """
 import io
 import json
@@ -112,8 +112,6 @@ async def test_an_answer_joined_from_several_circles_never_gets_netiqs_every_cir
     {"total_records": 2},                                                    # the table already has every record
     {"total_records": None},                                                 # comparison tables: no NETIQ total
     {"applied_filters": {"circle": "BR", "followup_filter": "BR_ENB_1"}},    # filtered in Python, not by NETIQ
-    {"total_records": 10_000_000},                                           # bigger than the export limit
-    {"report_id": "MW_UBR_NODE_VALIDATION"},                                 # an audit report, not a node report
 ])
 def test_other_answers_get_our_own_file_and_netiq_is_not_called(session, netiq, answer):
     meta, content = _export(session, _answer(**answer))
@@ -128,7 +126,8 @@ def test_other_answers_get_our_own_file_and_netiq_is_not_called(session, netiq, 
 def test_a_failed_netiq_export_gives_our_file_and_says_it_is_not_everything(session, netiq, reply):
     netiq["reply"] = reply
     meta, content = _export(session, _answer())
-    assert len(netiq["calls"]) == 1 and content != NETIQ_FILE and meta["rowCount"] == 2
+    assert [path for _, path, _ in netiq["calls"]].count("/api/nodes/node-report/export") == 1  # a long call: one try
+    assert content != NETIQ_FILE and meta["rowCount"] == 2  # its pages failed too
     assert "first 2 of 3,842" in _metadata(content)["Note"]
 
 

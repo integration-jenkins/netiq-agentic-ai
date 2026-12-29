@@ -2,7 +2,7 @@
 
 ## Approved source boundary
 
-The vector pipeline reads **only** the two markdown files listed under `models.knowledge_index.documents` in `configs/models.yaml`: `NETIQ_Solution_Document_Knowledge_Base.md` and `NETIQ_User_Manual_Knowledge_Base.md` (the knowledge-base versions of the NETIQ Solution Document and User Manual). It does not crawl the rest of `data/knowledge`, `knowledge_base/`, or other folders. All factual knowledge answers are retrieved from this markdown-backed index; the legacy fixed-Q&A JSON matcher has been removed. Each chunk records its source filename, section number and title, section path, chunk number, document title, and relative source path. Markdown has no pages, so no page number is stored and answers cite the section (for example `§9.10.6.4`).
+The vector pipeline reads **only** the markdown files listed under `models.knowledge_index.documents` in `configs/models.yaml`: `NETIQ_Solution_Document_Knowledge_Base.md` and `NETIQ_User_Manual_Knowledge_Base.md` (the knowledge-base versions of the NETIQ Solution Document and User Manual), `NETIQ_MW_UBR_Reports_Guide_Knowledge_Base.md` (the MW / UBR reports) and `NETIQ_Service_Stitching_Knowledge_Base.md` (the whole service stitching logic of 21 December 2026). The stitching rules are kept in that one file only, so an old rule can't be found next to a new one. It does not crawl the rest of `data/knowledge`, `knowledge_base/`, or other folders. All factual knowledge answers are retrieved from this markdown-backed index; the legacy fixed-Q&A JSON matcher has been removed. Each chunk records its source filename, section number and title, section path, chunk number, document title, and relative source path. Markdown has no pages, so no page number is stored and answers cite the section (for example `§9.10.6.4`).
 
 ## Architecture
 
@@ -40,11 +40,11 @@ Recreate the collection from scratch:
 .\venv\Scripts\python.exe -m scripts.ingest_knowledge --force
 ```
 
-The normal run is idempotent: chunk IDs are content-addressed and re-ingestion upserts them. If a knowledge file changes, old chunks from that file may remain; use `--force` to guarantee a clean rebuild.
+The normal run is enough after a knowledge file changes. It adds only the new and changed chunks and removes the ones that are no longer in the files, so it is much quicker than a full rebuild on a server without a graphics card. Restart the backend afterwards. `--force` builds everything again and is needed only when the embedding model changes.
 
 ## Configuration
 
-Edit `configs/models.yaml` → `models.knowledge_index` for the two approved filenames, chunking, batching, collection, persistence path, and retrieval top-k, and the maximum accepted cosine distance (lower is a closer match). Change the embedding model only through `models.registry.embedding.tag` and keep that same model installed locally. If the embedding model changes, rebuild the index with `--force` because vector dimensions/semantics may differ.
+Edit `configs/models.yaml` → `models.knowledge_index` for the approved filenames, chunking, batching, collection, persistence path, and retrieval top-k, and the maximum accepted cosine distance (lower is a closer match). Change the embedding model only through `models.registry.embedding.tag` and keep that same model installed locally. If the embedding model changes, rebuild the index with `--force` because vector dimensions/semantics may differ.
 
 ## Runtime
 

@@ -60,6 +60,8 @@ _EXTRA_WORDS: dict[str, tuple[str, ...]] = {
     "RAN_CELL_4G": ("enodeb", "enodeb cell"),  # 4G cells sit on eNodeBs, 5G cells on gNodeBs, 2G cells on BTS
     "RAN_CELL_5G": ("gnodeb",),
     "RAN_CELL_2G": ("bts",),
+    "DASH_DELETED_NMS": ("removed nms",),  # NETIQ says "Removed Sites" but "Deleted NMS"
+    "DASH_REMOVED_LINKS": ("removed mw link", "removed ubr link", "removed txn link"),
     "RAN_GHOST_NODE": ("orphan node",),  # the RAN dashboard's "Orphan Nodes" are ghost nodes
     "RAN_IP_INVENTORY": ("gateway", "subnet", "transport", "interface ip"),
     "STITCHING_END_TO_END_SERVICE_REPORT": ("path", "n3", "user plane", "hub", "stitching issue", "e2e", "control plane",
@@ -125,6 +127,56 @@ _EXTRA_WORDS: dict[str, tuple[str, ...]] = {
 _ONLY = re.compile(r"^\s*(?:(?:show|give)\s+(?:me\s+)?)?(?:only|just|sirf|bas)\s+(?:show\s+(?:me\s+)?)?", re.IGNORECASE)
 _TECH_OR_VENDOR = re.compile(r"\b(?:2g|3g|4g|5g|mw|ubr|ftth|nokia|ericsson|huawei|zte|samsung)\b", re.IGNORECASE)
 _AT_SITE = re.compile(r"\b(?:at|on|of|for|from|in)\s+(?:the\s+)?site(?:\s+id)?\s+(?=[\w.-]*\d)[\w.-]{5,}", re.IGNORECASE)
+# NETIQ's Decommission Ledger: everything ever deleted from the network, one list per kind of record. "Removed" is not its
+# word: that is the dashboard's list of what is gone since the last import. Nor is "deleted" next to "dashboard".
+_DECOMMISSIONED = re.compile(r"\bdecom(?:m?is+ion\w*)?\b|\bretired\b", re.IGNORECASE)
+_DELETED = re.compile(r"\b(?:deleted|deletion|delete\s+(?:ho|hu\w*|kiy\w*))\b", re.IGNORECASE)
+_NOT_THE_LEDGER = re.compile(r"\b(?:dashboards?|cards?|tiles?|kpis?)\b|\b(?:not|non|never)[\s-]+(?:(?:yet|been|marked|as)\s+)*(?:decom|delet)",
+                             re.IGNORECASE)
+_LEDGER_LISTS = {"NMS": r"nms|ems", "SITES": r"sites?", "NODES": r"nodes?|enodebs?|gnodebs?|nodebs?|bts|sran\w*", "CELLS": r"cells?",
+                 "HARDWARE": r"hardware|hw|boards?|modules?|equipments?"}
+_NOT_IN_LEDGER = re.compile(r"\b(?:links?|hops?|cabinets?|transceivers?|sfps?|ports?|rr?us?|vlans?)\b", re.IGNORECASE)
+_LEDGER_SIDES = {"RAN": r"ran|[2-5]g|lte|enodebs?|gnodebs?|nodebs?|bts|sran\w*|cells?", "TXN": r"mw|ubr|txn|tnx|transmission|transport|microwave"}
+# Words that name a place or a column, not the records asked for: "nodes at site AB1234", "only Site ID of the nodes"
+_LEDGER_NOT_A_LIST = re.compile(r"\b(?:at|on|of|for|from|in|under)\s+(?:the\s+)?(?:site|node|cell)(?:\s+id)?\s+(?=[\w.-]*\d)[\w.-]{4,}"
+                                r"|\b(?:site|node|cell|nms|ems|board)\s+(?:ids?|names?|types?|ip|category)\b", re.IGNORECASE)
+
+
+def asks_ledger(question: str) -> bool:
+    """"Decommissioned RAN sites", "deleted nodes in Bihar": about what was deleted from the network, kept in NETIQ's ledger."""
+    if _NOT_THE_LEDGER.search(question):
+        return False
+    return bool(_DECOMMISSIONED.search(question)) or bool(_DELETED.search(question)) and not (
+        _NOT_IN_LEDGER.search(question) and not _ledger_kinds(question))  # "deleted MW links": the dashboard has those
+
+
+def _ledger_kinds(question: str) -> list[str]:
+    said = _LEDGER_NOT_A_LIST.sub(" ", question)
+    found = [[k for k, words in _LEDGER_LISTS.items() if re.search(rf"\b(?:{words})\b", q, re.IGNORECASE)] for q in (said, question)]
+    return found[0] or found[1]
+
+
+def ledger_lacks(question: str) -> bool:
+    """Decommissioned links, cabinets...: the chat has no ledger list of them."""
+    return asks_ledger(question) and bool(_NOT_IN_LEDGER.search(question)) and not _ledger_kinds(question)
+
+
+def _ledger_list(question: str, catalog: dict[str, Any]) -> ReportSelectionResult:
+    """The ledger list a question asks for, or which ones to choose from."""
+    if ledger_lacks(question):
+        return ReportSelectionResult(status="NO_MATCH", explanation="The Decommission Ledger lists have no such records.")
+    kinds = _ledger_kinds(question)
+    sides = [s for s, words in _LEDGER_SIDES.items() if re.search(rf"\b(?:{words})\b", question, re.IGNORECASE)] or [*_LEDGER_SIDES]
+    lists = [r for s in sides for k in kinds or _LEDGER_LISTS if (r := f"LEDGER_{s}_{k}") in catalog]
+    if len(lists) != 1:
+        return ReportSelectionResult(status="AMBIGUOUS", candidate_ids=lists, domain_choice=len(kinds) == 1 and len(lists) == 2,
+                                     explanation=f"The Decommission Ledger has several lists for this: {lists}.")
+    rep = catalog[lists[0]]
+    return ReportSelectionResult(status="MATCH", report_id=lists[0], report_name=rep.get("name"), domain=rep.get("domain"), confidence=1.0,
+                                 candidate_ids=lists, supported_filters=["circle"],
+                                 explanation="The question asks for what was deleted from the network: NETIQ's Decommission Ledger.")
+
+
 _DEFAULT_DOMAIN_WORD = "ran"  # a question that names no domain means RAN, so "ran" missing from it is no penalty
 # ...except for data both RAN and MW/UBR hold: then the question that names neither domain asks "RAN, MW/UBR or both?"
 _RAN_AND_MW = {
@@ -298,6 +350,8 @@ class ReportSelector:
             if found.status != "NO_MATCH":
                 return found
 
+        if asks_ledger(query) and "LEDGER_RAN_SITES" in catalog:
+            return _ledger_list(query, catalog)
         q = query.lower()
         wants_summary = bool(_SUMMARY_WORDS.search(q))
         # "why are sites unresolved in Bihar" is the list, whose Remarks say why; without a circle it is a question for the documents

@@ -50,17 +50,29 @@ knowledge:
           - '\bautomatically\s+(correct|fix|change|modify|update|apply|configure|push)\w*'
           - '\b(correct|fix|change|modify|apply|configure)\w*\b[^.?]{0,60}\b(automatically|on\s+the\s+(live\s+)?network|in\s+the\s+(nms|oss|network))\b'
       # "What are all the steps of the stitching logic?": each step has a section of its own, and the search brought
-      # only the last ones. 9.10 has the five steps in brief (24 Dec).
-      - source_file: NETIQ_Solution_Document_Knowledge_Base.md
-        section: "9.10"
+      # only the last ones. 1.2 has the five steps in brief (24 Dec).
+      - source_file: NETIQ_Service_Stitching_Knowledge_Base.md
+        section: "1.2"
         when_question_matches:
           - '\bstit?ching\b[^.?]{0,60}\b(steps?|logic|algorithm|process|flow|works?)\b'
           - '\b(steps?|logic|algorithm|process|flow|how)\b[^.?]{0,60}\bstit?ching\b'
       # "When is a service called Partial?" was answered with the Smart Filter's "below 80%"; the score ranges are here
-      - source_file: NETIQ_Solution_Document_Knowledge_Base.md
-        section: "9.10.17"
+      - source_file: NETIQ_Service_Stitching_Knowledge_Base.md
+        section: "12.2"
         when_question_matches:
           - '^(?=.*\b(partial|unresolved|suggested|unstitched|stitched|confidence|stit?ching)\b)(?=.*\b(services?|sites?|paths?|status(es)?|scores?|stit?ching)\b)(?=.*\b(when|means?|meaning|called|calculat\w+|ranges?|scores?|differen\w+|decide\w*|criteria|status(es)?)\b)'
+      # "How does NETIQ associate the Core node?" brought only general texts about NETIQ (28 Dec)
+      - source_file: NETIQ_Service_Stitching_Knowledge_Base.md
+        section: "6.1"
+        when_question_matches:
+          - '^(?=.*\bcore\s+(node|site)s?\b)(?=.*\b(how|kaise|associat\w+|find|found|connect\w*|chosen|select\w*)\b)'
+      # "MW aur UBR dono ho to kaunsa choose hoga": the order in which the transmission node is searched (29 Dec)
+      - source_file: NETIQ_Service_Stitching_Knowledge_Base.md
+        section: "3.1"
+        when_question_matches:
+          - '\b(mw|ubr|ftth|wireline)\b.*\b(mw|ubr|ftth|wireline)\b.*\b(kaun\w*|choose|chosen|prefer\w*|priority|first|pehle|dono|both)\b'
+          - '\b(both|kaun\w*|first|prefer\w*|priority)\b.*\b(mw|ubr|ftth|wireline)\b.*\b(mw|ubr|ftth|wireline)\b'
+          - '\b(mw|ubr|ftth)\b[^.?]{0,20}\b(nahi|nahin|na)\b'
     validation:
       # Cosine distance of the closest passage; above it the answer is NOT_FOUND. Not a confidence score.
       # Chosen 1 Dec on 721 answerable + 57 unanswerable questions: 0.42 keeps 95.1% of real questions
@@ -71,6 +83,22 @@ knowledge:
       # held the answer. 4 Dec, 118 golden questions: right passage in the top 5 went from 70% to 85%
       # (no gain above 0.60). Unanswerable questions are still decided by max_distance alone.
       max_passage_distance: 0.60
+      # A question in the words of the stitching logic is about NETIQ for sure, so its closest passage may be further
+      # away: "Same-Service / Alternate IP validation (Case D)?" was refused although its section was found first
+      # (28 Dec). None of the 50 unanswerable questions has one of these words; the AI model still refuses what the
+      # passages don't answer.
+      max_distance_for:
+        - max_distance: 0.60
+          when_question_matches:
+            - '\bstit?ch|\bunstit?ch'
+            - '\b(proximity|haversine|feedback\s+loop|gap\s+types?|free\s+inventory|score\s+breakdown|confidence\s+(score|level)s?)\b'
+            - '\b(agw|access\s+pop|pop\s+site|probability\s+match\w*|parent\s+(rule|uniqueness|node)|connection\s+hierarchy|hop\s+chain|ran\s+cascade|ip\s+cloud|unpredicted\s+cloud|key\s+id|txn\s+link\s+id|pcm\s+path|last\s+mile|match\s+basis)\b'
+            - '\b(coloco|default|infered|inferred)_(ap|agw|mw)\b'
+            - '\b(missing|blank|no|suspect|free|vlan|gateway|tx|mw|ubr|ftth|l2|agw|proximity)_[a-z0-9_]+\b'
+            - '\bl2\b[^.?]{0,12}\bl3\b|\b(gateway|gw|alternate|wan)\s+ip\b|\bvlan\s+(match|group)\b'
+            - '\b(xpic|s1-?u|s1-?mme|n2|n3|oam|iub|mub|abis|svlan|l2|l3|service\s+(entity|key|type)|tier\s+t5|csr|cen)\b'
+            - '\b(6|10)\s*km\b|\bmw\b.*\bubr\b.*\b(which|kaun\w*|choose|chosen|prefer\w*)\b'
+            - '\bcondition\s+[a1-4]\b|\bcase\s+[a-d]\b|\bai\s+audit\s+engine\b|\bcircuit\s+labels?\b'
       bm25_min_score: 0.0     # used only when vector search is down
     degraded_modes:
       allow_bm25_only: true   # vector search down -> keyword search alone
@@ -79,3 +107,5 @@ knowledge:
     document_aliases:
       "user manual": NETIQ_User_Manual_Knowledge_Base.md
       "solution document": NETIQ_Solution_Document_Knowledge_Base.md
+      "stitching knowledge base": NETIQ_Service_Stitching_Knowledge_Base.md
+      "stitching document": NETIQ_Service_Stitching_Knowledge_Base.md

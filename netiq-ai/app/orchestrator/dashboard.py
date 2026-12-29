@@ -11,6 +11,7 @@ from collections.abc import Callable
 from dataclasses import dataclass
 from typing import Any
 
+from app.llms.report_selector import asks_ledger
 from app.orchestrator.screen_columns import card_columns
 
 RAN, TXN = "RAN_DASHBOARD", "MW_TXN_DASHBOARD"
@@ -134,7 +135,8 @@ class Asked:
     question: str  # the words the figures are picked by
     technology: str | None = None  # "MW" or "UBR": one type of the Txn dashboard
     guessed: bool = False  # the question names neither RAN nor Txn
-    elsewhere: str | None = None  # a card the asked dashboard doesn't have: what to say instead
+    elsewhere: str | None = None  # a card the asked dashboard doesn't have: what to say about it
+    instead: bool = False  # and the other dashboard's figures answer the question
     gaps: tuple[str, ...] = ()  # the split of "Missing Hardware" (keys of GAPS), which NETIQ counts one by one
 
 
@@ -167,8 +169,13 @@ def read_dashboard(question: str, *, by_circle: bool = False, names_circle: bool
         only = "RAN" if set(more) <= _RAN_ONLY else "Txn" if set(more) <= _TXN_ONLY else None
         reports = (RAN,) if only == "RAN" else (TXN,) if only == "Txn" else (RAN, TXN) if ran and txn else (TXN,) if txn else (RAN,)
         wrong = only == "RAN" and txn and not ran or only == "Txn" and ran and not txn
-        return Asked(reports, question, txn_type(question), not (ran or txn or only), None if not wrong else (
-            f"NETIQ shows {more[0]} on its {only} dashboard only. Ask '{more[0]} count on {only} dashboard' to see it."))
+        if not wrong:
+            return Asked(reports, question, txn_type(question), not (ran or txn or only))
+        if only == "Txn" and re.search(r"\b[245]g\b", question, re.IGNORECASE):  # its figures aren't split by 2G, 4G and 5G
+            return Asked(reports, question, elsewhere=f"NETIQ shows {more[0]} on its Txn dashboard only. Ask '{more[0]} count on Txn "
+                                                      "dashboard' to see it.")
+        there = (_TXN_WORD if only == "RAN" else re.compile(r"\bran\b", re.IGNORECASE)).sub(only, question)
+        return Asked(reports, there, elsewhere=f"NETIQ shows {more[0]} on its {only} dashboard only, so these are the {only} figures.", instead=True)
     if _ANOTHER.search(question) or not counts and (_LIST.search(question) or _ABOUT.search(question) and not names_circle):
         return None
     if by_circle and not _COUNTS.search(question) and not card:  # "circle wise total NMS" loses its "total" on the way here
@@ -266,7 +273,7 @@ _THING_DONE = re.compile(rf"\b({_THINGS})\s+(?:(?:that|which|have|has|had|been|w
 _THING_DO = re.compile(rf"\b({_THINGS})\s+(updates?|remove|delete|add)\b", re.IGNORECASE)
 _COUNT_OF_DO = re.compile(r"\b((?:counts?|totals?|numbers?|list|records?|how\s+many|kitn[aei]|which|show(?:\s+me)?|give\s+me)\s+(?:of\s+)?(?:(?:all|the)\s+)*)"
                           rf"(update|remove|delete|add)(?=\s+{_THINGS})", re.IGNORECASE)
-_GONE = re.compile(rf"\b(?:removed|deleted)(\s+{_THINGS})", re.IGNORECASE)  # NETIQ says "Removed Sites" but "Deleted NMS"
+_GONE = re.compile(rf"\bdeleted(\s+{_THINGS})", re.IGNORECASE)
 _UPDATE_COUNT = re.compile(rf"^(\W*)update(?=\s+{_THINGS}\s+(?:counts?|totals?)\b)", re.IGNORECASE)
 _KIND_WORDS = r"updat(?:e[sd]?|ion)|modified|remov(?:ed?|al)|delet(?:ed?|ion)|add(?:ed)?|new(?:ly)?|total"
 _PLAIN_WORDS = re.compile(rf"(?:{_KIND_WORDS}|sites?|nodes?|cells?|links?|nms|hardware|hw|ran|mw|ubr|txn|tnx|[245]g|dashboards?|recently|"
@@ -292,7 +299,8 @@ def in_netiqs_words(question: str, rest: str) -> str:
     if _COUNTS.search(question):
         said = _THING_DO.sub(lambda m: f"{done(m[2])} {m[1]}", said)
     said = _UPDATE_COUNT.sub(r"\1updated", _COUNT_OF_DO.sub(lambda m: m[1] + done(m[2]), said))
-    said = _GONE.sub(lambda m: ("deleted" if m[1].lower().endswith("nms") else "removed") + m[1], said)
+    if not asks_ledger(said):  # "deleted sites" alone are the Decommission Ledger's; on the dashboard they are "Removed Sites"
+        said = _GONE.sub(r"removed\1", said)
     return re.sub(r"\b(new|updated|removed|deleted)\s+\1\b", r"\1", said, flags=re.IGNORECASE)  # "new sites have been added"
 
 
@@ -376,6 +384,8 @@ def _more_cards(question: str) -> list[str]:
     if "Node Distribution" in found or "Cell Distribution" in found:
         if _OTHER_SPLIT.search(question):
             found = [c for c in found if c not in ("Node Distribution", "Cell Distribution")]
+    if only_txn:  # its dashboard has a node chart of its own, by vendor
+        found = list(dict.fromkeys("Vendor Wise Nodes" if c == "Node Distribution" else c for c in found))
     if not found and not only_txn and _ISSUES.search(question) and _COUNTS.search(question):
         found = ["Audit Insights"]
     return [c for c in found if c != "Node IP Version" or "Network IP Audit" not in found]
@@ -578,8 +588,9 @@ def _pick_more(tiles: list[dict[str, Any]], more: list[str], question: str, by_c
         return named or [*(whole if not by_circle else whole[:1]), *rest]
     if more == ["AI Inference"]:
         said |= {"ai"}
-        if only := re.search(r"\b(node|cell)s?\s+only\b", question, re.IGNORECASE):
-            return [t for t in inside if {only[1].lower(), "only"} <= t["words"]]
+        if only := re.search(r"\b(total\s+)?(node|cell)s?\s+only\b", question, re.IGNORECASE):  # "total cell only": NETIQ's tile
+            kinds = [{only[2].lower(), "only"}, *([{only[2].lower(), "total"}] if only[1] else [])]  # "Cell Only", or the total alone
+            return [t for t in inside if any(k <= t["words"] for k in kinds)]
         if total := re.search(r"\btotal\s+(?:number\s+of\s+)?(site|node|cell)s?\b", question, re.IGNORECASE):  # not "total AI inferred sites"
             return [t for t in inside if {total[1].lower(), "total"} <= t["words"]]
         tabs = {w for w in ("site", "node", "cell") if w in said}  # NETIQ's Site, Node and Cell tabs

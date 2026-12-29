@@ -40,6 +40,7 @@ class VerifiedResult:
     data_as_of: str | None
     mode: str
     total_records: int | None = None  # NETIQ's total for the question; rows may be only the first page
+    has_next: bool = False  # NETIQ has a next page (some reports send no total: then total_records is only the rows shown)
     created_at: float = field(default_factory=time.time)
 
 
@@ -105,6 +106,7 @@ class ResultStore:
         mode: str,
         result_id: str | None = None,
         total_records: int | None = None,
+        has_next: bool = False,
     ) -> VerifiedResult:
         rid = result_id or f"res-{uuid.uuid4().hex[:12]}"
         record = VerifiedResult(
@@ -122,6 +124,7 @@ class ResultStore:
             data_as_of=data_as_of,
             mode=mode,
             total_records=total_records,
+            has_next=has_next,
         )
         with self._lock:
             self._purge_expired()

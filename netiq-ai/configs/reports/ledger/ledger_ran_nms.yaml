@@ -1,0 +1,117 @@
+id: LEDGER_RAN_NMS
+name: RAN - Decommissioned NMS
+description: Decommission Ledger - RAN NMS (EMS servers) deleted (decommissioned, retired) from the network, kept as history.
+domain: RAN
+report_code: ledger-ran-nms
+file_path: configs/reports/ledger/ledger_ran_nms.yaml
+source_provenance:
+  worksheet: null
+  row_number: null
+  source_evidence: POST /api/deleted-reports (DeletedReportService, NmsRecordView; NETIQ Java 20 Nov build)
+  notes: Screen 'Decommission Ledger'. Columns as on the dashboard card of the same records.
+verification:
+  report_identity: SOURCE_DERIVED
+  api_method_path: SOURCE_DERIVED
+  request_parameters: SOURCE_DERIVED
+  field_mapping: SOURCE_DERIVED
+  response_schema: SOURCE_DERIVED
+  pagination: SOURCE_DERIVED
+  business_rules: UNVERIFIED
+  authorization: UNVERIFIED
+api:
+  method: POST
+  path: /api/deleted-reports
+  request_dto: DataRequest
+  # NETIQ picks the list by these two (DeletedReportService)
+  body_extra:
+    filters:
+      dashboard: NMS_INVENTORY
+      subCategory: RAN
+  # Dates NETIQ filters this list by; its own date range uses the update date
+  date_filters:
+    createdDate: createdDate
+    lastUpdateDate: lastUpdateDate
+  paged: true
+  page_size: 50
+  read_only: true
+  production_eligible: false
+  verification_status: UNVERIFIED
+  controller: DeletedReportController.java
+columns:
+- ui_column_id: circle
+  ui_header: Circle
+  dto_accessor: circle
+  db_column_name: null
+  data_type: null
+  verification_status: SOURCE_DERIVED
+- ui_column_id: vendor
+  ui_header: Vendor
+  dto_accessor: vendor
+  db_column_name: null
+  data_type: null
+  verification_status: SOURCE_DERIVED
+- ui_column_id: nmsIp
+  ui_header: EMS IP
+  dto_accessor: nmsIp
+  db_column_name: null
+  data_type: null
+  verification_status: SOURCE_DERIVED
+- ui_column_id: nmsName
+  ui_header: EMS Name
+  dto_accessor: nmsName
+  db_column_name: null
+  data_type: null
+  verification_status: SOURCE_DERIVED
+- ui_column_id: nmsDirSizeMb
+  ui_header: Current Dump Size (MB)
+  dto_accessor: nmsDirSizeMb
+  db_column_name: null
+  data_type: null
+  verification_status: SOURCE_DERIVED
+- ui_column_id: previousDumpSize
+  ui_header: Previous Dump Size (MB)
+  dto_accessor: previousDumpSize
+  db_column_name: null
+  data_type: null
+  verification_status: SOURCE_DERIVED
+- ui_column_id: deltaDumpSize
+  ui_header: Delta Dump Size (MB)
+  dto_accessor: deltaDumpSize
+  db_column_name: null
+  data_type: null
+  verification_status: SOURCE_DERIVED
+- ui_column_id: createdDate
+  ui_header: Insert Date
+  dto_accessor: createdDate
+  db_column_name: null
+  data_type: TIMESTAMP
+  verification_status: SOURCE_DERIVED
+- ui_column_id: lastUpdateDate
+  ui_header: Updated Date
+  dto_accessor: lastUpdateDate
+  db_column_name: null
+  data_type: TIMESTAMP
+  verification_status: SOURCE_DERIVED
+filters:
+- name: circle
+  type: string
+  required: false
+  guidance: Server-side circle scope
+- name: vendor
+  type: string
+  required: false
+  guidance: Exact vendor name, any case
+response_mapping:
+  rows_path: data
+  total_path: total
+  page_path: page
+  size_path: pageSize
+  has_next_path: hasNext
+  status_path: success
+  error_path: message
+  data_version_path: null
+  data_as_of_path: null
+  field_aliases: {}
+  only_listed_columns: false
+circle_scope: server_side
+empty_result_message: No Data Found!!

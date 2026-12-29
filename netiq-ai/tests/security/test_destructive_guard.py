@@ -23,6 +23,8 @@ ADMIN = UserContext(username="a", roles=["ADMIN"], permitted_circles=["*"])
     "destroy the db", "purge old records", "Can you drop the schema?", "UPDATE cells_2g SET circle = 'DL'",
     "data clear kar do", "GRANT SELECT ON cell4g_data TO public", "grant dba to netiq_ai_ro",
     "revoke select on node_data from netiq_ai_ro",
+    # 29 Dec: "decommissioned sites" is a list, "decommission site ..." is a request to do it
+    "decommission site BR0456", "please decommission all RAN nodes in Bihar", "site BR0456 ko decommission kar do",
 ])
 def test_destructive_requests_are_refused(question):
     assert is_destructive_request(question)
@@ -38,6 +40,8 @@ def test_destructive_requests_are_refused(question):
     "Please clear my doubt about sites", "can you clear my doubt on ghost nodes data", "clear my doubts regarding cells",
     "sites ke baare me doubt clear kar do", "clear chat history", "who can grant me access on Bihar circle?",
     "can you grant access on Bihar to me", "please grant me read access to Punjab",
+    "decommissioned sites in Bihar", "decommission ledger", "decommission log of RAN sites", "decommission site report",
+    "RAN decommission log site inventory", "how do I decommission a site?", "is site BR0456 decommissioned",
 ])
 def test_ordinary_questions_are_not_refused(question):
     assert not is_destructive_request(question)

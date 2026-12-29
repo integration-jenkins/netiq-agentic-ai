@@ -25,7 +25,7 @@ from __future__ import annotations
 
 from datetime import date, datetime
 from enum import Enum
-from typing import Literal
+from typing import Any, Literal
 from pydantic import BaseModel, ConfigDict, Field, field_validator, model_validator
 
 # ---------------------------------------------------------------------------
@@ -271,6 +271,12 @@ class _BaseExtractedEntities(BaseModel):
 class DraftExtractedEntities(_BaseExtractedEntities):
     """Untrusted LLM-facing entity container permitting raw unnormalized circle strings."""
     circles: list[str] = Field(default_factory=list, description="Raw circle names or codes inferred from text")
+
+    @field_validator("*", mode="before")
+    @classmethod
+    def _drop_empty_text(cls, value: Any) -> Any:
+        """The model sent circles=[""] for "how many circle data present": the question ended in an error (29 Dec)."""
+        return [v for v in value if not (isinstance(v, str) and not v.strip())] if isinstance(value, list) else value
 
 
 class ExtractedEntities(_BaseExtractedEntities):

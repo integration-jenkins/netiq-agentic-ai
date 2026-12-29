@@ -159,6 +159,8 @@ class ApiEndpointMetadata(BaseModel):
     date_filter_note: str | None = Field(default=None, description="What NETIQ's date filter also counts, said in the answer")
     vendor_column: bool = Field(default=False, description="POST: NETIQ ignores filters.vendor on this report but filters by "
                                 "its Vendor column, so the vendor is sent as a column filter")
+    technology_column: str | None = Field(default=None, description="POST: NETIQ ignores filters.technology on this report "
+                                          "(the Decommission Ledger), so it is sent as a CONTAINS filter on this column")
     search_finds: list[str] = Field(default_factory=list, description="IDs NETIQ's search box (filters.search) finds on "
                                     "this report, from its code: site, node, cell. Checked the first time one is asked")
     id_columns: dict[str, str] = Field(default_factory=dict, description="IDs the search box doesn't find on this report, "

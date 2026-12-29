@@ -415,6 +415,14 @@ allowed_apis:
   contract_status: UNVERIFIED
   production_eligible: false
   controller: DeletedReportController.java
+- id: netiq_post_api_deleted_reports_export
+  method: POST
+  path_template: /api/deleted-reports/export
+  description: File with every record of a Decommission Ledger list (same filters as the list); it only reads
+  read_only: true
+  contract_status: UNVERIFIED
+  production_eligible: false
+  controller: DeletedReportController.java
 - id: netiq_get_api_hardware_mwboards
   method: GET
   path_template: /api/hardware/Mwboards

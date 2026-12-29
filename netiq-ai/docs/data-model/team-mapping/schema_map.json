@@ -24724,7 +24724,7 @@
           "is_pii_like": false
         },
         {
-          "name": "L2_CIRCUIT",
+          "name": "L2CIRCUIT",
           "type": "VARCHAR2(255)",
           "raw_type": "VARCHAR2",
           "nullable": true,
@@ -24734,7 +24734,7 @@
           "is_pii_like": false
         },
         {
-          "name": "L3_CIRCUIT",
+          "name": "L3CIRCUIT",
           "type": "VARCHAR2(255)",
           "raw_type": "VARCHAR2",
           "nullable": true,
@@ -24744,7 +24744,7 @@
           "is_pii_like": false
         },
         {
-          "name": "L2_SITE_ID",
+          "name": "L2SITE_ID",
           "type": "VARCHAR2(255)",
           "raw_type": "VARCHAR2",
           "nullable": true,
@@ -24754,7 +24754,7 @@
           "is_pii_like": false
         },
         {
-          "name": "L3_SITE_ID",
+          "name": "L3SITE_ID",
           "type": "VARCHAR2(255)",
           "raw_type": "VARCHAR2",
           "nullable": true,
@@ -24802,6 +24802,16 @@
           "is_primary_key": false,
           "comment": null,
           "is_pii_like": false
+        },
+        {
+          "name": "REMARK",
+          "type": "VARCHAR2(4000)",
+          "raw_type": "VARCHAR2",
+          "nullable": true,
+          "position": 40,
+          "is_primary_key": false,
+          "comment": null,
+          "is_pii_like": false
         }
       ],
       "primary_key": [
@@ -24843,14 +24853,435 @@
         "Z_INTERFACE": "Z interface.",
         "Z_PORT_TYPE": "Z port type.",
         "Z_VLAN": "Z vlan.",
-        "L2_CIRCUIT": "L2 circuit.",
-        "L3_CIRCUIT": "L3 circuit.",
-        "L2_SITE_ID": "L2 site id.",
-        "L3_SITE_ID": "L3 site id.",
+        "L2CIRCUIT": "L2 circuit.",
+        "L3CIRCUIT": "L3 circuit.",
+        "L2SITE_ID": "L2 site id.",
+        "L3SITE_ID": "L3 site id.",
         "STATUS": "Status.",
         "SCORE": "Score.",
         "FLAG": "Flag.",
-        "REMARKS": "Remarks."
+        "REMARKS": "Remarks.",
+        "REMARK": "Remark written by the stitching run; REMARKS is the older column."
+      }
+    },
+    "STITCHING_LINEAR_DATA": {
+      "columns": [
+        {
+          "name": "ID",
+          "type": "NUMBER",
+          "raw_type": "NUMBER",
+          "nullable": false,
+          "position": 1,
+          "is_primary_key": true,
+          "comment": null,
+          "is_pii_like": false
+        },
+        {
+          "name": "CIRCLE",
+          "type": "VARCHAR2(50)",
+          "raw_type": "VARCHAR2",
+          "nullable": true,
+          "position": 2,
+          "is_primary_key": false,
+          "comment": null,
+          "is_pii_like": false
+        },
+        {
+          "name": "SITE_ID",
+          "type": "VARCHAR2(100)",
+          "raw_type": "VARCHAR2",
+          "nullable": true,
+          "position": 3,
+          "is_primary_key": false,
+          "comment": null,
+          "is_pii_like": false
+        },
+        {
+          "name": "SERVICE_ID",
+          "type": "VARCHAR2(4000)",
+          "raw_type": "VARCHAR2",
+          "nullable": true,
+          "position": 4,
+          "is_primary_key": false,
+          "comment": null,
+          "is_pii_like": false
+        },
+        {
+          "name": "RAN_NODE_ID",
+          "type": "VARCHAR2(100)",
+          "raw_type": "VARCHAR2",
+          "nullable": true,
+          "position": 5,
+          "is_primary_key": false,
+          "comment": null,
+          "is_pii_like": false
+        },
+        {
+          "name": "TECHNOLOGY",
+          "type": "VARCHAR2(50)",
+          "raw_type": "VARCHAR2",
+          "nullable": true,
+          "position": 6,
+          "is_primary_key": false,
+          "comment": null,
+          "is_pii_like": false
+        },
+        {
+          "name": "SERVICE_PLANE",
+          "type": "VARCHAR2(50)",
+          "raw_type": "VARCHAR2",
+          "nullable": true,
+          "position": 7,
+          "is_primary_key": false,
+          "comment": null,
+          "is_pii_like": false
+        },
+        {
+          "name": "FREQUENCY_BAND",
+          "type": "VARCHAR2(100)",
+          "raw_type": "VARCHAR2",
+          "nullable": true,
+          "position": 8,
+          "is_primary_key": false,
+          "comment": null,
+          "is_pii_like": false
+        },
+        {
+          "name": "BANDWIDTH",
+          "type": "VARCHAR2(100)",
+          "raw_type": "VARCHAR2",
+          "nullable": true,
+          "position": 9,
+          "is_primary_key": false,
+          "comment": null,
+          "is_pii_like": false
+        },
+        {
+          "name": "SOURCE_IP_ADDRESS",
+          "type": "VARCHAR2(500)",
+          "raw_type": "VARCHAR2",
+          "nullable": true,
+          "position": 10,
+          "is_primary_key": false,
+          "comment": null,
+          "is_pii_like": false
+        },
+        {
+          "name": "SOURCE_VLAN",
+          "type": "VARCHAR2(255)",
+          "raw_type": "VARCHAR2",
+          "nullable": true,
+          "position": 11,
+          "is_primary_key": false,
+          "comment": null,
+          "is_pii_like": false
+        },
+        {
+          "name": "SOURCE_GW_IP",
+          "type": "VARCHAR2(500)",
+          "raw_type": "VARCHAR2",
+          "nullable": true,
+          "position": 12,
+          "is_primary_key": false,
+          "comment": null,
+          "is_pii_like": false
+        },
+        {
+          "name": "L2_CIRCUIT",
+          "type": "VARCHAR2(255)",
+          "raw_type": "VARCHAR2",
+          "nullable": true,
+          "position": 13,
+          "is_primary_key": false,
+          "comment": null,
+          "is_pii_like": false
+        },
+        {
+          "name": "L3_CIRCUIT",
+          "type": "VARCHAR2(255)",
+          "raw_type": "VARCHAR2",
+          "nullable": true,
+          "position": 14,
+          "is_primary_key": false,
+          "comment": null,
+          "is_pii_like": false
+        },
+        {
+          "name": "LAST_MILE",
+          "type": "VARCHAR2(100)",
+          "raw_type": "VARCHAR2",
+          "nullable": true,
+          "position": 15,
+          "is_primary_key": false,
+          "comment": null,
+          "is_pii_like": false
+        },
+        {
+          "name": "PCM_PATH",
+          "type": "VARCHAR2(1000)",
+          "raw_type": "VARCHAR2",
+          "nullable": true,
+          "position": 16,
+          "is_primary_key": false,
+          "comment": null,
+          "is_pii_like": false
+        },
+        {
+          "name": "L2_POP",
+          "type": "VARCHAR2(100)",
+          "raw_type": "VARCHAR2",
+          "nullable": true,
+          "position": 17,
+          "is_primary_key": false,
+          "comment": null,
+          "is_pii_like": false
+        },
+        {
+          "name": "STITCHING_STATUS",
+          "type": "VARCHAR2(50)",
+          "raw_type": "VARCHAR2",
+          "nullable": true,
+          "position": 18,
+          "is_primary_key": false,
+          "comment": null,
+          "is_pii_like": false
+        },
+        {
+          "name": "ERROR_CATEGORY",
+          "type": "VARCHAR2(255)",
+          "raw_type": "VARCHAR2",
+          "nullable": true,
+          "position": 19,
+          "is_primary_key": false,
+          "comment": null,
+          "is_pii_like": false
+        },
+        {
+          "name": "TOTAL_HOPS",
+          "type": "NUMBER",
+          "raw_type": "NUMBER",
+          "nullable": true,
+          "position": 20,
+          "is_primary_key": false,
+          "comment": null,
+          "is_pii_like": false
+        },
+        {
+          "name": "CREATED_AT",
+          "type": "TIMESTAMP(6)",
+          "raw_type": "TIMESTAMP",
+          "nullable": true,
+          "position": 21,
+          "is_primary_key": false,
+          "comment": null,
+          "is_pii_like": false
+        },
+        {
+          "name": "AGW_SITE",
+          "type": "VARCHAR2(100)",
+          "raw_type": "VARCHAR2",
+          "nullable": true,
+          "position": 22,
+          "is_primary_key": false,
+          "comment": null,
+          "is_pii_like": false
+        },
+        {
+          "name": "AGW_NODE",
+          "type": "VARCHAR2(255)",
+          "raw_type": "VARCHAR2",
+          "nullable": true,
+          "position": 23,
+          "is_primary_key": false,
+          "comment": null,
+          "is_pii_like": false
+        },
+        {
+          "name": "ERROR_REMARK",
+          "type": "VARCHAR2(4000)",
+          "raw_type": "VARCHAR2",
+          "nullable": true,
+          "position": 24,
+          "is_primary_key": false,
+          "comment": null,
+          "is_pii_like": false
+        },
+        {
+          "name": "AVAILABLE_PATH",
+          "type": "VARCHAR2(4000)",
+          "raw_type": "VARCHAR2",
+          "nullable": true,
+          "position": 25,
+          "is_primary_key": false,
+          "comment": null,
+          "is_pii_like": false
+        },
+        {
+          "name": "AVAILABLE_DOMAIN_CHAIN",
+          "type": "VARCHAR2(255)",
+          "raw_type": "VARCHAR2",
+          "nullable": true,
+          "position": 26,
+          "is_primary_key": false,
+          "comment": null,
+          "is_pii_like": false
+        },
+        {
+          "name": "LAST_VERIFIED_SITE",
+          "type": "VARCHAR2(100)",
+          "raw_type": "VARCHAR2",
+          "nullable": true,
+          "position": 27,
+          "is_primary_key": false,
+          "comment": null,
+          "is_pii_like": false
+        },
+        {
+          "name": "LAST_VERIFIED_NODE_ID",
+          "type": "VARCHAR2(100)",
+          "raw_type": "VARCHAR2",
+          "nullable": true,
+          "position": 28,
+          "is_primary_key": false,
+          "comment": null,
+          "is_pii_like": false
+        },
+        {
+          "name": "LAST_VERIFIED_NODE_NAME",
+          "type": "VARCHAR2(255)",
+          "raw_type": "VARCHAR2",
+          "nullable": true,
+          "position": 29,
+          "is_primary_key": false,
+          "comment": null,
+          "is_pii_like": false
+        },
+        {
+          "name": "SOURCE_STATUS",
+          "type": "VARCHAR2(50)",
+          "raw_type": "VARCHAR2",
+          "nullable": true,
+          "position": 30,
+          "is_primary_key": false,
+          "comment": null,
+          "is_pii_like": false
+        },
+        {
+          "name": "AI_TX_SUGGESTION_FLAG",
+          "type": "VARCHAR2(5)",
+          "raw_type": "VARCHAR2",
+          "nullable": true,
+          "position": 31,
+          "is_primary_key": false,
+          "comment": null,
+          "is_pii_like": false
+        },
+        {
+          "name": "PRIMARY_SERVICE_ID",
+          "type": "VARCHAR2(500)",
+          "raw_type": "VARCHAR2",
+          "nullable": true,
+          "position": 32,
+          "is_primary_key": false,
+          "comment": null,
+          "is_pii_like": false
+        },
+        {
+          "name": "SUGGESTED_DOMAIN",
+          "type": "VARCHAR2(255)",
+          "raw_type": "VARCHAR2",
+          "nullable": true,
+          "position": 33,
+          "is_primary_key": false,
+          "comment": null,
+          "is_pii_like": false
+        },
+        {
+          "name": "SUGGESTED_PATH",
+          "type": "VARCHAR2(4000)",
+          "raw_type": "VARCHAR2",
+          "nullable": true,
+          "position": 34,
+          "is_primary_key": false,
+          "comment": null,
+          "is_pii_like": false
+        },
+        {
+          "name": "SUGGESTED_L2_POP",
+          "type": "VARCHAR2(255)",
+          "raw_type": "VARCHAR2",
+          "nullable": true,
+          "position": 35,
+          "is_primary_key": false,
+          "comment": null,
+          "is_pii_like": false
+        },
+        {
+          "name": "MATCH_BASIS",
+          "type": "VARCHAR2(100)",
+          "raw_type": "VARCHAR2",
+          "nullable": true,
+          "position": 36,
+          "is_primary_key": false,
+          "comment": null,
+          "is_pii_like": false
+        },
+        {
+          "name": "REFERENCE_SERVICE_ID",
+          "type": "VARCHAR2(4000)",
+          "raw_type": "VARCHAR2",
+          "nullable": true,
+          "position": 37,
+          "is_primary_key": false,
+          "comment": null,
+          "is_pii_like": false
+        }
+      ],
+      "primary_key": [
+        "ID"
+      ],
+      "foreign_keys": [],
+      "row_count": null,
+      "likely_role": "table",
+      "table_comment": "Stitching result, one row per RAN node of a site and technology: status, error category, paths and suggestions. Columns from the server's all_tab_columns (29 Dec 2026). HOPS_JSON and INTERFACE_NAME are left out: the hops are in STITCHING_DATA, and INTERFACE_NAME is always empty.",
+      "column_descriptions": {
+        "ID": "Id.",
+        "CIRCLE": "Circle.",
+        "SITE_ID": "Site id.",
+        "SERVICE_ID": "Service id.",
+        "RAN_NODE_ID": "Ran node id.",
+        "TECHNOLOGY": "Technology.",
+        "SERVICE_PLANE": "Service plane.",
+        "FREQUENCY_BAND": "Frequency band.",
+        "BANDWIDTH": "Bandwidth.",
+        "SOURCE_IP_ADDRESS": "Source ip address.",
+        "SOURCE_VLAN": "Source vlan.",
+        "SOURCE_GW_IP": "Source gw ip.",
+        "L2_CIRCUIT": "L2 circuit.",
+        "L3_CIRCUIT": "L3 circuit.",
+        "LAST_MILE": "Last mile.",
+        "PCM_PATH": "Pcm path.",
+        "L2_POP": "L2 pop.",
+        "STITCHING_STATUS": "Stitching status.",
+        "ERROR_CATEGORY": "Error category.",
+        "TOTAL_HOPS": "Total hops.",
+        "CREATED_AT": "Created at.",
+        "AGW_SITE": "Agw site.",
+        "AGW_NODE": "Agw node.",
+        "ERROR_REMARK": "Error remark.",
+        "AVAILABLE_PATH": "Available path.",
+        "AVAILABLE_DOMAIN_CHAIN": "Available domain chain.",
+        "LAST_VERIFIED_SITE": "Last verified site.",
+        "LAST_VERIFIED_NODE_ID": "Last verified node id.",
+        "LAST_VERIFIED_NODE_NAME": "Last verified node name.",
+        "SOURCE_STATUS": "Source status.",
+        "AI_TX_SUGGESTION_FLAG": "Ai tx suggestion flag.",
+        "PRIMARY_SERVICE_ID": "Primary service id.",
+        "SUGGESTED_DOMAIN": "Suggested domain.",
+        "SUGGESTED_PATH": "Suggested path.",
+        "SUGGESTED_L2_POP": "Suggested l2 pop.",
+        "MATCH_BASIS": "Match basis.",
+        "REFERENCE_SERVICE_ID": "Reference service id."
       }
     },
     "TMP_NMS_LIST": {
@@ -37476,21 +37907,11 @@
     "V_STITCHING_REPORT": {
       "columns": [
         {
-          "name": "ID",
-          "type": null,
-          "raw_type": null,
-          "nullable": true,
-          "position": 1,
-          "is_primary_key": false,
-          "comment": null,
-          "is_pii_like": false
-        },
-        {
           "name": "RAN_SITE_ID",
           "type": "VARCHAR2(255)",
           "raw_type": "VARCHAR2",
           "nullable": null,
-          "position": 2,
+          "position": 1,
           "is_primary_key": false,
           "comment": null,
           "is_pii_like": false
@@ -37500,7 +37921,7 @@
           "type": "VARCHAR2(255)",
           "raw_type": "VARCHAR2",
           "nullable": null,
-          "position": 3,
+          "position": 2,
           "is_primary_key": false,
           "comment": null,
           "is_pii_like": false
@@ -37510,7 +37931,7 @@
           "type": "VARCHAR2(255)",
           "raw_type": "VARCHAR2",
           "nullable": null,
-          "position": 4,
+          "position": 3,
           "is_primary_key": false,
           "comment": null,
           "is_pii_like": false
@@ -37520,7 +37941,7 @@
           "type": "VARCHAR2(255)",
           "raw_type": "VARCHAR2",
           "nullable": null,
-          "position": 5,
+          "position": 4,
           "is_primary_key": false,
           "comment": null,
           "is_pii_like": false
@@ -37530,7 +37951,7 @@
           "type": "VARCHAR2(255)",
           "raw_type": "VARCHAR2",
           "nullable": null,
-          "position": 6,
+          "position": 5,
           "is_primary_key": false,
           "comment": null,
           "is_pii_like": false
@@ -37540,7 +37961,7 @@
           "type": "NUMBER(10)",
           "raw_type": "NUMBER",
           "nullable": null,
-          "position": 7,
+          "position": 6,
           "is_primary_key": false,
           "comment": null,
           "is_pii_like": false
@@ -37550,7 +37971,7 @@
           "type": "VARCHAR2(255)",
           "raw_type": "VARCHAR2",
           "nullable": null,
-          "position": 8,
+          "position": 7,
           "is_primary_key": false,
           "comment": null,
           "is_pii_like": false
@@ -37560,7 +37981,7 @@
           "type": "VARCHAR2(255)",
           "raw_type": "VARCHAR2",
           "nullable": null,
-          "position": 9,
+          "position": 8,
           "is_primary_key": false,
           "comment": null,
           "is_pii_like": false
@@ -37570,7 +37991,7 @@
           "type": "VARCHAR2(255)",
           "raw_type": "VARCHAR2",
           "nullable": null,
-          "position": 10,
+          "position": 9,
           "is_primary_key": false,
           "comment": null,
           "is_pii_like": false
@@ -37580,7 +38001,7 @@
           "type": "BINARY_DOUBLE",
           "raw_type": "BINARY_DOUBLE",
           "nullable": null,
-          "position": 11,
+          "position": 10,
           "is_primary_key": false,
           "comment": null,
           "is_pii_like": false
@@ -37590,7 +38011,7 @@
           "type": "BINARY_DOUBLE",
           "raw_type": "BINARY_DOUBLE",
           "nullable": null,
-          "position": 12,
+          "position": 11,
           "is_primary_key": false,
           "comment": null,
           "is_pii_like": false
@@ -37600,7 +38021,7 @@
           "type": "VARCHAR2(255)",
           "raw_type": "VARCHAR2",
           "nullable": null,
-          "position": 13,
+          "position": 12,
           "is_primary_key": false,
           "comment": null,
           "is_pii_like": false
@@ -37610,7 +38031,7 @@
           "type": "VARCHAR2(255)",
           "raw_type": "VARCHAR2",
           "nullable": null,
-          "position": 14,
+          "position": 13,
           "is_primary_key": false,
           "comment": null,
           "is_pii_like": false
@@ -37620,7 +38041,7 @@
           "type": "VARCHAR2(255)",
           "raw_type": "VARCHAR2",
           "nullable": null,
-          "position": 15,
+          "position": 14,
           "is_primary_key": false,
           "comment": null,
           "is_pii_like": false
@@ -37630,7 +38051,7 @@
           "type": "VARCHAR2(255)",
           "raw_type": "VARCHAR2",
           "nullable": null,
-          "position": 16,
+          "position": 15,
           "is_primary_key": false,
           "comment": null,
           "is_pii_like": false
@@ -37640,7 +38061,7 @@
           "type": "VARCHAR2(255)",
           "raw_type": "VARCHAR2",
           "nullable": null,
-          "position": 17,
+          "position": 16,
           "is_primary_key": false,
           "comment": null,
           "is_pii_like": false
@@ -37650,7 +38071,7 @@
           "type": "NUMBER(10)",
           "raw_type": "NUMBER",
           "nullable": null,
-          "position": 18,
+          "position": 17,
           "is_primary_key": false,
           "comment": null,
           "is_pii_like": false
@@ -37660,7 +38081,7 @@
           "type": "VARCHAR2(255)",
           "raw_type": "VARCHAR2",
           "nullable": null,
-          "position": 19,
+          "position": 18,
           "is_primary_key": false,
           "comment": null,
           "is_pii_like": false
@@ -37670,7 +38091,7 @@
           "type": "VARCHAR2(255)",
           "raw_type": "VARCHAR2",
           "nullable": null,
-          "position": 20,
+          "position": 19,
           "is_primary_key": false,
           "comment": null,
           "is_pii_like": false
@@ -37680,7 +38101,7 @@
           "type": "BINARY_DOUBLE",
           "raw_type": "BINARY_DOUBLE",
           "nullable": null,
-          "position": 21,
+          "position": 20,
           "is_primary_key": false,
           "comment": null,
           "is_pii_like": false
@@ -37690,7 +38111,7 @@
           "type": "BINARY_DOUBLE",
           "raw_type": "BINARY_DOUBLE",
           "nullable": null,
-          "position": 22,
+          "position": 21,
           "is_primary_key": false,
           "comment": null,
           "is_pii_like": false
@@ -37700,7 +38121,7 @@
           "type": "VARCHAR2(255)",
           "raw_type": "VARCHAR2",
           "nullable": null,
-          "position": 23,
+          "position": 22,
           "is_primary_key": false,
           "comment": null,
           "is_pii_like": false
@@ -37710,7 +38131,7 @@
           "type": "VARCHAR2(255)",
           "raw_type": "VARCHAR2",
           "nullable": null,
-          "position": 24,
+          "position": 23,
           "is_primary_key": false,
           "comment": null,
           "is_pii_like": false
@@ -37720,7 +38141,7 @@
           "type": "VARCHAR2(255)",
           "raw_type": "VARCHAR2",
           "nullable": null,
-          "position": 25,
+          "position": 24,
           "is_primary_key": false,
           "comment": null,
           "is_pii_like": false
@@ -37730,7 +38151,7 @@
           "type": "VARCHAR2(255)",
           "raw_type": "VARCHAR2",
           "nullable": null,
-          "position": 26,
+          "position": 25,
           "is_primary_key": false,
           "comment": null,
           "is_pii_like": false
@@ -37740,7 +38161,7 @@
           "type": "VARCHAR2(255)",
           "raw_type": "VARCHAR2",
           "nullable": null,
-          "position": 27,
+          "position": 26,
           "is_primary_key": false,
           "comment": null,
           "is_pii_like": false
@@ -37750,7 +38171,7 @@
           "type": "NUMBER(10)",
           "raw_type": "NUMBER",
           "nullable": null,
-          "position": 28,
+          "position": 27,
           "is_primary_key": false,
           "comment": null,
           "is_pii_like": false
@@ -37760,7 +38181,7 @@
           "type": "VARCHAR2(255)",
           "raw_type": "VARCHAR2",
           "nullable": null,
-          "position": 29,
+          "position": 28,
           "is_primary_key": false,
           "comment": null,
           "is_pii_like": false
@@ -37770,7 +38191,7 @@
           "type": "VARCHAR2(255)",
           "raw_type": "VARCHAR2",
           "nullable": null,
-          "position": 30,
+          "position": 29,
           "is_primary_key": false,
           "comment": null,
           "is_pii_like": false
@@ -37780,7 +38201,7 @@
           "type": "VARCHAR2(255)",
           "raw_type": "VARCHAR2",
           "nullable": null,
-          "position": 31,
+          "position": 30,
           "is_primary_key": false,
           "comment": null,
           "is_pii_like": false
@@ -37790,7 +38211,7 @@
           "type": "VARCHAR2(255)",
           "raw_type": "VARCHAR2",
           "nullable": null,
-          "position": 32,
+          "position": 31,
           "is_primary_key": false,
           "comment": null,
           "is_pii_like": false
@@ -37800,7 +38221,7 @@
           "type": "VARCHAR2(255)",
           "raw_type": "VARCHAR2",
           "nullable": null,
-          "position": 33,
+          "position": 32,
           "is_primary_key": false,
           "comment": null,
           "is_pii_like": false
@@ -37810,7 +38231,7 @@
           "type": "NUMBER(10)",
           "raw_type": "NUMBER",
           "nullable": null,
-          "position": 34,
+          "position": 33,
           "is_primary_key": false,
           "comment": null,
           "is_pii_like": false
@@ -37820,7 +38241,7 @@
           "type": "VARCHAR2(255)",
           "raw_type": "VARCHAR2",
           "nullable": null,
-          "position": 35,
+          "position": 34,
           "is_primary_key": false,
           "comment": null,
           "is_pii_like": false
@@ -37830,7 +38251,7 @@
           "type": "VARCHAR2(255)",
           "raw_type": "VARCHAR2",
           "nullable": null,
-          "position": 36,
+          "position": 35,
           "is_primary_key": false,
           "comment": null,
           "is_pii_like": false
@@ -37840,7 +38261,7 @@
           "type": "VARCHAR2(255)",
           "raw_type": "VARCHAR2",
           "nullable": null,
-          "position": 37,
+          "position": 36,
           "is_primary_key": false,
           "comment": null,
           "is_pii_like": false
@@ -37850,7 +38271,7 @@
           "type": "VARCHAR2(255)",
           "raw_type": "VARCHAR2",
           "nullable": null,
-          "position": 38,
+          "position": 37,
           "is_primary_key": false,
           "comment": null,
           "is_pii_like": false
@@ -37860,7 +38281,7 @@
           "type": "NUMBER(10)",
           "raw_type": "NUMBER",
           "nullable": null,
-          "position": 39,
+          "position": 38,
           "is_primary_key": false,
           "comment": null,
           "is_pii_like": false
@@ -37872,7 +38293,6 @@
       "likely_role": "view",
       "table_comment": "V stitching report: view in NETIQ RAN, microwave, FTTH/Wireline or shared network support. Mapped entities: StitchingReportView. Derived from project source; not live database introspection.",
       "column_descriptions": {
-        "ID": "Id.",
         "RAN_SITE_ID": "Ran site id.",
         "TECHNOLOGY": "Technology.",
         "PLANE_TYPE": "Plane type.",

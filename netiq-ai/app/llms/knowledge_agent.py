@@ -159,10 +159,13 @@ class KnowledgeAgent:
 
         # 3. Build a concise retrieval-grounded prompt; citations are returned separately.
         context_str = combined_doc_text
+        # The stitching logic is steps, point tables and lists of errors: 55 words left most of them out (28 Dec)
+        whole_list = (" When the question asks for steps, a list, a calculation or how something works, give every step or item "
+                      "as a numbered list instead, in up to 120 words.") if "Stitching" in docs[0].doc_id else ""
         system_prompt = (
             "Answer directly using only the supplied evidence; do not infer. Apply stated numeric rules exactly. "
             "If the evidence cannot fully answer, reply exactly INSUFFICIENT_EVIDENCE. "
-            "Keep under 55 words; cover every requested part and preserve distinct key facts. "
+            f"Keep under 55 words; cover every requested part and preserve distinct key facts.{whole_list} "
             "Never name source references."
         )
         if self._thinking_enabled():

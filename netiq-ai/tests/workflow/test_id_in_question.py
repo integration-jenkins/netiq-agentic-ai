@@ -87,6 +87,24 @@ async def test_an_id_netiq_can_t_search_is_refused_not_dropped(question, says):
 
 
 @pytest.mark.anyio
+async def test_an_id_is_looked_up_in_every_circle_after_a_question_about_one():
+    """29 Dec: the circle of the question before was kept, so an ID of another circle was "not found"."""
+    (_, reply), sent = await _chat("show 4G nodes in Bihar", '"MRBTS-938394" Node ID is present in IP Validation report?')
+    assert reply.report_id == "AUDIT_IP_VALIDATION" and _search(sent[-1]) == ["MRBTS-938394"]
+    assert sent[-1].circle is None and "in Bihar" not in reply.answer
+    (_, named), sent = await _chat("show 4G nodes in Bihar", "is MRBTS-938394 in the IP validation report of Punjab")
+    assert sent[-1].circle == "PB"
+
+
+@pytest.mark.anyio
+@pytest.mark.parametrize("question", ["is node MRBTS-938394 in duplicate node audit report", "show node MRBTS-938394"])
+async def test_a_node_id_the_report_choice_is_asked_for(question):
+    """It said "I can't do that kind of filtering"; without the word "node" it asked RAN or MW."""
+    replies, sent = await _chat(question, "RAN")
+    assert replies[0].status == "AMBIGUOUS" and _search(sent[-1]) == ["MRBTS-938394"]
+
+
+@pytest.mark.anyio
 async def test_the_id_is_kept_when_the_chat_asks_ran_or_mw():
     replies, sent = await _chat("show nodes for PB1234", "RAN")
     assert replies[0].status == "AMBIGUOUS" and _search(sent[-1]) == ["PB1234"]

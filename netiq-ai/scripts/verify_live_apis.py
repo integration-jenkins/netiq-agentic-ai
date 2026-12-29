@@ -177,6 +177,9 @@ def check_report(http: httpx.Client, report: dict, circle: str | None = None, ve
         if api.get("column_filters"):  # all or nothing: one skipped column would give an unfiltered total
             ignored = column_problems(http, report, circle, passed["total"])
             passed["column_filter"], passed["column_filters_ignored"] = not ignored, ignored
+        tech = api.get("technology_column")  # a technology asked is sent as a condition on this column
+        if tech and not _no_rows(http, report, circle, {"key": tech, "operator": "CONTAINS", "value": NO_SUCH_VENDOR}):
+            return {**passed, "verdict": "FAIL", "note": f"NETIQ ignores a condition on {tech}: a made-up technology gave rows"}
         # The chat reads `circle_filter`: a question naming a circle on a report NETIQ doesn't split by circle gets a
         # plain answer, not every circle's records shown as one circle's (FTTH / Wireline, 18 Dec server)
         passed["circle_filter"] = not _same_reply(passed, check_report(http, report, NO_SUCH_CIRCLE))

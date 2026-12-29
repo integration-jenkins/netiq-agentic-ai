@@ -19,14 +19,20 @@ Key Guarantees:
    millions of records to count them.
 """
 
+import asyncio
 import copy
+import logging
 import re
+import time
+from collections.abc import AsyncIterator
 from typing import Any
 from src.adapters.netiq_http.client import BackendTimeoutError, BackendUnavailableError, NetIQHttpClient
 from src.adapters.netiq_http.response_adapters import NetiqReportError
 from src.schemas.errors import ErrorCode, StandardError
 from src.schemas.reports import ReportPage, ReportPagination, ReportQuery, ReportStatus
 from src.settings.loader import load_limits_config, load_report_definition
+
+log = logging.getLogger(__name__)
 
 
 # NETIQ gave no answer for one circle: the other circles can still be shown. A refused circle or a filter NETIQ didn't
@@ -64,6 +70,27 @@ def joined_circles(circle: str | None, user_permitted_circles: list[str] | None,
         return list(dict.fromkeys(asked))
     circles = [c.strip() for c in user_permitted_circles or []]
     return [] if len(circles) < 2 or "*" in circles else circles
+
+
+def _vendors(query: ReportQuery) -> list[str]:
+    """The vendors a question names together ("Nokia and Ericsson"). NETIQ's filter takes one name: it reads a list as one
+    text and finds nothing."""
+    asked = query.filters.get("vendor")
+    return list(dict.fromkeys(asked)) if isinstance(asked, list) else []
+
+
+def _parts(query: ReportQuery, user_permitted_circles: list[str] | None) -> list[ReportQuery]:
+    """The calls that make up one answer: one for each circle and vendor asked together; [] when one call does it."""
+    circles, vendors = joined_circles(query.circle, user_permitted_circles, query.circles), _vendors(query)
+    return [query.model_copy(update={"circle": c, "circles": [], "filters": {**query.filters, **({"vendor": v} if v else {})}})
+            for c in circles or [query.circle] for v in vendors or [None]] if circles or vendors else []
+
+
+def _with_vendor(rows: list[dict[str, Any]], part: ReportQuery, query: ReportQuery) -> list[dict[str, Any]]:
+    """Of several vendors, whose record it is: NETIQ's RAN reports filter by the vendor but don't send it."""
+    if not _vendors(query) or query.columns:
+        return rows
+    return [row if row.get("vendor") else {**row, "vendor": part.filters["vendor"]} for row in rows]
 
 
 def _squash(name: str) -> str:
@@ -147,9 +174,9 @@ class ReportRetrievalService:
         if query.size > self.max_page_size:
             query = query.model_copy(update={"size": self.max_page_size})
 
-        circles = joined_circles(query.circle, user_permitted_circles, query.circles)
-        if circles:  # NETIQ answers a call without a circle with every circle: ask each circle on its own instead
-            return await self._joined_page(query, circles, user_permitted_circles, correlation_id)
+        parts = _parts(query, user_permitted_circles)
+        if parts:  # NETIQ answers a call without a circle with every circle: ask each circle on its own instead
+            return await self._joined_page(query, parts, user_permitted_circles, correlation_id)
         page = await self.http_client.execute_report_query(
             query=query,
             user_permitted_circles=user_permitted_circles,
@@ -158,54 +185,85 @@ class ReportRetrievalService:
         self._validate_pagination_consistency(page.pagination, len(page.data))
         return _with_columns(query, page) if query.columns else page
 
-    async def _joined_page(self, query: ReportQuery, circles: list[str], user_permitted_circles: list[str] | None,
+    async def _joined_page(self, query: ReportQuery, parts: list[ReportQuery], user_permitted_circles: list[str] | None,
                            correlation_id: str | None) -> ReportPage:
-        """One page of the circles read one after another, as if they were one report (page 2 runs on into the next
-        circle). The total is the circles' totals added up."""
+        """One page of the circles (and vendors) read one after another, as if they were one report (page 2 runs on into
+        the next one). The total is their totals added up."""
         end = (query.page + 1) * query.size
-        joined = await self._every_circle(query.model_copy(update={"page": 0}), circles, query.page + 1, end,
-                                          user_permitted_circles, correlation_id)
+        joined = await self._every_part(query, [p.model_copy(update={"page": 0}) for p in parts], query.page + 1, end,
+                                        user_permitted_circles, correlation_id)
         rows, total = joined.data[end - query.size:end], joined.pagination.totalRecords
         return ReportPage(reportId=joined.reportId, domain=joined.domain, circle=None, data=rows, source=joined.source,
-                          failed_circles=joined.failed_circles,
+                          failed_circles=joined.failed_circles, vendor_totals=joined.vendor_totals,
                           status=ReportStatus.PARTIAL if joined.failed_circles else ReportStatus.SUCCESS,
                           pagination=ReportPagination(page=query.page, size=query.size, returnedRecords=len(rows),
                                                       totalRecords=total, hasNext=joined.pagination.hasNext
                                                       if total is None else end < total))
 
-    async def _every_circle(self, query: ReportQuery, circles: list[str], max_pages: int, max_records: int,
-                            user_permitted_circles: list[str] | None, correlation_id: str | None) -> ReportPage:
-        """Every page of each circle, one circle after another, sharing one row limit. Each circle is asked at least
-        once, so its total is known. With `query.skip_failed_circles`, a circle NETIQ doesn't answer for is left out
-        and named in `failed_circles`."""
+    async def _every_part(self, query: ReportQuery, parts: list[ReportQuery], max_pages: int, max_records: int,
+                          user_permitted_circles: list[str] | None, correlation_id: str | None) -> ReportPage:
+        """Every page of each circle and vendor, one after another, sharing one row limit. Each is asked at least once,
+        so its total is known. With `query.skip_failed_circles`, a circle NETIQ doesn't answer for is left out and named
+        in `failed_circles`; a vendor is never left out."""
         # ponytail: a circle that fails on page 1 and answers on page 2 shifts the rows; keep the skipped circles with
         # the answer if that bites
         rows: list[dict[str, Any]] = []
         totals: list[int | None] = []
         failed: list[str] = []
         partial = more = False
-        first = None
-        for circle in circles:
+        first, by_vendor = None, {}
+        for part in parts:
             room = max_records - len(rows)
-            ask = query.model_copy(update={"circle": circle, "circles": [], **({"size": 1} if room <= 0 else {})})
+            ask = part.model_copy(update={"size": 1}) if room <= 0 else part
             try:
                 page = await self._read_pages(ask, max_pages, max(room, 1), user_permitted_circles, correlation_id)
             except NO_ANSWER_ERRORS:
-                failed.append(circle)
-                if not query.skip_failed_circles or len(failed) in (len(circles), MAX_FAILED_CIRCLES):
+                failed.append(part.circle)
+                if not query.skip_failed_circles or _vendors(query) or len(failed) in (len(parts), MAX_FAILED_CIRCLES):
                     raise
                 continue
             first = first or page
-            rows += page.data[:max(room, 0)]
+            rows += _with_vendor(page.data[:max(room, 0)], part, query)
             totals.append(page.pagination.totalRecords)
+            if _vendors(query):
+                vendor, n = part.filters["vendor"], page.pagination.totalRecords
+                by_vendor[vendor] = None if n is None or by_vendor.get(vendor, 0) is None else by_vendor.get(vendor, 0) + n
             partial = partial or page.status == ReportStatus.PARTIAL or len(page.data) > room
             more = more or page.pagination.hasNext
         total = None if None in totals else sum(totals)
         return ReportPage(reportId=first.reportId, domain=first.domain, circle=None, data=rows, source=first.source,
                           status=ReportStatus.PARTIAL if partial or failed else ReportStatus.SUCCESS,
-                          failed_circles=failed,
+                          failed_circles=failed, vendor_totals=by_vendor,
                           pagination=ReportPagination(page=0, size=len(rows) or query.size, returnedRecords=len(rows),
                                                       totalRecords=total, hasNext=partial or more))
+
+    async def every_page(self, query: ReportQuery, user_permitted_circles: list[str] | None) -> AsyncIterator[list[dict[str, Any]]]:
+        """Every record of a saved answer, page by page in NETIQ's order, for its Excel file (limits: `export` in
+        configs/limits.yaml). A circle NETIQ fails on, or the end of the time, just ends it early: the caller compares
+        what came with the answer's total. It raises only when nothing came at all."""
+        # ponytail: NETIQ sorts these pages as it likes; if a file ever repeats a record, ask with `sort_by`
+        limits = self.http_client.export_limits
+        size, end, sent, failure = limits["page_size"], time.monotonic() + limits["pages_seconds"], 0, None
+        for part in _parts(query, user_permitted_circles) or [query]:
+            page, pages = 0, 1  # the first page says how many there are
+            while page < pages:
+                asked = [self.get_single_page(part.model_copy(update={"circles": [], "page": p, "size": size}), user_permitted_circles)
+                         for p in range(page, min(pages, page + limits["parallel_pages"]))]
+                try:
+                    came = await asyncio.wait_for(asyncio.gather(*asked), max(end - time.monotonic(), 0.01))
+                except Exception as err:  # noqa: BLE001 - what came before stays in the file
+                    failure = err
+                    log.warning("excel_page_failed", extra={"report_id": query.report_id, "circle": part.circle, "page": page,
+                                                            "error": f"{type(err).__name__}: {str(err)[:200]}"})
+                    break
+                for found in came:
+                    if found.data:
+                        sent += len(found.data)
+                        yield _with_vendor(found.data, part, query)
+                page, total = page + len(came), came[0].pagination.totalRecords
+                pages = -(-total // size) if total is not None else page + came[-1].pagination.hasNext
+        if failure and not sent:
+            raise failure
 
     async def retrieve_bounded_dataset(
         self,
@@ -239,10 +297,10 @@ class ReportRetrievalService:
 
         query = query.model_copy(update={"page": query.page or 0, "size": min(query.size, self.max_page_size),
                                          "skip_failed_circles": False})  # a file or a column count needs every circle
-        circles = joined_circles(query.circle, user_permitted_circles, query.circles)
-        if circles:
-            return await self._every_circle(query, circles, effective_max_pages, effective_max_records,
-                                            user_permitted_circles, correlation_id)
+        parts = _parts(query, user_permitted_circles)
+        if parts:
+            return await self._every_part(query, parts, effective_max_pages, effective_max_records,
+                                          user_permitted_circles, correlation_id)
         return await self._read_pages(query, effective_max_pages, effective_max_records, user_permitted_circles,
                                       correlation_id)
 

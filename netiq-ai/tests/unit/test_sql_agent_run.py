@@ -9,6 +9,7 @@ import pytest
 
 from app.agents.sql_agent import SQLAgent
 from app.llms.prompts import SQL_AGENT_SYSTEM_PROMPT
+from app.sql.plan_cache import default_sql_plan_cache
 from src.adapters.llm.provider import LLMMetrics, LLMProviderError, LLMResult
 from src.adapters.oracle import read_only
 from src.schemas.sql_registry import SQLGenerationStatus
@@ -22,6 +23,12 @@ MODEL_SQL = ("SELECT COUNT(*) AS CELLS FROM CELL4G_DATA c WHERE (c.STATUS IS NUL
 
 def _llm(text: str) -> LLMResult:
     return LLMResult(model="qwen2.5-coder:7b", response_text=text, metrics=LLMMetrics(total_duration_seconds=0.1))
+
+
+@pytest.fixture(autouse=True)
+def _empty_plan_cache():
+    """Each test writes its own SQL: the shared cache would answer "CACHE" for a question another test asked."""
+    default_sql_plan_cache.invalidate_all()
 
 
 class _Model:

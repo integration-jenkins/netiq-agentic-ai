@@ -1621,6 +1621,105 @@ reports:
   api_endpoint: POST /api/kpis/modified-link
   production_eligible: false
   verification_status: SOURCE_DERIVED
+- id: LEDGER_RAN_NMS
+  name: RAN - Decommissioned NMS
+  domain: RAN
+  report_code: ledger-ran-nms
+  folder: ledger
+  file_path: configs/reports/ledger/ledger_ran_nms.yaml
+  columns_count: 9
+  phrase_only: true
+  api_endpoint: POST /api/deleted-reports
+  production_eligible: false
+  verification_status: SOURCE_DERIVED
+- id: LEDGER_RAN_SITES
+  name: RAN - Decommissioned Sites
+  domain: RAN
+  report_code: ledger-ran-sites
+  folder: ledger
+  file_path: configs/reports/ledger/ledger_ran_sites.yaml
+  columns_count: 11
+  phrase_only: true
+  api_endpoint: POST /api/deleted-reports
+  production_eligible: false
+  verification_status: SOURCE_DERIVED
+- id: LEDGER_RAN_NODES
+  name: RAN - Decommissioned Nodes
+  domain: RAN
+  report_code: ledger-ran-nodes
+  folder: ledger
+  file_path: configs/reports/ledger/ledger_ran_nodes.yaml
+  columns_count: 13
+  phrase_only: true
+  api_endpoint: POST /api/deleted-reports
+  production_eligible: false
+  verification_status: SOURCE_DERIVED
+- id: LEDGER_RAN_CELLS
+  name: RAN - Decommissioned Cells
+  domain: RAN
+  report_code: ledger-ran-cells
+  folder: ledger
+  file_path: configs/reports/ledger/ledger_ran_cells.yaml
+  columns_count: 17
+  phrase_only: true
+  api_endpoint: POST /api/deleted-reports
+  production_eligible: false
+  verification_status: SOURCE_DERIVED
+- id: LEDGER_RAN_HARDWARE
+  name: RAN - Decommissioned Hardware
+  domain: RAN
+  report_code: ledger-ran-hardware
+  folder: ledger
+  file_path: configs/reports/ledger/ledger_ran_hardware.yaml
+  columns_count: 18
+  phrase_only: true
+  api_endpoint: POST /api/deleted-reports
+  production_eligible: false
+  verification_status: SOURCE_DERIVED
+- id: LEDGER_TXN_NMS
+  name: MW / UBR - Decommissioned NMS
+  domain: MW
+  report_code: ledger-txn-nms
+  folder: ledger
+  file_path: configs/reports/ledger/ledger_txn_nms.yaml
+  columns_count: 6
+  phrase_only: true
+  api_endpoint: POST /api/deleted-reports
+  production_eligible: false
+  verification_status: SOURCE_DERIVED
+- id: LEDGER_TXN_SITES
+  name: MW / UBR - Decommissioned Sites
+  domain: MW
+  report_code: ledger-txn-sites
+  folder: ledger
+  file_path: configs/reports/ledger/ledger_txn_sites.yaml
+  columns_count: 12
+  phrase_only: true
+  api_endpoint: POST /api/deleted-reports
+  production_eligible: false
+  verification_status: SOURCE_DERIVED
+- id: LEDGER_TXN_NODES
+  name: MW / UBR - Decommissioned Nodes
+  domain: MW
+  report_code: ledger-txn-nodes
+  folder: ledger
+  file_path: configs/reports/ledger/ledger_txn_nodes.yaml
+  columns_count: 11
+  phrase_only: true
+  api_endpoint: POST /api/deleted-reports
+  production_eligible: false
+  verification_status: SOURCE_DERIVED
+- id: LEDGER_TXN_HARDWARE
+  name: MW / UBR - Decommissioned Hardware
+  domain: MW
+  report_code: ledger-txn-hardware
+  folder: ledger
+  file_path: configs/reports/ledger/ledger_txn_hardware.yaml
+  columns_count: 11
+  phrase_only: true
+  api_endpoint: POST /api/deleted-reports
+  production_eligible: false
+  verification_status: SOURCE_DERIVED
 - id: SITE_TOPOLOGY
   name: Stitching - Site Topology
   domain: Stitching

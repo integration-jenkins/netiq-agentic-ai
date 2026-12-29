@@ -604,6 +604,8 @@ def report_column(definition: dict[str, Any], cond: ColumnCondition) -> dict[str
     if not (cond.dated or cond.said in (CREATED, UPDATED)):
         return None
     kind = UPDATED if _UPDATED_NAME.search(cond.said) else CREATED if _CREATED_NAME.search(cond.said) else cond.said
+    if kind == ANY_DATE and str(definition.get("id")).startswith("LEDGER_"):  # "decommissioned last week": NETIQ's own range
+        kind = UPDATED
     dates = date_columns(definition)
     return next((c for c in dates if kind in (ANY_DATE, _date_kind(c))), None) or next(
         (c for c in dates if kind == UPDATED and "detected" in c["dto_accessor"].lower()), None)  # "changed": Detected

@@ -17,17 +17,22 @@ Generates XLSX workbooks exclusively on the backend from verified `VerifiedResul
 
 from __future__ import annotations
 
+import csv
+import io
 import os
 import re
 import threading
 import time
 import uuid
+from collections.abc import Iterable
 from dataclasses import dataclass
 from datetime import datetime, timezone
 from pathlib import Path
 from typing import Any
+from zipfile import ZipFile
 
 from openpyxl import Workbook
+from openpyxl.cell.cell import ILLEGAL_CHARACTERS_RE
 
 from src.session.result_store import VerifiedResult
 from src.settings.env import PROJECT_ROOT
@@ -39,10 +44,34 @@ EXCEL_MAX_ROWS_PER_SHEET = 1_000_000
 
 
 def sanitize_excel_cell(value: Any) -> Any:
-    """Neutralize potential spreadsheet formula injection in untrusted text values."""
-    if isinstance(value, str) and value.startswith(_FORMULA_PREFIXES):
-        return f"'{value}"
-    return value
+    """Neutralize potential spreadsheet formula injection in untrusted text values, and what Excel can't hold (a control
+    character, a list), which would stop the whole file."""
+    if isinstance(value, (list, dict, tuple)):
+        value = str(value)
+    if not isinstance(value, str):
+        return value
+    value = ILLEGAL_CHARACTERS_RE.sub("", value)
+    return f"'{value}" if value.startswith(_FORMULA_PREFIXES) else value
+
+
+def xlsx_from_csv_zip(content: bytes, max_bytes: int) -> tuple[bytes, int]:
+    """(an Excel file, its records) from a ZIP of CSV parts with the same header line: what NETIQ's Decommission Ledger sends."""
+    wb, rows, size = Workbook(write_only=True), 0, 0
+    with ZipFile(io.BytesIO(content)) as parts:
+        if not parts.namelist():
+            raise ValueError("the ZIP is empty")
+        for part in parts.infolist():
+            size += part.file_size
+            if size > max_bytes:
+                raise ValueError(f"the file is bigger than {max_bytes} bytes")
+            sheet = wb.create_sheet(title="Data" if not rows else f"Data_{len(wb.worksheets) + 1}")
+            with parts.open(part) as raw:
+                for i, line in enumerate(csv.reader(io.TextIOWrapper(raw, encoding="utf-8", newline=""))):
+                    sheet.append([cell if re.fullmatch(r"-\d+(?:\.\d+)?", cell) else sanitize_excel_cell(cell) for cell in line])
+                    rows += i > 0
+    out = io.BytesIO()
+    wb.save(out)
+    return out.getvalue(), rows
 
 
 def sanitize_filename(name: str) -> str:
@@ -142,8 +171,9 @@ class ExcelExportService:
         file_path.write_bytes(content)
         return self._register(result, file_id, file_name, file_path, row_count)
 
-    def generate_excel(self, result: VerifiedResult) -> ExportedFileRecord:
-        """Create an XLSX file in write-only streaming mode from a verified result."""
+    def generate_excel(self, result: VerifiedResult, rows: Iterable[dict[str, Any]] | None = None) -> ExportedFileRecord:
+        """Create an XLSX file in write-only streaming mode from a verified result: its own rows, or `rows` (every record
+        of the answer, read from NETIQ while the file is written)."""
         file_id, file_name, file_path = self._new_file(result)
 
         wb = Workbook(write_only=True)
@@ -157,8 +187,13 @@ class ExcelExportService:
             fields = list(result.rows[0].keys())
             headers = [sanitize_excel_cell(k) for k in fields]
 
-        total_rows = len(result.rows)
-        chunk_size = max(1, self.max_rows_per_sheet)
+        total_rows, chunk_size, ws = 0, max(1, self.max_rows_per_sheet), None
+        for row in result.rows if rows is None else rows:
+            if total_rows % chunk_size == 0:
+                ws = wb.create_sheet(title="Data" if not total_rows else f"Data_{total_rows // chunk_size + 1}")
+                ws.append(headers)
+            ws.append([sanitize_excel_cell(row.get(f)) for f in fields])
+            total_rows += 1
 
         if total_rows == 0:
             ws = wb.create_sheet(title="Data")
@@ -167,16 +202,6 @@ class ExcelExportService:
             else:
                 ws.append(["Notice"])
                 ws.append(["No records matched the query."])
-        else:
-            num_sheets = (total_rows + chunk_size - 1) // chunk_size
-            for sheet_idx in range(num_sheets):
-                sheet_title = "Data" if sheet_idx == 0 else f"Data_{sheet_idx + 1}"
-                ws = wb.create_sheet(title=sheet_title)
-                ws.append(headers)
-                start = sheet_idx * chunk_size
-                end = min(start + chunk_size, total_rows)
-                for row in result.rows[start:end]:
-                    ws.append([sanitize_excel_cell(row.get(f)) for f in fields])
 
         # 2. Metadata provenance sheet
         meta_ws = wb.create_sheet(title="Metadata")
@@ -196,8 +221,9 @@ class ExcelExportService:
             ("Exported At (UTC)", datetime.now(timezone.utc).isoformat()),
         ]
         if result.total_records is not None and result.total_records > total_rows:  # the answer showed one page
-            meta_rows.append(("Note", f"This file has only the first {total_rows} of {result.total_records:,} "
-                                      "records. Download the full report from the NETIQ screen."))
+            meta_rows.append(("Note", f"This file has only the first {total_rows:,} of {result.total_records:,} records: NETIQ "
+                                      "didn't send the rest. Ask for one circle or vendor and export again."))
+            file_name = f"{file_name.removesuffix('.xlsx')}_{total_rows}_of_{result.total_records}.xlsx"  # seen on the button
         for k, v in meta_rows:
             meta_ws.append([sanitize_excel_cell(k), sanitize_excel_cell(v)])
 

@@ -98,13 +98,15 @@ models:
       max_tokens: 512
       purpose: "SQL-focused benchmark"
 
-  # Only these two approved markdown knowledge files are ingested into the local knowledge index.
+  # Only these approved markdown knowledge files are ingested into the local knowledge index.
   knowledge_index:
     source_dir: "data/knowledge"
     documents:
       - "NETIQ_Solution_Document_Knowledge_Base.md"
       - "NETIQ_User_Manual_Knowledge_Base.md"
       - "NETIQ_MW_UBR_Reports_Guide_Knowledge_Base.md"  # the NETIQ team's guide to the MW/UBR reports and columns
+      # Stitching logic of 21 Dec 2026. It is the only place for it: section 9.10 of the Solution Document (29 Sep) was taken out.
+      - "NETIQ_Service_Stitching_Knowledge_Base.md"
     # New collection name: the old "netiq_official_manuals" holds the PDF-based chunks and is left untouched.
     collection: "netiq_official_manuals_md"
     persist_directory: "data/chromadb"

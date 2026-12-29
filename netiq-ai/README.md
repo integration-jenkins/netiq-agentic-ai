@@ -208,7 +208,7 @@ Run the tests: `python -m pytest tests/unit/test_logging.py`
 
 ## Embedding-Grounded Knowledge Answers
 
-Factual knowledge answers use hybrid keyword and vector retrieval over the two approved Markdown knowledge documents, followed by relevance checks and a grounded answer prompt. The chatbot does not load fixed-Q&A JSON or substitute saved answers. Questions that match a registered report continue through the report route; other knowledge questions are answered from retrieved evidence, or return an insufficient-evidence response.
+Factual knowledge answers use hybrid keyword and vector retrieval over the approved Markdown knowledge documents, followed by relevance checks and a grounded answer prompt. The chatbot does not load fixed-Q&A JSON or substitute saved answers. Questions that match a registered report continue through the report route; other knowledge questions are answered from retrieved evidence, or return an insufficient-evidence response.
 
 `netiq_chatbot_knowledge_base.json` is retained only as gold metadata for `scripts/eval_retrieval.py`; it is not loaded by the chatbot. The fixed-answer exports `netiq_fixed_qa.json` and `netiq_fixed_qa_expanded.json` are not part of the runtime.
 
@@ -714,7 +714,7 @@ The chatbot can now answer report questions with real data from NETIQ instead of
   - With the AI model off, the test set now passes 328 of 730 (was 324).
 - **The Excel button now gives every record, not just the first page (11 Dec).** Before, the Excel file held only the rows in the chat table (for example 50 of 178). Now, for a live answer with more records, NETIQ builds the full file itself with its own export (`POST /api/nodes/{reportType}/export`). It uses the same report, circle and filters as the answer.
   - Only this one export call is allowed. The export job (`async-job`) and the scheduler stay blocked, because they write a job and a file on NETIQ's server.
-  - It is used only for live answers from the node report API (RAN nodes, cells and similar) with up to 5,000 records (`export` in `configs/limits.yaml`). On the local NETIQ, 178 records took about 12 seconds and 3,842 took 110 seconds.
+  - It is used only for live answers from the node report API (RAN nodes, cells and similar) with up to 5,000 records (`export` in `configs/limits.yaml`; since 29 Dec up to 150,000 and for every report, see the end of this file). On the local NETIQ, 178 records took about 12 seconds and 3,842 took 110 seconds.
   - Sample data, comparisons, rows filtered on screen ("only Nokia" on shown rows), bigger answers, or a NETIQ export that fails all get the chatbot's own file as before. That file now says, in its Metadata sheet, when it has only the first rows ("only the first 50 of 3,842 records").
 - **The NETIQ dashboards are now chatbot reports (11 Dec).** Ask "show the RAN dashboard for Bihar" or "total sites on the dashboard in bihar" and the chatbot shows NETIQ's dashboard tiles as a table: Section, Title, Value, Prev Value, Change Percent. The tiles cover total, new, updated and removed nodes, sites, cells, links, hardware and NMS. "txn dashboard punjab" or "microwave dashboard" gives the Txn dashboard.
   - New reports `RAN_DASHBOARD` (`GET /api/dashboard/RAN`) and `MW_TXN_DASHBOARD` (`GET /api/dashboard/Txn`). The reply reader can now read nested tile lists (`rows_path: summary.*.kpis` with `group_field`).
@@ -1552,3 +1552,132 @@ This matters only where live SQL is switched on (`LIVE_SQL_EXECUTION_ENABLED=tru
   report, and month-wise counts of cells.
 - Tests: `tests/workflow/test_qa_feedback_28dec.py`, `tests/workflow/test_change_words.py`,
   `tests/workflow/test_dashboard_tiles_batch4.py`, `tests/unit/test_verify_live_apis.py`.
+
+## Service Stitching in the Knowledge Base (29 Dec)
+
+- **What it does:** the chat explains the whole stitching logic of NETIQ's document of 21 December 2026: the five steps, how the parent
+  node, the hops, L2 / L3 and the Core are found, MAC and VLAN rules, link names, circuit labels, the 19 error categories, the audit
+  flags, the AI audit with its four conditions, the points of the confidence score, the report columns, the KPIs and every term.
+- **One file:** `data/knowledge/NETIQ_Service_Stitching_Knowledge_Base.md`. The older stitching rules were taken out of the Solution
+  Document's file, because they said other things (for example that the management plane is ignored).
+- **Complete answers:** a question for steps, a list or points gets every step or item as a numbered list. Other answers stay short.
+- **Explanation or numbers:** "NO_TX_NODE cause", "which core node is used for 5G control plane" and "stitching ke saare steps batao" are
+  explained. "How many sites are stitched in Gujarat" and "unstitched sites in Punjab" still give NETIQ's numbers and lists.
+- **Cleaner answers:** lists keep their lines, and remarks such as "Reason: the evidence states" are left out, in all explanations.
+- **Column names:** "Stitching report columns" gives the names of the columns, no longer the records. Other reports too.
+- **Quicker index update:** `python -m scripts.ingest_knowledge` adds only the new passages and removes the old ones.
+- **"Stitched till L2" has a score of 30 to 79** (it is a Partial or a Suggested service). The chat had said 70 to 79, because the
+  passage it read gave no score. "What score does stitched till L2 have" now goes to the document; "how many sites are stitched till L2" still
+  gives the number of sites.
+- **After deploying:** run `python -m scripts.ingest_knowledge` once (without `--force`) and restart the backend.
+- **To confirm with the NETIQ team:** the document gives two values for a few points, such as the FTTH port (1/1 or 0/2), the port order from
+  MW to Wireline, and the points an L2 to AGW cloud loses (30, or 10 by the points table).
+- Files: `app/orchestrator/stitching_page.py` (`asks_logic`), `app/orchestrator/chat_service.py`, `app/llms/knowledge_agent.py`,
+  `app/knowledge/vector_store.py`, `app/knowledge/retrieval/retrieval_pipeline.py`, `configs/knowledge.yaml`, `configs/models.yaml`.
+- Tests: `tests/unit/test_stitching_knowledge.py`, `tests/unit/test_hybrid_retrieval.py`.
+
+## Stitching Errors and Paths from the Database (29 Dec)
+
+- **What it does:** the chat answers stitching questions that no NETIQ report covers: the error category and its remark, "stitched till L2",
+  last mile, PCM path, available path, last verified site and node, the AGW or L2 POP of one site, and the suggested path.
+- **Examples:** "error category wise count of unstitched sites in Bihar", "services with NO_TX_NODE in Bihar", "suggested path for site
+  BHAOU-02_BR", "how many sites are stitched till L2 in Gujarat", "stitching error report of Punjab".
+- **Where it reads:** NETIQ's table `STITCHING_LINEAR_DATA`, read only and only the user's circles. One row is one RAN node of a site in one
+  technology, so sites are counted once each. Fixed rules write the SQL, so these answers don't wait for the AI model. Only a condition the
+  rules can't read (for example a vendor) goes to the model.
+- **When it can't be read,** the chat says so and gives no number. Before, a report answered and left the condition out.
+- **Meanings stay with the documents:** "what is PCM path" and "match basis kya hai" are explained.
+- **Corrected column names:** `STITCHING_DATA` has `L2CIRCUIT`, `L3CIRCUIT`, `L2SITE_ID` and `L3SITE_ID`, and `V_STITCHING_REPORT` has no `ID`,
+  as on the server.
+- **4G and 5G no longer mix:** after "4G nodes in Bihar", the question "5G nodes in Bihar" got the saved SQL of the first one. The saved SQL
+  is now kept separately for each condition.
+- **Needed on the server:** the database login of the chat needs read access to `STITCHING_LINEAR_DATA` (`deploy/oracle_read_only_user.sql` has
+  the line), `ORACLE_SCHEMA` must name the owner whose table has all 39 columns, and `LIVE_SQL_EXECUTION_ENABLED` must be on.
+- **Not checked yet on the real table:** the exact values of the plane and last mile columns.
+- Files: `app/sql/stitching.py`, `app/sql/planner.py`, `app/sql/readiness_and_selector.py`, `app/sql/plan_cache.py`,
+  `app/agents/sql_agent.py`, `app/orchestrator/chat_service.py`, `configs/sql_allowlist.yaml`, `configs/knowledge.yaml`,
+  `docs/data-model/for-sql-agent/data_model.json`, `docs/data-model/team-mapping/schema_map.json`, `deploy/oracle_read_only_user.sql`.
+- Tests: `tests/unit/test_stitching_database.py`, `tests/workflow/test_stitching_database_chat.py`,
+  `tests/unit/test_sql_agent_optimization.py`.
+
+## NETIQ's Decommission Ledger in the Chat (29 Dec)
+
+- **What it does:** the chat now shows the lists of NETIQ's "Decommission Ledger" screen: everything that was deleted from the network and is
+  kept as history. Before, "decommissioned RAN site inventory report" showed every RAN site.
+- **Nine lists:** RAN NMS, sites, nodes, cells and hardware; MW and UBR NMS, sites, nodes and hardware.
+- **Examples:** "decommissioned RAN sites in Mumbai", "deleted MW nodes in the last 7 days", "how many 5G cells were decommissioned in Bihar",
+  "decommissioned eNodeBs in Punjab", "is RAN site BR0456 decommissioned".
+- **Which words open it:** "decommissioned", "deleted" and "retired". "Removed" still means the dashboard's list of what is gone since the last data
+  import, and so does "deleted" when the question says "dashboard". A question that names neither RAN nor MW/UBR is asked back.
+- **Dates:** "in the last 7 days" goes by the Update Date, the same date NETIQ's own date range uses on that screen.
+- **Filters:** circle, vendor, technology, dates, a site or node ID, and conditions on a column.
+- **A request to do it is refused:** "decommission site BR0456" gets the read-only answer. "Decommission site report" is a list.
+- **Still closed:** the frequency sync and the DB console of NETIQ. The first changes NETIQ's data, the second runs any SQL on its database.
+- **Not in these lists:** links and cabinets. For links the chat points to "removed MW links".
+- **After deploying:** users limited to some circles get these lists only after the live check:
+  `python -m scripts.verify_live_apis --write --ids LEDGER_RAN_NMS LEDGER_RAN_SITES LEDGER_RAN_NODES LEDGER_RAN_CELLS LEDGER_RAN_HARDWARE
+  LEDGER_TXN_NMS LEDGER_TXN_SITES LEDGER_TXN_NODES LEDGER_TXN_HARDWARE`, then a restart. The vendor filter also waits for this check.
+- Files: `configs/reports/ledger/`, `configs/reports/catalog.yaml`, `app/llms/report_selector.py`, `app/orchestrator/dashboard.py`,
+  `app/orchestrator/chat_service.py`, `src/adapters/netiq_http/client.py`, `src/security/destructive_guard.py`, `configs/allowed_apis.yaml`.
+- Tests: `tests/workflow/test_decommission_ledger.py`.
+
+## The Excel File Has Every Record, for Every Report (29 Dec)
+
+- **The problem:** the Excel file often held only the 50 records on the screen. NETIQ's complete file was used only for some reports, only up to
+  5,000 records and only for one circle. All RAN sites (112,075), audit reports, dashboard lists and answers for several circles got 50 rows.
+- **Now:** the chat first asks NETIQ for its own complete file. When NETIQ has none for the answer, or can't send it, the chat reads all pages
+  from NETIQ, with the same circle, filters and conditions as the answer, and writes the file itself.
+- **Up to 150,000 records in one file.** For more, the chat says so at once and asks for one circle or vendor.
+- **Never silently incomplete:** if NETIQ stops answering midway, the file keeps what came, and its name says so, for example
+  `RAN_SITE_INVENTORY_98000_of_112075.xlsx`.
+- **Time:** a big file can take several minutes, because NETIQ sends it piece by piece. The screen now waits up to 16 minutes for a file
+  (`NETIQ_AI_EXPORT_TIMEOUT`). At most three calls go to NETIQ at the same time for one file.
+- The limits are in `configs/limits.yaml` under `export`.
+- Files: `src/api/routes/export.py`, `src/tools/export/excel.py`, `src/tools/data_extraction/retrieval.py`,
+  `src/adapters/netiq_http/client.py`, `configs/limits.yaml`, `ui/streamlit/api_client.py`, `ui/streamlit/config.py`.
+- Tests: `tests/workflow/test_export_every_record.py`, `tests/workflow/test_netiq_export.py`.
+
+## Which Circles, Vendors and Node Types Have Data (29 Dec)
+
+- **The problem:** "How many circle data present in netiq" ended in "an internal error". The AI model that reads the question had sent back an empty
+  circle name, and the code stopped at it. This could happen with any question.
+- **Fixed for every question:** empty values from the model are left out, and a reading that breaks a rule now counts as no reading, so the chat goes
+  on with its own rules.
+- **Also wrong:** the question went to the documents, which don't have the answer, and the database part read "how many vendors" as "how many nodes".
+- **Now:** such a question goes to the database at once, to NETIQ's node table: one row for each circle, vendor or node type, with its number of nodes.
+  No AI model is needed, so the answer is fast.
+- **Examples:** "how many circle data are present", "which circles have data", "how many vendors are present in netiq", "list all vendors",
+  "which vendors are in MW", "how many vendors in Bihar", "how many node types are present".
+- **The answer for circles also names the circles without data**, so 19 circles with data and NETIQ's 23 circles don't look like two different answers.
+- **RAN or MW:** a question that names neither gets RAN nodes, and the answer says so. "MW" in the question gets the microwave nodes. MW and UBR nodes
+  are in one table, so the query now keeps to the node category MW, as NETIQ's screens do. UBR questions are counted from NETIQ's node report.
+- **Deleted nodes are not counted**, the same rule as in NETIQ's reports.
+- **"How many circles are there in NETIQ"** still gets the list of all 23 circles NETIQ knows.
+- **When the database can't be read,** NETIQ's node report counts them instead, only slower.
+- **Rights:** a user sees only their own circles, as everywhere.
+- Files: `app/sql/distinct_values.py`, `app/sql/planner.py`, `app/sql/readiness_and_selector.py`, `app/agents/sql_agent.py`,
+  `app/orchestrator/chat_service.py`, `app/orchestrator/intent_understanding.py`, `src/schemas/intent.py`.
+- Tests: `tests/workflow/test_values_present.py`, `tests/unit/test_intent_understanding.py`.
+
+## Five Questions from the QA Team (29 Dec)
+
+- **Two vendors in one question:** "show Nokia and Ericsson 4G nodes in Delhi" used to ask for one of them. NETIQ's filter takes one vendor, so the
+  chat now asks NETIQ for each vendor and joins the answers. It says how many records each vendor has ("Nokia 70, Ericsson 3"), the table has a
+  Vendor column, and the next page and the Excel file hold both. Two vendors with two circles work too.
+- **Where two vendors still don't work, the chat says so:** on the dashboards, whose percentages can't be added up, and in reports that NETIQ doesn't
+  filter by vendor.
+- **Leaving a vendor out:** "4G nodes without Nokia" showed only Nokia, the opposite. The chat now says it can't leave a vendor out of a report.
+  "MW nodes except Nokia in Bihar" keeps Bihar (it had left Bihar out as well).
+- **"Is this node ID in the IP Validation report?"** The chat looks the ID up with NETIQ's own search. A question with an ID now looks in every circle
+  the user may see. Before, it kept the circle of the question before it, so an ID of another circle was "not found".
+- **"How many reports are in Validation of RAN in the Network Health Scorecard?"** The chat now knows NETIQ's menu: it gives the number and the names
+  of the reports in any part of the Network Health Scorecard, the Network Truth Repository, the AI Insights Engine and the Decommission Ledger.
+  The menu is in `configs/report_menu.yaml`: when NETIQ's menu changes, change it there and restart the API. NETIQ hides reports a login has no
+  right to, so a user's own menu can be shorter.
+- **A card asked of the wrong dashboard:** "user plane count of Network IP Audit of the MW dashboard" used to say where to ask. NETIQ has this card on
+  the RAN dashboard only, so the chat says that and gives the RAN figures at once. "User plan" is read as "user plane".
+- **"Total cell only of AI Inference"** can mean NETIQ's "Cell Only" tile or the total of the cells, so the answer has both figures.
+- Files: `src/tools/data_extraction/retrieval.py`, `src/schemas/reports.py`, `src/api/routes/export.py`, `app/orchestrator/chat_service.py`,
+  `app/orchestrator/dashboard.py`, `app/orchestrator/report_menu.py`, `app/orchestrator/result_filter.py`, `configs/report_menu.yaml`, `configs/slang.yaml`.
+- Tests: `tests/workflow/test_two_vendors.py`, `tests/unit/test_report_menu.py`, `tests/workflow/test_dashboard_kpis.py`,
+  `tests/workflow/test_id_in_question.py`.

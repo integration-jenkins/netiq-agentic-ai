@@ -358,3 +358,25 @@ async def test_security_blocked_makes_zero_semantic_calls() -> None:
     assert res.intent == IntentCategory.UNSUPPORTED
     assert res.extraction_status == ExtractionStatus.UNSUPPORTED
     assert len(mock_sem.calls) == 0
+
+
+# ---------------------------------------------------------------------------
+# 29 Dec: "How many circle data present in netiq" got "an internal error": the model had sent an empty circle name
+# ---------------------------------------------------------------------------
+
+@pytest.mark.parametrize("field", ["circles", "domains", "vendors", "technologies", "node_types", "report_candidates", "report_codes", "site_ids"])
+@pytest.mark.anyio
+async def test_an_empty_value_from_the_model_is_left_out(field):
+    drafts = [IntentExtractionDraft(intent=IntentCategory.REPORT, entities=DraftExtractedEntities(**e)) for e in ({field: ["", "  "]}, {})]
+    svc = IntentUnderstandingService(semantic_classifier=_MockSemantic(drafts))
+    empty, without = [await svc.understand("How many circle data present in netiq") for _ in drafts]
+    assert empty == without and getattr(empty.entities, field) == []
+
+
+@pytest.mark.anyio
+async def test_a_reading_that_breaks_a_rule_is_like_no_reading():
+    """Whatever the model sends, the chat goes on with its own rules: it never ends in an internal error."""
+    svc = IntentUnderstandingService(semantic_classifier=_MockSemantic([IntentExtractionDraft(intent=IntentCategory.REPORT)]))
+    with patch("app.orchestrator.intent_understanding.normalize_intent_draft", side_effect=ValueError("a rule is broken")):
+        res = await svc.understand("How many circle data present in netiq")
+    assert res.extraction_status == ExtractionStatus.FAILED and res.intent is None

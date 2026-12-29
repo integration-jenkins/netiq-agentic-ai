@@ -19,14 +19,14 @@ def test_metadata_reconciliation_counts_and_exclusions():
     reg = get_schema_registry()
     rec = reg.reconciliation
 
-    assert rec.total_objects == 139
-    assert rec.object_type_counts == {"Table": 62, "View": 41, "Materialized view": 36}
-    assert rec.total_columns == 3467
+    assert rec.total_objects == 140
+    assert rec.object_type_counts == {"Table": 63, "View": 41, "Materialized view": 36}
+    assert rec.total_columns == 3504
     assert rec.reports_count == 60
     assert rec.objects_in_data_model_missing_in_schema_map == ()
     assert rec.objects_in_schema_map_missing_in_data_model == ()
-    assert rec.deployed_allow_objects == 65
-    assert rec.sql_eligible_objects == 63
+    assert rec.deployed_allow_objects == 66
+    assert rec.sql_eligible_objects == 64
     assert set(rec.undeployed_allow_objects) == {"AI_MW_DEGRADATION_SCORE", "STABLE_DETAIL_VIEW"}
     assert set(rec.blocked_no_circle_strategy) == {"ETHERNET_PORT", "SITE_PREDICTION_VIEW"}
 

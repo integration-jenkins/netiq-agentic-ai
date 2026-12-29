@@ -13,6 +13,9 @@ import re
 from dataclasses import dataclass, field, replace
 from typing import Any, Iterable
 
+from app.orchestrator.entities import _CANONICAL_VENDORS
+from src.session.identity import circles_in_text
+
 
 @dataclass(frozen=True)
 class Condition:
@@ -432,6 +435,9 @@ _HEAD = re.compile(r"^(?:(?:please\s+)?(?:show|give|list|get|display)\s+(?:me\s+
 _NOT_A_PICK = re.compile(r"\b(count|total|number|how\s+many|names?\s+of\s+the|what|which|all)\b", re.IGNORECASE)
 
 
+_EXCEPT_VENDOR_IN = re.compile(rf"(exc\w+\s+(?:.*\b)?(?:{'|'.join(map(re.escape, _CANONICAL_VENDORS))}))(\s+(?:in|of|for|from)\s+.+)$", re.IGNORECASE)
+
+
 def split_question(question: str) -> tuple[str, str] | None:
     """(the data to fetch, how to cut it), or None."""
     text = " ".join(question.split()).strip(" ?.!")
@@ -439,4 +445,8 @@ def split_question(question: str) -> tuple[str, str] | None:
     if m and not _NOT_A_PICK.search(m[1]):
         return f"show {m[2]}", f"show only {m[1]} columns"
     m = _TAIL.search(text)
-    return (text[:m.start()], m[1]) if m and m.start() else None
+    if not m or not m.start():
+        return None
+    data, cut = text[:m.start()], m[1]
+    there = _EXCEPT_VENDOR_IN.match(cut)  # "MW nodes except Nokia in Bihar": Bihar is not left out
+    return (data + there[2], there[1]) if there and circles_in_text(there[2]) else (data, cut)

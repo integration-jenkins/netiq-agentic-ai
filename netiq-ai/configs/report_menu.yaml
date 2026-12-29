@@ -1,0 +1,20 @@
+# The reports in NETIQ's own menu, by the names its screen shows (from the menu's code of 20 Nov; the lists behind the
+# Stitching page and the dashboards are not menu reports). The chat answers "how many reports are in ..." and "which
+# reports are in ..." from it. When NETIQ's menu changes, change it here and restart the API.
+Network Health Scorecard:
+  RAN:
+    Configuration Validator: [GPS Accuracy Audit, Hardware Health Check, Site ID Integrity Check, IP Address Validator]
+    Duplicate Detector: [Duplicate Node Audit, 4G Duplicate Cell Audit, 5G Duplicate Cell Audit, 2G Duplicate Cell Audit, Duplicate IP Finder, Duplicate Equipment Audit]
+    Mapping Compliance Audit: [Cell-to-RU Link Audit, Mapping Rule Checker]
+  Transport Audit Suite: [TXN Duplicate Node Audit, TXN Hardware Validator, TXN Node Validator, MW Link Health Audit, UBR Link Health Audit]
+Network Truth Repository:
+  RAN Repository: [Site, All Nodes, BTS, eNodeB, gNodeB, SRAN, Ghost Nodes, 2G Cells, 4G Cells, 5G Cells, Board, Cabinet, All IP Data, Core Network, Error Report]
+  TXN (Transport) Repository: [Site, Node, Board, Transceiver, Port, MW Link Report, UBR Link Report, IP Data, VLAN, Planned Vs Config]
+  FTTH Repository: [Node, Hardware, Link, Port]
+  Wireline Repository: [Node, Hardware, Port, Logical, VLAN, Link]
+AI Insights Engine:
+  RAN Inference Intelligence: [Site Inference, Node Inference, Cell Inference, Cell-to-RU Link Audit, Duplicates, Missing Prediction, Baseline Audit, Technology Upgrade, GPS Imputation]
+  Transmission Inference Intelligence: [MW Link Health, MW Link Degradation, MW Frequency Validation, Dismantled Hardware]
+Decommission Ledger:
+  RAN Decommission Log: [NMS Inventory, Site Inventory, Node Inventory, Cell Inventory, Hardware Inventory]
+  Transport Decommission Log: [NMS Inventory, Site Inventory, Node Inventory, TXN Inventory, Hardware Inventory]

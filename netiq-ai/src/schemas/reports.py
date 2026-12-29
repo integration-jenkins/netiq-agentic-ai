@@ -126,6 +126,8 @@ class ReportPage(BaseModel):
     source: ReportSource = Field(..., description="Audit and provenance metadata")
     failed_circles: list[str] = Field(default_factory=list, description="Joined circles NETIQ didn't answer for: their "
                                       "records are not in `data` or the total")
+    vendor_totals: dict[str, int | None] = Field(default_factory=dict, description="Records of each vendor asked together "
+                                                 "(\"Nokia and Ericsson\")")
 
     @model_validator(mode="after")
     def validate_payload_consistency(self) -> "ReportPage":

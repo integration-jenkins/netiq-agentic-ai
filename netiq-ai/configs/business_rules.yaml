@@ -714,14 +714,13 @@ business_rules:
   - site removed
   - sites were removed
   - sites have been removed
-  - deleted site
   area: Changes over time
   priority: high
   meaning: A site that was in NETIQ before but is missing from, or marked inactive in, the latest data import.
   counting_rule: Count sites marked removed (DELETE) or inactive in the latest import of the circle.
-  netiq_report: 'Removed sites list: POST /api/deleted-reports with dashboard = SITE_INVENTORY, kpi = REMOVED SITES;
-    columns Site ID [siteId], Circle [circle], Update Date [lastUpdatedDate], No of Days to be Delete [noOfDaysToBeDelete].
-    Latest-import figure: GET /api/dashboard/RAN.'
+  netiq_report: 'Removed sites list: POST /api/kpis/removed-sites with dashboard = SITE_INVENTORY, kpi = REMOVED SITES.
+    Latest-import figure: GET /api/dashboard/RAN. Everything ever deleted (''deleted'' or ''decommissioned'' sites): the
+    Decommission Ledger, POST /api/deleted-reports, which has an Update Date per site.'
   fetch_status: api_not_allowed
   based_on: NETIQ code (RAN dashboard 'Removed Sites')
   gap: The dashboard gives removed sites for the latest import only. The removed-sites list has an Update Date per site,

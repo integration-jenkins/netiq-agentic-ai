@@ -97,12 +97,15 @@ async def _chat(*questions, circles=("*",)):
     ("AI inference correct sites percentage", "Correct Sites is 300 (75%)"),
     ("total sites on the AI inference card", "Total Sites is 400"),  # without "card": the Site Inference list (24 Dec)
     ("cell only sites", "Cell Only Sites is 30"),
+    ("Total cell only of Ai Inference of RAN Dashboard", "Cell Only Sites 30 (7.5%), Total Cells 5,000"),  # both meanings (QA, 29 Dec)
+    ("user plan count of network IP audit on RAN dashboard", "Network IP Audit: User Plane IPs: "),
     ("AI inference sites summary", "Total Sites 400, Correct Sites 300 (75%)"),
     ("network audit overview", "Network Audit Overview: Total Issues 1,268, Total Consistent Cases"),
     ("consistency rate of network audit", "Consistency Rate"),
     ("network audit overview mein GPS issue kitne hai", "GPS issue is 41"),
     ("node distribution", "Node Distribution: BTS 300 (33%), eNodeB 500 (56%), gNodeB 100 (11%)"),
     ("BTS count in node distribution", "BTS is 300 (33%)"),
+    ("node distribution on MW dashboard", "Txn → MW dashboard, Vendor wise Node Distribution: "),  # the Txn dashboard's own chart
     ("cell distribution 4G FDD count", "FDD Cells (4G) is 2,500"),
     ("how many eNodeB changed vs previous on RAN dashboard", "eNodeB Changed vs Previous is 12"),
     ("4G cell name changes on RAN dashboard", "Cell Name Changes (4G) is 20"),
@@ -194,8 +197,18 @@ def test_a_total_over_2g_4g_and_5g_is_the_dashboards():
 
 @pytest.mark.anyio
 async def test_a_card_the_asked_dashboard_does_not_have():
-    (reply,), netiq = await _chat("network IP audit count for MW")
-    assert reply.status == "NO_MATCH" and "on its RAN dashboard only" in reply.answer and not netiq.sent
+    """QA, 29 Dec: it said where to ask instead of giving the number."""
+    (reply, plane), netiq = await _chat("network IP audit count for MW", "Give me total count of user plan of Network Ip Audit of MW Dashboard")
+    assert reply.status == plane.status == "SUCCESS", (reply.answer, plane.answer)
+    assert reply.answer.startswith("NETIQ shows Network IP Audit on its RAN dashboard only, so these are the RAN figures. On NETIQ's RAN dashboard")
+    assert "User Plane IPs: 4G " in plane.answer and "Missing VLAN" not in plane.answer
+    assert netiq.sent
+
+
+@pytest.mark.anyio
+async def test_a_txn_card_with_4g_is_still_refused():
+    (reply,), netiq = await _chat("capacity wise 4G hop count on RAN dashboard")
+    assert reply.status == "NO_MATCH" and "on its Txn dashboard only" in reply.answer and not netiq.sent
 
 
 @pytest.mark.anyio

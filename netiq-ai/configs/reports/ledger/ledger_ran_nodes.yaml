@@ -1,0 +1,156 @@
+id: LEDGER_RAN_NODES
+name: RAN - Decommissioned Nodes
+description: Decommission Ledger - RAN nodes deleted (decommissioned, retired) from the network, kept as history.
+domain: RAN
+report_code: ledger-ran-nodes
+file_path: configs/reports/ledger/ledger_ran_nodes.yaml
+source_provenance:
+  worksheet: null
+  row_number: null
+  source_evidence: POST /api/deleted-reports (DeletedReportService, NodeView; NETIQ Java 20 Nov build)
+  notes: Screen 'Decommission Ledger'. Columns as on the dashboard card of the same records.
+verification:
+  report_identity: SOURCE_DERIVED
+  api_method_path: SOURCE_DERIVED
+  request_parameters: SOURCE_DERIVED
+  field_mapping: SOURCE_DERIVED
+  response_schema: SOURCE_DERIVED
+  pagination: SOURCE_DERIVED
+  business_rules: UNVERIFIED
+  authorization: UNVERIFIED
+api:
+  method: POST
+  path: /api/deleted-reports
+  request_dto: DataRequest
+  # NETIQ picks the list by these two (DeletedReportService)
+  body_extra:
+    filters:
+      dashboard: NODE_INVENTORY
+      subCategory: RAN
+  # NETIQ ignores a technology here, so it is asked as a condition on this column
+  technology_column: technology
+  # IDs NETIQ's search box finds on this list (from its code)
+  search_finds: [node, site]
+  # Dates NETIQ filters this list by; its own date range uses the update date
+  date_filters:
+    createdDate: createdDate
+    lastUpdatedDate: lastUpdatedDate
+  paged: true
+  page_size: 50
+  read_only: true
+  production_eligible: false
+  verification_status: UNVERIFIED
+  controller: DeletedReportController.java
+columns:
+- ui_column_id: circle
+  ui_header: Circle
+  dto_accessor: circle
+  db_column_name: null
+  data_type: null
+  verification_status: SOURCE_DERIVED
+- ui_column_id: nodeId
+  ui_header: Node Id
+  dto_accessor: nodeId
+  db_column_name: null
+  data_type: null
+  verification_status: SOURCE_DERIVED
+- ui_column_id: nodeName
+  ui_header: Node Name
+  dto_accessor: nodeName
+  db_column_name: null
+  data_type: null
+  verification_status: SOURCE_DERIVED
+- ui_column_id: siteId
+  ui_header: Site Id
+  dto_accessor: siteId
+  db_column_name: null
+  data_type: null
+  verification_status: SOURCE_DERIVED
+- ui_column_id: technology
+  ui_header: Technology
+  dto_accessor: technology
+  db_column_name: null
+  data_type: null
+  verification_status: SOURCE_DERIVED
+- ui_column_id: nodeType
+  ui_header: Node Type
+  dto_accessor: nodeType
+  db_column_name: null
+  data_type: null
+  verification_status: SOURCE_DERIVED
+- ui_column_id: latitude
+  ui_header: Latitude
+  dto_accessor: latitude
+  db_column_name: null
+  data_type: null
+  verification_status: SOURCE_DERIVED
+- ui_column_id: longitude
+  ui_header: Longitude
+  dto_accessor: longitude
+  db_column_name: null
+  data_type: null
+  verification_status: SOURCE_DERIVED
+- ui_column_id: locationSource
+  ui_header: Location Source
+  dto_accessor: locationSource
+  db_column_name: null
+  data_type: null
+  verification_status: SOURCE_DERIVED
+- ui_column_id: nmsIp
+  ui_header: EMS IP
+  dto_accessor: nmsIp
+  db_column_name: null
+  data_type: null
+  verification_status: SOURCE_DERIVED
+- ui_column_id: nmsName
+  ui_header: EMS Name
+  dto_accessor: nmsName
+  db_column_name: null
+  data_type: null
+  verification_status: SOURCE_DERIVED
+- ui_column_id: createdDate
+  ui_header: Insert Date
+  dto_accessor: createdDate
+  db_column_name: null
+  data_type: TIMESTAMP
+  verification_status: SOURCE_DERIVED
+- ui_column_id: lastUpdatedDate
+  ui_header: Update Date
+  dto_accessor: lastUpdatedDate
+  db_column_name: null
+  data_type: TIMESTAMP
+  verification_status: SOURCE_DERIVED
+- ui_column_id: vendor
+  ui_header: Vendor
+  dto_accessor: vendor
+  db_column_name: null
+  data_type: null
+  on_screen: false  # for "vendor wise"
+  verification_status: SOURCE_DERIVED
+filters:
+- name: circle
+  type: string
+  required: false
+  guidance: Server-side circle scope
+- name: vendor
+  type: string
+  required: false
+  guidance: Exact vendor name, any case
+- name: technology
+  type: string
+  required: false
+  guidance: Asked as a column condition (technology_column)
+response_mapping:
+  rows_path: data
+  total_path: total
+  page_path: page
+  size_path: pageSize
+  has_next_path: hasNext
+  status_path: success
+  error_path: message
+  data_version_path: null
+  data_as_of_path: null
+  field_aliases: {}
+  only_listed_columns: false
+circle_scope: server_side
+empty_result_message: No Data Found!!

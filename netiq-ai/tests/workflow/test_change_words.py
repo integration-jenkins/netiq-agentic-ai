@@ -43,7 +43,7 @@ async def _chat(*questions):
     ("how many sites were updated in RAN", "DASH_UPDATED_SITES"),
     ("how many sites have been updated in Bihar", "DASH_UPDATED_SITES"),
     ("how many sites are removed in RAN", "DASH_REMOVED_SITES"),
-    ("total count of delete site in RAN", "DASH_REMOVED_SITES"),
+    ("total count of delete site in RAN", "LEDGER_RAN_SITES"),  # "deleted" is the Decommission Ledger's word (29 Dec)
     ("total count of new sites in RAN", "DASH_NEW_SITES"),
     ("How many new sites have been added in GJ circle ?", "DASH_NEW_SITES"),
     ("new sites in RAN", "DASH_NEW_SITES"),
@@ -51,7 +51,7 @@ async def _chat(*questions):
     ("how many 5G cells were updated in Bihar", "DASH_UPDATED_CELLS"),
     ("which Nokia nodes were updated in Bihar", "DASH_UPDATED_NODES"),
     ("how many links were added in MW", "DASH_NEW_LINKS"),
-    ("deleted sites in RAN", "DASH_REMOVED_SITES"),
+    ("deleted sites in RAN", "LEDGER_RAN_SITES"),
     ("how many NMS were removed", "DASH_DELETED_NMS"),
 ])
 async def test_the_list_of_what_changed(question, report):

@@ -2,6 +2,8 @@
 
 from __future__ import annotations
 
+import re
+
 import pytest
 
 from app.agents.sql_agent import SQLAgent
@@ -43,6 +45,20 @@ async def test_cache_hit_and_zero_auth_leakage():
     assert r3.final_sql is None
 
     assert cache.get(("stale",), metadata_version="old-version") is None
+
+
+@pytest.mark.parametrize("first, second", [
+    ("show 4G nodes in Bihar", "show 5G nodes in Bihar"),
+    ("how many 4G nodes in Bihar", "how many 2G nodes in Bihar"),
+])
+@pytest.mark.anyio
+async def test_another_technology_never_gets_the_cached_sql_of_the_first(first, second):
+    """29 Dec: "5G nodes" after "4G nodes" got the SQL with :tech_4g and the value tech_5g, which Oracle refuses."""
+    agent = SQLAgent(plan_cache=SQLPlanTemplateCache())
+    await agent.generate(first, user_context=ADMIN_USER)
+    res = await agent.generate(second, user_context=ADMIN_USER)
+    assert res.status == SQLGenerationStatus.SUCCESS
+    assert set(re.findall(r":(\w+)", res.final_sql)) == set(res.bind_parameters)
 
 
 @pytest.mark.anyio

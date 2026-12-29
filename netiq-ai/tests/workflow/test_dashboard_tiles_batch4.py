@@ -30,7 +30,7 @@ def test_the_tile_goes_inside_the_filters_with_the_users_own_filters():
     ("removed sites bihar", "DASH_REMOVED_SITES"),
     ("new 5g cells bihar", "DASH_NEW_CELLS"),
     ("sites with no gps", "DASH_SITES_NO_GPS"),
-    ("deleted nms", "DASH_DELETED_NMS"),
+    ("removed nms", "DASH_DELETED_NMS"),  # "deleted nms" alone opens the Decommission Ledger (29 Dec)
     ("modified links punjab", "DASH_MODIFIED_LINKS"),
     ("show 5g cells in bihar", "RAN_CELL_5G"),  # no tile word: the cell list, as before
 ])

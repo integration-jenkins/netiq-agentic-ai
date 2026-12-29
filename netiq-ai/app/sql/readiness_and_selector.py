@@ -6,6 +6,7 @@ import re
 from functools import lru_cache
 from typing import Iterable
 
+from app.sql import distinct_values, stitching
 from app.sql.registry import UnifiedSchemaRegistry, get_schema_registry
 from src.schemas.intent import (
     CANONICAL_GEOGRAPHIC_CIRCLES,
@@ -43,7 +44,7 @@ def resolve_effective_circle_scope(
     *,
     intent_result: IntentResult | None,
     user: UserContext,
-    explicit_circle: str | None = None,
+    explicit_circle: str | tuple[str, ...] | None = None,
 ) -> tuple[SchemaReadinessStatus | None, tuple[str, ...], str | None]:
     """Resolve effective authorized circle scope without ever trusting LLM output for auth.
 
@@ -81,10 +82,11 @@ def resolve_effective_circle_scope(
 
     requested: list[str] = []
     if explicit_circle:
-        norm = normalize_circle(explicit_circle)
-        if norm not in CANONICAL_GEOGRAPHIC_CIRCLES:
-            return SchemaReadinessStatus.NEEDS_CLARIFICATION, (), f"Unrecognized circle '{explicit_circle}'."
-        requested.append(norm)
+        for c in (explicit_circle,) if isinstance(explicit_circle, str) else explicit_circle:
+            norm = normalize_circle(c)
+            if norm not in CANONICAL_GEOGRAPHIC_CIRCLES:
+                return SchemaReadinessStatus.NEEDS_CLARIFICATION, (), f"Unrecognized circle '{c}'."
+            requested.append(norm)
     elif intent_result is not None:
         for c in intent_result.entities.circles:
             norm = normalize_circle(c)
@@ -115,6 +117,8 @@ def resolve_effective_circle_scope(
 
 def _detect_domain(question: str, intent_result: IntentResult | None) -> str:
     q = question.lower()
+    if stitching.about(question):  # first: "last mile is UBR" is no question about UBR links
+        return "Stitching"
     if intent_result and intent_result.entities.domains:
         for d in intent_result.entities.domains:
             dl = d.lower()
@@ -225,7 +229,7 @@ def _select_ran_objects_and_columns(
             rel = registry.find_relationship("NODE_DATA", "SITE_DATA")
             if rel:
                 rels.append(rel)
-    elif has_node:
+    elif has_node or distinct_values.column(q):  # "how many circles have data"
         report_id = "node-report"
         objs = ["NODE_DATA"]
         cols["NODE_DATA"] = ("ID", "CIRCLE", "NODE_ID", "NODE_NAME", "NODE_TYPE", "VENDOR", "SUPPORTED_TECHNOLOGY", "SITE_FOR_NODE",
@@ -248,7 +252,7 @@ def _select_mw_objects_and_columns(
     has_ip = bool(re.search(r"\bips?\b", q))
     has_node = bool(re.search(r"\b(nodes?|ne|nes|equipment|devices?|product\s*type|sw\s*version|software)\b", q))
     node_cols = ("ID", "CIRCLE", "NODE_ID", "NODE_NAME", "NODE_TYPE", "VENDOR", "PRODUCT_TYPE", "SITE_ID",
-                 "NODE_IP_ADDRESS", "SW_VERSION", "STATUS")
+                 "NODE_IP_ADDRESS", "SW_VERSION", "NODE_CATEGORY", "STATUS")
     objs: list[str]
     cols: dict[str, tuple[str, ...]] = {}
     if has_board:
@@ -273,6 +277,17 @@ def _select_mw_objects_and_columns(
         cols["NODE_MW_DATA"] = node_cols
     rels = [r for r in registry.relationships if r.approved and {r.left_object, r.right_object} <= set(objs)]
     return _keep_real_columns(q, report_id, objs, cols, rels, registry)
+
+
+def _select_stitching_columns(
+    question: str,
+    intent_result: IntentResult | None,
+    registry: UnifiedSchemaRegistry,
+) -> tuple[str | None, list[str], dict[str, tuple[str, ...]], list[ApprovedRelationship], str | None]:
+    """The stitching result table with all its columns: one row per RAN node of a site and technology."""
+    meta = registry.get_object(stitching.TABLE)
+    cols = {stitching.TABLE: tuple(meta.columns) if meta else ()}
+    return _keep_real_columns(question.lower(), "stitching-linear", [stitching.TABLE], cols, [], registry)
 
 
 def _keep_real_columns(
@@ -320,6 +335,11 @@ _COLUMN_NOTES = {
     "GNODEB_CELL": "NODE_DATA.ID of the cell's gNodeB",
     "NODE1_DATA": "NODE_MW_DATA.ID of the link's first end node",
     "NODE2_DATA": "NODE_MW_DATA.ID of the link's second end node",
+    "STITCHING_STATUS": "'FULLY STITCHED', 'Stitched till L2' or 'Unstitched': compare UPPER(...)",
+    "ERROR_CATEGORY": "one or more codes joined with '|', e.g. NO_TX_NODE: use INSTR; empty when fully stitched",
+    "SERVICE_PLANE": "UPLANE, CPLANE, MPLANE joined with '|': use INSTR",
+    "LAST_MILE": "MW, UBR, FTTH or POP",
+    "SERVICE_ID": "the row's services, joined with ','",
 }
 
 
@@ -330,6 +350,7 @@ _TABLE_NOTES = {
     "NODE_MW_DATA": "MW nodes (one row per node)", "TR_LINK_MW_DATA": "MW links, each between two MW nodes",
     "VW_MW_TR_LINK_REPORT": "NETIQ's MW link report: one row per MW link", "BOARD_MW_DATA": "boards fitted in MW nodes",
     "IP_MW_DATA": "IP addresses of MW nodes",
+    "STITCHING_LINEAR_DATA": "stitching result, one row per RAN node of a site and technology: count sites with COUNT(DISTINCT SITE_ID)",
 }
 
 
@@ -396,7 +417,7 @@ def check_schema_readiness_and_select(
     *,
     intent_result: IntentResult | None,
     user: UserContext,
-    explicit_circle: str | None = None,
+    explicit_circle: str | tuple[str, ...] | None = None,
     registry: UnifiedSchemaRegistry | None = None,
 ) -> tuple[SchemaReadinessResult, tuple[str, ...]]:
     """Evaluate authorization, domain readiness, unresolved gaps, and select focused schema."""
@@ -475,7 +496,7 @@ def check_schema_readiness_and_select(
             effective_circles,
         )
 
-    select = _select_mw_objects_and_columns if domain == "MW" else _select_ran_objects_and_columns
+    select = {"MW": _select_mw_objects_and_columns, "Stitching": _select_stitching_columns}.get(domain, _select_ran_objects_and_columns)
     report_id, objs, cols, rels, sel_err = select(question, intent_result, reg)
     if sel_err:
         return (

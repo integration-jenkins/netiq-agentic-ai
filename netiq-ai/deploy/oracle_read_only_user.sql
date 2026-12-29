@@ -52,6 +52,7 @@ GRANT SELECT ON &netiq_owner..SITE_PREDICTION_RESULTS TO netiq_ai_ro;
 GRANT SELECT ON &netiq_owner..SITE_REPORT_MW_VIEW TO netiq_ai_ro;
 GRANT SELECT ON &netiq_owner..SITE_VIEW TO netiq_ai_ro;
 GRANT SELECT ON &netiq_owner..STITCHING_DATA TO netiq_ai_ro;
+GRANT SELECT ON &netiq_owner..STITCHING_LINEAR_DATA TO netiq_ai_ro;
 GRANT SELECT ON &netiq_owner..TR_LINK_MW_DATA TO netiq_ai_ro;
 GRANT SELECT ON &netiq_owner..VW_CELL4G_COMPLETE TO netiq_ai_ro;
 GRANT SELECT ON &netiq_owner..VW_CELL5G_COMPLETE TO netiq_ai_ro;

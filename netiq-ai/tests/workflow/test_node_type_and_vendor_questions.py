@@ -41,7 +41,6 @@ async def test_a_vendor_goes_to_netiq_when_the_report_applies_it():
 @pytest.mark.anyio
 @pytest.mark.parametrize("question, words", [
     ("Show MW nodes of Nokia in BR", "by vendor"),  # NETIQ ignores the vendor on this report
-    ("Show Nokia and Ericsson eNodeB in BR", "one vendor at a time"),
 ])
 async def test_a_vendor_netiq_cannot_apply_is_said_not_ignored(question, words):
     reply = await _ask(question)

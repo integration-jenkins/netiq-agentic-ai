@@ -28,7 +28,7 @@ def screen_columns(report_id: str) -> list[tuple[str, str]]:
     """(field, header) of a report's columns as on NETIQ's screen; [] when we don't know them."""
     definition = load_report_definition(report_id) or {}
     asked = ((definition.get("api") or {}).get("body_extra") or {}).get("filters") or {}
-    if asked.get("dashboard"):  # "RAN - New Cells": the list behind a figure of the dashboard
+    if asked.get("dashboard") and not definition.get("columns"):  # "RAN - New Cells": the list behind a figure of the dashboard
         return card_columns("RAN" if asked.get("subCategory") == "RAN" else "Txn", asked["dashboard"])
     found = []
     for col in definition.get("columns") or []:

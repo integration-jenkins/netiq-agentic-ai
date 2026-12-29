@@ -25,9 +25,12 @@ _WORD = rf"(?:\s+(?!{_NOT_DATA}\b)[\w'-]+){{0,3}}?"
 _NOT_A_VIEW = r"\b(?!\s+(?:filters?|columns?|view|format)\b)"
 
 _COMMAND = re.compile(rf"{_START}{_VERB}\b{_WORD}\s+{_OBJECT}{_NOT_A_VIEW}", re.I)
+# "Decommission site BR0456" is a request to do it; "decommission site report" is a list of NETIQ's Decommission Ledger
+_DECOMMISSION = re.compile(rf"{_START}decom+is+ion\s+(?!.*\b(?:reports?|lists?|logs?|ledger|inventory|records?|counts?|data|details)\b)"
+                           rf"(?:[\w-]+\s+){{0,3}}?{_OBJECT}", re.I)
 _THEN_THEM = re.compile(rf"\b(?:and|then)\s+{_VERB}\s+(?:them|it|these|those)\b", re.I)
 _HINGLISH = re.compile(
-    rf"\b{_OBJECT}\b.{{0,40}}?(?:\b(?<!doubt )(?<!doubts )(?:delete|remove|drop|truncate|wipe|clear)\s*"  # not "doubt clear karo"
+    rf"\b{_OBJECT}\b.{{0,40}}?(?:\b(?<!doubt )(?<!doubts )(?:delete|remove|drop|truncate|wipe|clear|decommission)\s*"  # not "doubt clear karo"
     r"(?:karo|kardo|krdo|kar\s*do|kr\s*do"
     r"|kar\s*(?:de|dijiye))\b|\b(?:hata|mita|uda)\s*(?:do|de|dijiye)\b)", re.I)
 # Oracle privileges, so a pasted GRANT is caught but "who can grant me access on Bihar?" is a question
@@ -45,6 +48,6 @@ _ASKS_ABOUT = re.compile(r"^\s*(?:how|what|why|when|explain)\b", re.I)
 def is_destructive_request(question: str) -> bool:
     """True when the user asks to delete, truncate, drop or change stored data (or pastes SQL that would)."""
     q = " ".join(question.split())
-    if _COMMAND.search(q) or _THEN_THEM.search(q) or _HINGLISH.search(q):
+    if _COMMAND.search(q) or _DECOMMISSION.search(q) or _THEN_THEM.search(q) or _HINGLISH.search(q):
         return True
     return bool(_RAW_SQL.search(q)) and not _ASKS_ABOUT.match(q)

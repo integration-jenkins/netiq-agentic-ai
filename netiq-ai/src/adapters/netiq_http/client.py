@@ -22,6 +22,7 @@ Key Guarantees:
 5. Provenance Integrity: Never silently substitutes MOCK data when a LIVE call fails.
 """
 
+import asyncio
 import json
 import logging
 import time
@@ -30,6 +31,7 @@ from pathlib import Path
 from typing import Any
 from urllib.parse import quote
 import uuid
+from zipfile import BadZipFile
 import httpx
 
 from src.adapters.netiq_http.allowed_api import (
@@ -53,8 +55,11 @@ from src.security.authentication import AuthManager
 from src.security.circle_access import CircleAccessPolicy, UnauthorizedCircleError
 from src.settings.env import ApiMode, settings
 from src.settings.loader import load_limits_config, load_report_definition
+from src.tools.export.excel import xlsx_from_csv_zip
 
 log = logging.getLogger(__name__)  # -> logs/tools.log
+
+LEDGER_PATH = "/api/deleted-reports"  # NETIQ's Decommission Ledger: what was deleted from the network
 
 # A date no record has, for each way a date is asked: NETIQ must answer it with no rows
 _NO_SUCH_DATE = {"EQUALS": {"value": "1900-01-01"}, "AFTER": {"value": "2100-01-01"}, "BEFORE": {"value": "1900-01-01"},
@@ -139,6 +144,10 @@ def report_request_body(query: ReportQuery, api_meta: dict[str, Any], circle: st
     }
     if api_meta.get("vendor_column") and filters.get("vendor"):
         body["columns"].append({"key": "vendor", "operator": "EQUALS", "value": filters.pop("vendor")})
+    if api_meta.get("technology_column") and filters.get("technology"):
+        body["columns"].append({"key": api_meta["technology_column"], "operator": "CONTAINS", "value": filters.pop("technology")})
+    if api_meta.get("path") == LEDGER_PATH:  # it skips a condition without a value ("is empty", "between") and sends every record
+        body["columns"] = [{**c, "value": c.get("value") or c.get("fromDate") or "-"} for c in body["columns"]]
     if api_meta.get("node_type"):  # node-report serves 6 reports; NETIQ picks the node type from this field
         body["nodeType"] = api_meta["node_type"]
     return body
@@ -197,6 +206,28 @@ def report_request(query: ReportQuery, api_meta: dict[str, Any], circle: str | N
     fixed = {k: v for k, v in (extra.get("filters") or {}).items() if v != "ALL" or k not in body["filters"]}  # "ALL": a default only
     names = api_meta.get("param_names") or {}  # the AI duplicates list calls the technology "tech"
     return None, {**body, **extra, "filters": {**{names.get(k, k): v for k, v in body["filters"].items()}, **fixed}}
+
+
+def ledger_export_body(query: ReportQuery, report: dict[str, Any], circle: str | None) -> dict[str, Any]:
+    """The body of the ledger's own export. It takes no column conditions: a "contains" goes into its filters, a date into
+    its date range (the update date only). It would drop any other condition without saying so, so then there is no file."""
+    api = report["api"]
+    body = report_request(query, api, circle)[1]
+    filters, updated = body["filters"], list(api["date_filters"].values())[-1]
+    for c in body["columns"]:
+        key, op, value = c["key"], c["operator"], c["value"]
+        if key == updated and op in ("AFTER", "BEFORE", "EQUALS", "BETWEEN"):
+            if op != "BEFORE":
+                filters["fromDate"] = value
+            if op != "AFTER":  # "before the 23rd" ends on the 22nd
+                filters["toDate"] = str(date.fromisoformat(value) - timedelta(days=1)) if op == "BEFORE" else c.get("toDate") or value
+        elif op == "CONTAINS" and key not in api["date_filters"].values():
+            filters[key] = value
+        else:
+            raise NetIQClientError(f"NETIQ's ledger file can't be narrowed by '{key}' {op}.")
+    return {"format": "csv", "exportAll": True, "filters": filters, **({"circle": circle} if circle else {}),
+            "columns": [{"key": c["dto_accessor"], "label": c["ui_header"]} for c in report["columns"]
+                        if c.get("on_screen") is not False]}
 
 
 class NetIQClientError(Exception):
@@ -262,6 +293,7 @@ class NetIQHttpClient:
         mode: ApiMode | None = None,
         allowlist_policy: AllowlistPolicy | None = None,
         transport: httpx.AsyncBaseTransport | None = None,
+        read_timeout: float | None = None,
     ) -> None:
         """Initialize the NetIQ HTTP client.
         
@@ -270,6 +302,7 @@ class NetIQHttpClient:
             mode: ApiMode.MOCK or ApiMode.LIVE (defaults to settings.netiq_api_mode).
             allowlist_policy: Policy enforcing endpoint whitelisting.
             transport: Optional custom transport (e.g., `httpx.MockTransport` for testing).
+            read_timeout: Seconds to wait for one reply (defaults to the limit in configs/limits.yaml).
         """
         self.base_url = (base_url or settings.netiq_api_base_url).rstrip("/")
         self.mode = mode or settings.netiq_api_mode
@@ -280,13 +313,10 @@ class NetIQHttpClient:
         # Load HTTP operational limits
         http_cfg = self._limits.get("http", {})
         self.connect_timeout = float(http_cfg.get("connect_timeout_seconds", 5.0))
-        self.read_timeout = float(http_cfg.get("read_timeout_seconds", 15.0))
+        self.read_timeout = read_timeout or float(http_cfg.get("read_timeout_seconds", 15.0))
         self.max_retries = int(http_cfg.get("max_retries", 2))
         self.max_response_bytes = int(http_cfg.get("max_response_bytes", 5242880))  # 5 MB
-        export_cfg = self._limits.get("export", {})
-        self.export_max_records = int(export_cfg.get("max_records", 5000))
-        self.export_max_bytes = int(export_cfg.get("max_bytes", 52428800))  # 50 MB
-        self.export_read_timeout = float(export_cfg.get("read_timeout_seconds", 240.0))
+        self.export_limits = dict(self._limits["export"])
 
         # Reusable async HTTP client with connection pool
         self._client = httpx.AsyncClient(
@@ -610,8 +640,10 @@ class NetIQHttpClient:
         query: ReportQuery,
         user_permitted_circles: list[str] | None,
         correlation_id: str | None = None,
+        total: int | None = None,
     ) -> bytes:
-        """NETIQ's own Excel file with every record of a node report (POST /api/nodes/{reportType}/export).
+        """NETIQ's own Excel file with every record of a node report (POST /api/nodes/{reportType}/export) or of a
+        Decommission Ledger list (a CSV in a ZIP, made into Excel here; `total`: the records the answer counted).
 
         Same report, checked circle and filters as the report call. LIVE only, one try (it is a long call), and only
         the direct download: never the export job, which writes a job and a file on NETIQ.
@@ -619,7 +651,7 @@ class NetIQHttpClient:
         started = time.perf_counter()
         fields = {"report_id": query.report_id, "mode": self.mode.value, "circle": query.circle, "call": "export"}
         try:
-            content = await self._export_report_file(query, user_permitted_circles, correlation_id)
+            content = await self._export_report_file(query, user_permitted_circles, correlation_id, total)
         except Exception as exc:
             log.warning("netiq_api_call", extra={**fields, "status": "error", "error_type": type(exc).__name__,
                                                  "error": str(exc)[:300],
@@ -634,6 +666,7 @@ class NetIQHttpClient:
         query: ReportQuery,
         user_permitted_circles: list[str] | None,
         correlation_id: str | None,
+        total: int | None,
     ) -> bytes:
         report_meta = load_report_definition(query.report_id)
         report_id = report_meta.get("id", query.report_id)
@@ -641,7 +674,8 @@ class NetIQHttpClient:
         path = api_meta.get("path", "")
         if self.mode != ApiMode.LIVE:
             raise NetIQClientError("NETIQ export is used in LIVE mode only.")
-        if api_meta.get("method", "POST").upper() != "POST" or not path.startswith("/api/nodes/reports/"):
+        ledger, max_bytes = path == LEDGER_PATH, self.export_limits["max_bytes"]
+        if api_meta.get("method", "POST").upper() != "POST" or not (ledger or path.startswith("/api/nodes/reports/")):
             raise NetIQClientError(f"Report '{report_id}' has no NETIQ export (not a node report API).")
         if not _live_checked(api_meta) and not _sees_every_circle(user_permitted_circles):
             raise UnverifiedContractError(f"Refusing NETIQ export of unverified report '{report_id}'.")
@@ -652,19 +686,28 @@ class NetIQHttpClient:
 
         headers = {"X-Correlation-ID": correlation_id or request_id() or str(uuid.uuid4()),
                    "Content-Type": "application/json", **AuthManager.get_auth_headers()}
-        body = {**report_request_body(query, api_meta, circle), "exportFormat": "XLSX"}
+        body = ledger_export_body(query, report_meta, circle) if ledger else {
+            **report_request_body(query, api_meta, circle), "exportFormat": "XLSX"}
         try:
             # ponytail: whole file in memory, bounded by max_records/max_bytes; stream to disk if files grow
             resp = await self._client.post(export_path, json=body, headers=headers, timeout=httpx.Timeout(
-                self.export_read_timeout, connect=self.connect_timeout))
+                self.export_limits["read_timeout_seconds"], connect=self.connect_timeout))
         except httpx.TimeoutException as te:
             raise BackendTimeoutError(f"NETIQ export timed out: {te}") from te
         except httpx.RequestError as re:
             raise BackendUnavailableError(f"Network error during NETIQ export: {re}") from re
         if resp.status_code >= 400:
             raise NetIQClientError(f"NETIQ export returned HTTP {resp.status_code}: {resp.text[:300]}")
+        if ledger:
+            try:
+                content, rows = await asyncio.to_thread(xlsx_from_csv_zip, resp.content, max_bytes)
+            except (BadZipFile, ValueError) as err:
+                raise MalformedResponseError(f"NETIQ's ledger export did not send a readable CSV file: {err}") from err
+            if total is not None and rows != total:
+                raise MalformedResponseError(f"NETIQ's ledger file has {rows} records, the answer {total}.")
+            return content
         if "spreadsheetml" not in resp.headers.get("content-type", "") or not resp.content.startswith(b"PK"):
             raise MalformedResponseError(f"NETIQ export did not send an Excel file ({resp.headers.get('content-type')}).")
-        if len(resp.content) > self.export_max_bytes:
-            raise NetIQClientError(f"NETIQ export file is bigger than {self.export_max_bytes} bytes.")
+        if len(resp.content) > max_bytes:
+            raise NetIQClientError(f"NETIQ export file is bigger than {max_bytes} bytes.")
         return resp.content

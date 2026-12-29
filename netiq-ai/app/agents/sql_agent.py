@@ -18,6 +18,7 @@ import sqlglot
 from sqlglot import exp
 
 from app.llms.llm_client import LLMClient, default_llm_client
+from app.sql import distinct_values, stitching
 from app.sql.plan_cache import CachedSQLTemplate, SQLPlanTemplateCache, default_sql_plan_cache
 from app.sql.planner import (
     _NODE_TYPES,
@@ -33,7 +34,7 @@ from src.adapters.llm.provider import LLMProviderError
 from src.observability.audit import audit_log
 from src.observability.correlation import request_id as get_correlation_id
 from src.adapters.oracle.read_only import LiveSQLDisabledError, blocked_reply, run_read_only
-from src.schemas.intent import IntentResult
+from src.schemas.intent import CANONICAL_GEOGRAPHIC_CIRCLES, IntentResult
 from src.schemas.sql_registry import (
     SchemaReadinessResult,
     SchemaReadinessStatus,
@@ -45,7 +46,7 @@ from src.schemas.user import UserContext
 from src.security.circle_access import UnauthorizedCircleError
 from src.security.destructive_guard import DESTRUCTIVE_REPLY, is_destructive_request
 from src.security.sql_guard import OracleSQLGuard, SQLSecurityError
-from src.session.identity import _ALIASES
+from src.session.identity import _ALIASES, circle_name
 from src.settings.env import settings
 
 _READINESS_TO_GEN_STATUS = {
@@ -156,12 +157,16 @@ def _plan_leaves_out(question: str, plan: Any, intent_result: IntentResult | Non
     """
     q = question.lower()
     applied = {f.column_name: f.value for f in plan.filters}
+    values = distinct_values.column(question)
+    if values and "TOP_N" not in plan.operations and plan.database_objects[0] != stitching.TABLE \
+            and values not in {column for _, column in plan.group_by}:
+        return "what to count"
     if set(named_vendors(q)) - set(applied.get("VENDOR") or applied.get("VENDOR_NAME") or ()):
         return "vendor"
     if set(named_node_types(q)) - set(applied.get("NODE_TYPE") or ()):
         return "node type"
     for tech in re.findall(r"\b([245]g)\b", q):
-        if _TECH_TABLE[tech.upper()] not in plan.database_objects and "SUPPORTED_TECHNOLOGY" not in applied:
+        if _TECH_TABLE[tech.upper()] not in plan.database_objects and not applied.keys() & {"SUPPORTED_TECHNOLOGY", "TECHNOLOGY"}:
             return "technology"
     if re.search(rf"\b{_EMPTY}tac\b", q) and "TAC_ID" not in applied:
         return "missing TAC"
@@ -222,17 +227,41 @@ def _shown(value: Any) -> str:
     return f"{value:,}" if _is_number(value) else str(value)
 
 
+def _scope(circles: tuple[str, ...], user: UserContext) -> str:
+    """The circles the SQL searched; only without one, what the user may see."""
+    if circles:
+        return _and(sorted(circle_name(c) for c in circles))
+    return "all circles" if "*" in user.permitted_circles else \
+        f"your circles ({_and(sorted(circle_name(c) for c in user.permitted_circles))})"
+
+
+def _describe_values(question: str, plan: Any, rows: list[tuple], user: UserContext) -> str:
+    """"3 vendors have RAN nodes in Bihar: Samsung 900, ...", or the circles with data and those without."""
+    table, column = plan.group_by[0]
+    counts: dict[str, list] = {}
+    for value, n in rows:  # the most common spelling first: "NOKIA " is Nokia too
+        counts.setdefault(str(value).strip().upper(), [str(value).strip(), 0])[1] += n
+    data = {"NODE_DATA": "RAN nodes", "NODE_MW_DATA": "MW nodes"}.get(plan.database_objects[0], "records")
+    named = {code: f"{circle_name(code)} ({code})" if column == "CIRCLE" else name for code, (name, _) in counts.items()}
+    items = [f"{named[code]} {n:,}" for code, (_, n) in sorted(counts.items(), key=lambda c: -c[1][1])]
+    conditions = any(f.operator != "IS_NOT_NULL" and f.column_name != "NODE_CATEGORY" for f in plan.filters)
+    answer = (f"{len(items)} {_plural(distinct_values.NOUNS[column], len(items))} {'has' if len(items) == 1 else 'have'} "
+              f"{'matching ' if conditions else ''}{data}"
+              f"{'' if column == 'CIRCLE' else ' in ' + _scope(plan.effective_circle_scope, user)}: {_and(items)}.")
+    if column == "CIRCLE" and not conditions:
+        none = sorted(set(plan.effective_circle_scope or CANONICAL_GEOGRAPHIC_CIRCLES) - set(counts), key=circle_name)
+        if none:
+            answer += f" No {data} for {len(none)} {_plural('circle', len(none))}: {_and([f'{circle_name(c)} ({c})' for c in none])}."
+    if table == "NODE_DATA" and not re.search(r"\b(?:ran|[245]g|cells?|\w*nodebs?|bts|sran\w*)\b", question, re.IGNORECASE):
+        answer += " You didn't name the data, so I counted RAN nodes. For microwave, ask for MW nodes."
+    return answer
+
+
 def _describe_rows(columns: list[str], rows: list[tuple], truncated: bool, user: UserContext,
                    circles: tuple[str, ...] = (), asked: int | None = None) -> str:
     """Step 9: the answer in words: "MW nodes by vendor in Haryana and Punjab: Ceragon 167 and Cambium 1." No rows:
-    say so, never invent any. The scope is the circles the SQL searched; only without one, what the user may see."""
-    from src.session.identity import circle_name
-
-    if circles:
-        scope = _and(sorted(circle_name(c) for c in circles))
-    else:
-        scope = "all circles" if "*" in user.permitted_circles else \
-            f"your circles ({_and(sorted(circle_name(c) for c in user.permitted_circles))})"
+    say so, never invent any."""
+    scope = _scope(circles, user)
     if not rows:
         return f"I found no matching records for this in {scope}."
     more = (f" These are the first {len(rows):,}; there are more. Ask a narrower question to see the rest."
@@ -343,7 +372,10 @@ class SQLAgent:
         searched = plan.effective_circle_scope or tuple(
             c for c in _named_circles(question, intent_result) if f"'{c}'" in res.final_sql or c in bound)
         t_comp = time.perf_counter()
-        answer = _describe_rows(out.columns, out.rows, truncated, user_context, searched, plan.requested_limit)
+        values = distinct_values.column(question)
+        by_value = out.rows and res.generation_path != "LLM" and [c for _, c in plan.group_by] == [values]
+        answer = _describe_values(question, plan, out.rows, user_context) if by_value else _describe_rows(
+            out.columns, out.rows, truncated, user_context, searched, plan.requested_limit)
         comp_ms = (time.perf_counter() - t_comp) * 1000
         end_to_end_ms = (time.perf_counter() - t_run0) * 1000
         perf = (res.performance or SQLPerformanceProfile()).model_copy(update={
@@ -398,8 +430,9 @@ class SQLAgent:
                 performance=SQLPerformanceProfile(correlation_id=corr_id, end_to_end_ms=round((time.perf_counter() - t0) * 1000, 3)),
             )
         named = _named_circles(question, intent_result)
-        if explicit_circle is None and len(named) == 1 and not (intent_result and intent_result.entities.circles):
-            explicit_circle = next(iter(named))  # the reading is missing: the circle comes from the words
+        if explicit_circle is None and (len(named) == 1 or named and (stitching.about(question) or distinct_values.column(question))) \
+                and not (intent_result and intent_result.entities.circles):
+            explicit_circle = tuple(sorted(named))  # the reading is missing: the circles come from the words
 
         t_ready = time.perf_counter()
         readiness, effective_circles = check_schema_readiness_and_select(
@@ -446,13 +479,17 @@ class SQLAgent:
             report_id=plan.report_id,
             selected_objects=plan.database_objects,
             join_ids=tuple(r.relationship_id for r in plan.approved_joins),
+            # the question's "4G" and "5G" both read <CIRCLE> above, but their SQL has other bind names (29 Dec)
+            filters=tuple((f.column_name, f.operator, f.bind_name, len(f.value) if isinstance(f.value, tuple) else 1)
+                          for f in plan.filters),
             circle_arity=len(plan.effective_circle_scope),
             row_limit=plan.effective_row_limit,
             metadata_version=meta_ver,
         )
         can_use_deterministic = (
             not force_llm
-            and not _rules_leave_out_a_condition(question)
+            and not _rules_leave_out_a_condition(
+                stitching.read(question).rest if plan.database_objects[0] == stitching.TABLE else distinct_values.without(question))
             and _plan_leaves_out(question, plan, intent_result) is None
         )
 

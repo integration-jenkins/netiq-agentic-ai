@@ -358,9 +358,9 @@ def test_a_question_assuming_netiq_changes_the_network_still_gets_the_out_of_sco
 
 
 @pytest.mark.parametrize("question, section", [
-    ("what are all the steps of the stitching logic", "9.10"), ("how does stitching work", "9.10"),
-    ("when is a service called partial in stitching", "9.10.17"), ("what does suggested mean in stitching", "9.10.17"),
-    ("what is the maximum VLAN ID", None),
+    ("what are all the steps of the stitching logic", "1.2"), ("how does stitching work", "1.2"),
+    ("when is a service called partial in stitching", "12.2"), ("what does suggested mean in stitching", "12.2"),
+    ("how does NETIQ associate the Core node", "6.1"), ("MW aur UBR dono ho to kaunsa choose hoga", "3.1"), ("what is the maximum VLAN ID", None),
 ])
 def test_stitching_questions_get_the_steps_and_the_score_ranges(question, section):
     """24 Dec: only the last step came back, and Partial was said to be "below 80%" instead of 70 to 79."""
@@ -371,9 +371,39 @@ def test_stitching_questions_get_the_steps_and_the_score_ranges(question, sectio
     rules = yaml.safe_load(Path("configs/knowledge.yaml").read_text(encoding="utf-8"))["knowledge"]["retrieval"]["pinned_sections"]
     sent = [r["section"] for r in rules if re.search("|".join(r["when_question_matches"]), question, re.I)]
     assert section in sent if section else not sent
-    text = Path("data/knowledge/NETIQ_Solution_Document_Knowledge_Base.md").read_text(encoding="utf-8")
-    steps = text[text.index("\n## 9.10 "):text.index("\n### 9.10.1 ")]
-    assert all(f"Step {n} " in steps for n in range(1, 6)) and "|70 – 79|" in text[text.index("\n### 9.10.17 "):text.index("\n### 9.10.18 ")]
+    text = Path("data/knowledge/NETIQ_Service_Stitching_Knowledge_Base.md").read_text(encoding="utf-8")
+    steps = text[text.index("\n## 1.2 "):text.index("\n## 1.3 ")]
+    assert all(f"Step {n} " in steps for n in range(1, 6)) and "|PARTIAL|70 to 79|" in text[text.index("\n## 12.2 "):text.index("\n## 12.3 ")]
+
+
+def test_a_question_in_the_words_of_one_topic_may_have_its_closest_passage_further_away(collection):
+    """28 Dec: "Same-Service / Alternate IP validation (Case D)?" was refused although its section was found first."""
+    store = StoreForTests(collection, fake_embed)
+    strict = {**CONFIG, "validation": {"max_distance": 0.2, "bm25_min_score": 0.0}}
+    looser = {**strict, "validation": {**strict["validation"], "max_distance_for": [
+        {"when_question_matches": [r"\brsl\b"], "max_distance": 0.6}]}}
+    question = "RSL dashboards of a login"
+    assert retrieve(question, store=store, config=strict).status == "NOT_FOUND"
+    assert retrieve(question, store=store, config=looser).status == "FOUND"
+    assert retrieve("RSLs and dashboards of a login", store=store, config=looser).status == "NOT_FOUND"
+
+
+@pytest.mark.parametrize("question", [
+    "What is Same-Service / Alternate IP validation (Case D)?", "stiching kaise kaam karta hai", "CoLoco_AP kya hai", "what is Default_AGW",
+    "MISSING_TX_HOP matlab", "how is the AGW found", "what is a hop chain", "Key ID logic", "TXN Link ID format",
+    "what is XPIC", "what is S1-U", "what is N3 interface used for", "where does OAM traffic end", "what is a service entity", "why is my path stopped at L2", "Explain probability match", "Parent uniqueness rule",
+    "proximity search kya hai", "AI suggestion confidence levels"])
+def test_the_stitching_words_are_known_and_no_unanswerable_question_has_one(question):
+    import json
+    import re
+    from pathlib import Path
+
+    import yaml
+    rules = yaml.safe_load(Path("configs/knowledge.yaml").read_text(encoding="utf-8"))["knowledge"]["retrieval"]["validation"]["max_distance_for"]
+    words = re.compile("|".join(w for r in rules for w in r["when_question_matches"]), re.I)
+    assert words.search(question)
+    lines = Path("data/knowledge/kb_unanswerable.jsonl").read_text(encoding="utf-8").splitlines()
+    assert not [q for q in (json.loads(x)["question"] for x in lines if x.strip()) if words.search(q)]
 
 
 def test_an_empty_question_searches_nothing(collection):
