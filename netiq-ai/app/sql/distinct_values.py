@@ -52,6 +52,17 @@ def asks(question: str, circles: list[str], after_a_report: bool) -> str | None:
     return found if circles or not after_a_report or _WHOLE_NETIQ.search(question) else None  # else: that report's vendors
 
 
+def say(found: str, names: list[str], question: str, where: str) -> str:
+    """"Data is present for 3 vendors in Bihar: Nokia, Samsung and ZTE." Only the names, as the user wants it (29 Dec): no
+    numbers of records, and not the table or report they were read from."""
+    data = " ".join([*_said(question), "data"])
+    noun = NOUNS[found] + ("s" if len(names) > 1 else "")
+    if not names:
+        return f"I found no {noun} in the {data}{where}."
+    listed = " and ".join([", ".join(names[:-1]), names[-1]] if len(names) > 1 else names)
+    return f"{data[0].upper()}{data[1:]} is present for {len(names)} {noun}{where}: {listed}."
+
+
 def for_reports(found: str, question: str) -> str:
     """The same question in the words the count of a NETIQ report reads, for when the database can't be read."""
     data = f"{(_said(question) or ['RAN'])[0]} nodes"  # always named: else the chat's last report is counted

@@ -1644,12 +1644,12 @@ This matters only where live SQL is switched on (`LIVE_SQL_EXECUTION_ENABLED=tru
 - **Fixed for every question:** empty values from the model are left out, and a reading that breaks a rule now counts as no reading, so the chat goes
   on with its own rules.
 - **Also wrong:** the question went to the documents, which don't have the answer, and the database part read "how many vendors" as "how many nodes".
-- **Now:** such a question goes to the database at once, to NETIQ's node table: one row for each circle, vendor or node type, with its number of nodes.
-  No AI model is needed, so the answer is fast.
+- **Now:** such a question goes to the database at once, to NETIQ's node table. No AI model is needed, so the answer is fast.
+- **Only the names:** "Data is present for 11 circles: Assam, Bihar, Gujarat, …". There is no table, no number of records, and no word about where the
+  data was read. "Next page" or "only Bihar" after it goes on with the report shown before, not with the count behind this answer.
 - **Examples:** "how many circle data are present", "which circles have data", "how many vendors are present in netiq", "list all vendors",
   "which vendors are in MW", "how many vendors in Bihar", "how many node types are present".
-- **The answer for circles also names the circles without data**, so 19 circles with data and NETIQ's 23 circles don't look like two different answers.
-- **RAN or MW:** a question that names neither gets RAN nodes, and the answer says so. "MW" in the question gets the microwave nodes. MW and UBR nodes
+- **RAN or MW:** a question that names neither is answered from the RAN nodes. "MW" in the question gets the microwave nodes. MW and UBR nodes
   are in one table, so the query now keeps to the node category MW, as NETIQ's screens do. UBR questions are counted from NETIQ's node report.
 - **Deleted nodes are not counted**, the same rule as in NETIQ's reports.
 - **"How many circles are there in NETIQ"** still gets the list of all 23 circles NETIQ knows.

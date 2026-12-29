@@ -130,20 +130,35 @@ async def test_a_condition_is_said(monkeypatch):
 
 
 class _FakeSQLAgent:
+    columns, rows = ["VENDOR", "RECORD_COUNT"], [["Nokia", 7]]
+
     def __init__(self, executed):
         self.calls, self.executed = [], executed
 
     async def run(self, question, *, user_context, intent_result=None, explicit_circle=None, **_):
         self.calls.append((question, explicit_circle))
         return SimpleNamespace(status=SimpleNamespace(value="SUCCESS"), execution_status="EXECUTED" if self.executed else "FAILED",
-                               columns=["VENDOR", "RECORD_COUNT"], rows=[["Nokia", 7]], truncated=False, answer="1 vendor has RAN nodes")
+                               columns=self.columns, rows=self.rows, truncated=False, answer="1 vendor has RAN nodes: Nokia 7.")
 
 
-async def _chat(monkeypatch, *questions, user=PAN, switch_on=True, executed=True, **request):
+COUNTED = []  # the replies of NETIQ's node report, before only the names are kept
+
+
+async def _chat(monkeypatch, *questions, user=PAN, switch_on=True, executed=True, columns=None, rows=None, **request):
     agent, service = _FakeSQLAgent(executed), chat_service_without_model()
+    if columns:
+        agent.columns, agent.rows = columns, rows
+    fetch = service._process_chat_api_first
+    COUNTED.clear()
+
+    async def spy(*args, **kwargs):
+        reply = await fetch(*args, **kwargs)
+        COUNTED.extend([reply] if kwargs else [])
+        return reply
+    monkeypatch.setattr(service, "_process_chat_api_first", spy)
     monkeypatch.setattr(chat, "default_sql_agent", agent)
     monkeypatch.setattr(chat.settings, "live_sql_execution_enabled", switch_on)
-    session = f"s-{uuid.uuid4()}"
+    session = request.pop("session_id", None) or f"s-{uuid.uuid4()}"
     for question in questions:
         reply = await service.process_chat(ChatRequest(query=question, session_id=session, **request), user)
     return reply, agent.calls
@@ -168,8 +183,67 @@ async def test_the_database_answers_first(monkeypatch, question):
 @pytest.mark.anyio
 async def test_without_the_database_netiqs_report_counts_them(monkeypatch, question, switch_on, executed):
     reply, calls = await _chat(monkeypatch, question, switch_on=switch_on, executed=executed)
-    assert len(calls) == int(switch_on) and reply.status == "SUCCESS", reply.answer
-    assert reply.report_id == ("MW_UBR_NODE_INVENTORY" if "MW" in question else "RAN_NODE_INVENTORY")
+    blank = "node types" in question  # the sample nodes have no node type
+    assert len(calls) == int(switch_on) and reply.status == ("EMPTY" if blank else "SUCCESS"), reply.answer
+    assert COUNTED[0].report_id == ("MW_UBR_NODE_INVENTORY" if "MW" in question else "RAN_NODE_INVENTORY")
+    if not blank:
+        _only_names(reply)
+
+
+def _only_names(reply):
+    """The user (29 Dec): no numbers of records, and nothing that says where the data was read."""
+    assert not (reply.table or reply.metrics or reply.report_id or reply.sources or reply.structured_data or reply.applied_filters
+                or reply.export or reply.limitations)
+    assert not re.search(r"inventory|nodes?\b(?! types?)|records?|report|%|total|add up|\d{3}", reply.answer, re.I), reply.answer
+    assert len(re.findall(r"\d+", reply.answer)) == 1, reply.answer  # how many there are
+
+
+@pytest.mark.parametrize("question, columns, rows, answer", [
+    ("How many circle data present in netiq", ["CIRCLE", "RECORD_COUNT"], [["MH", 32279], ["BR", 31178], ["KO", 89]],
+     "Data is present for 3 circles: Bihar, Kolkata and Maharashtra."),
+    ("how many circles in MW data", ["CIRCLE", "RECORD_COUNT"], [["BR", 7]], "MW data is present for 1 circle: Bihar."),
+    ("how many vendors in Bihar", ["VENDOR", "RECORD_COUNT"], [["Samsung", 900], ["Nokia", 80], ["NOKIA ", 20], ["ZTE", 5]],
+     "Data is present for 3 vendors in Bihar: Nokia, Samsung and ZTE."),
+    ("which vendors are in MW", ["VENDOR", "RECORD_COUNT"], [["Ceragon", 1]], "MW data is present for 1 vendor: Ceragon."),
+    ("how many node types are present", ["NODE_TYPE", "RECORD_COUNT"], [["SRAN", 9], ["LTE", 2]], "Data is present for 2 node types: LTE and SRAN."),
+    ("which vendors are in MW", ["VENDOR", "RECORD_COUNT"], [], "I found no vendor in the MW data.")])
+@pytest.mark.anyio
+async def test_the_answer_is_only_the_names(monkeypatch, question, columns, rows, answer):
+    reply, _ = await _chat(monkeypatch, question, columns=columns, rows=rows)
+    assert (reply.answer, reply.status) == (answer, "SUCCESS" if rows else "EMPTY")
+    if rows:
+        _only_names(reply)
+
+
+@pytest.mark.anyio
+async def test_every_circle_is_named(monkeypatch):
+    """The names were cut after eight ("and 3 more in the table"), and there is no table now."""
+    reply, _ = await _chat(monkeypatch, "which circles have data", columns=["CIRCLE", "RECORD_COUNT"], rows=[[c, 5] for c in CIRCLES])
+    assert reply.answer.startswith("Data is present for 19 circles: Assam, Bihar, ") and "more" not in reply.answer
+    reply, _ = await _chat(monkeypatch, "which circles have data", user=BIHAR, columns=["CIRCLE", "RECORD_COUNT"], rows=[["BR", 5]])
+    assert reply.answer == "Data is present for 1 circle you may see: Bihar."
+
+
+@pytest.mark.parametrize("switch_on", [True, False])
+@pytest.mark.anyio
+async def test_the_question_does_not_change_the_report_before_it(monkeypatch, switch_on):
+    """Else "only Bihar" or "next page" would show the counts that were left out."""
+    state = []
+    for questions in (["ghost nodes in Bihar"], ["ghost nodes in Bihar", "how many vendors are present in netiq"]):
+        session = f"s-{uuid.uuid4()}"
+        await _chat(monkeypatch, *questions, switch_on=switch_on, session_id=session)
+        s = chat.default_result_store.get_or_create_session(session, PAN.username)
+        state.append((s.last_report_id, s.last_circle, s.last_filters, s.last_aggregation, s.last_page))
+    assert state[0] == state[1] and s.last_answer_result_id is None and "RAN" not in s.messages[-1]["content"]
+
+
+@pytest.mark.parametrize("switch_on", [True, False])
+@pytest.mark.anyio
+async def test_a_short_next_question_does_not_open_the_report_behind_it(monkeypatch, switch_on):
+    """"next page" listed the node report the circles were counted in (29 Dec)."""
+    first, _ = await _chat(monkeypatch, "next page", switch_on=switch_on)
+    after, _ = await _chat(monkeypatch, "How many circle data present in netiq", "next page", switch_on=switch_on)
+    assert (after.answer, after.report_id) == (first.answer, first.report_id) and not after.report_id
 
 
 @pytest.mark.parametrize("question, technology", [("which vendors are in UBR", "UBR"), ("how many circles in UBR data", "UBR"),
@@ -181,7 +255,8 @@ async def test_mw_and_ubr_are_not_mixed(monkeypatch, question, technology):
     if technology == "UBR":
         assert (await _agent().run(question, user_context=PAN)).execution_status != "EXECUTED"
     reply, _ = await _chat(monkeypatch, question, executed=False)
-    assert (reply.report_id, reply.applied_filters.get("technology")) == ("MW_UBR_NODE_INVENTORY", technology), reply.answer
+    assert (COUNTED[0].report_id, COUNTED[0].applied_filters.get("technology")) == ("MW_UBR_NODE_INVENTORY", technology), reply.answer
+    assert reply.answer.startswith(f"{technology} data is present for ")
 
 
 @pytest.mark.parametrize("question", [
@@ -201,7 +276,7 @@ async def test_after_a_report_the_vendors_are_that_reports(monkeypatch):
     _, calls = await _chat(monkeypatch, "ghost nodes in Bihar", "how many vendors are present in netiq")
     assert len(calls) == 1
     reply, _ = await _chat(monkeypatch, "MW nodes in Bihar", "how many vendors are present in netiq", switch_on=False)
-    assert reply.report_id == "RAN_NODE_INVENTORY"
+    assert COUNTED[0].report_id == "RAN_NODE_INVENTORY"
 
 
 @pytest.mark.anyio

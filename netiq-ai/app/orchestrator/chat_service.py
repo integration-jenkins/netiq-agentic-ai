@@ -106,7 +106,7 @@ from src.session.result_store import (
 )
 from src.settings.env import PROJECT_ROOT, settings
 from src.settings.loader import load_business_rules, load_catalog_config, load_report_definition, netiq_column_key
-from src.tools.data_extraction.aggregation import (BLANK, CannotCountError, ReportAggregator, count_non_null_by_column,
+from src.tools.data_extraction.aggregation import (BLANK, OTHER, CannotCountError, ReportAggregator, count_non_null_by_column,
                                                    number_summary, side_by_side)
 from src.tools.data_extraction.retrieval import (MAX_FAILED_CIRCLES, NO_ANSWER_ERRORS, ContradictoryPaginationError, ReportRetrievalService, UnknownColumnError,
                                                 column_keys, joined_circles, saved_query)
@@ -1692,8 +1692,31 @@ class ChatService:
             execution_time_ms=(api_reply and api_reply.execution_time_ms or 0) + int((time.perf_counter() - t0) * 1000),
         )
 
-    async def _process_chat_api_first(self, request: ChatRequest, user: UserContext) -> ChatResponse:
-        """Process a user chat request and return a standardized ChatResponse."""
+    def _only_the_values(self, counted: ChatResponse, values: str, request: ChatRequest, user: UserContext, named: list[str],
+                         chosen: str | None, before: dict[str, Any], t0: float) -> ChatResponse:
+        """The names of the circles, vendors or node types in a count, without the count (distinct_values.say). The chat's
+        memory stays as it was `before`: "next page" or "only Bihar" would show the count."""
+        if counted.status not in ("SUCCESS", "EMPTY"):  # NETIQ didn't answer
+            return counted
+        found = [str(v).strip() for v, n, *_ in (row.values() for row in counted.table.rows) if n] if counted.table else []
+        names = {v.casefold(): circle_name(v) if values == "CIRCLE" else v for v in reversed(found) if v not in (BLANK, OTHER)}
+        failed = counted.applied_filters.get("missing_circles") or []
+        if values == "CIRCLE":
+            where = " in your selection" if chosen else "" if "*" in user.permitted_circles else " you may see"
+        else:
+            where = _where(chosen or (named[0] if len(named) == 1 else None), user.permitted_circles, named, failed)
+        answer = distinct_values.say(values, sorted(names.values(), key=str.casefold), request.query, where) + _missing(failed)
+        if OTHER in found:
+            answer += f" There are other {distinct_values.NOUNS[values]}s too, which I can't name here."
+        vars(default_result_store.get_or_create_session(counted.session_id, user.username)).update(before)
+        default_result_store.update_session(session_id=counted.session_id, owner_username=user.username,
+                                            user_question=request.query, assistant_answer=answer)
+        return self._selector_reply(request, counted.session_id, t0, "SUCCESS" if names else "EMPTY", answer).model_copy(
+            update={"intent": counted.intent, "agent": counted.agent})
+
+    async def _process_chat_api_first(self, request: ChatRequest, user: UserContext, counting: bool = False) -> ChatResponse:
+        """Process a user chat request and return a standardized ChatResponse. `counting`: the question of
+        `distinct_values.for_reports`, which a NETIQ report answers."""
         t0 = time.perf_counter()
         session_id = request.session_id or f"session-{uuid.uuid4().hex[:10]}"
         # Slang, short forms and typos become plain words for every step below
@@ -1747,7 +1770,8 @@ class ChatService:
         if page is None and not (request.filters or {}).get("report_id") and (menu := report_menu.asked(query)):
             return self._selector_reply(request, session_id, t0, "SUCCESS", menu)
         named = _extract_circles_from_text(query)
-        values = distinct_values.asks(_without_circles(query, named), named, bool(shown))  # "how many circle data are present"
+        values = None if counting else distinct_values.asks(  # "how many circle data are present"
+            _without_circles(query, named), named, bool(shown))
         if page is None and not (request.filters or {}).get("report_id") and (values or not request.history
                 and stitching.asks(query, _extract_circles_from_text)):  # no NETIQ report has it: they would drop "error category"
             if guarded := self._handle_guardrails(request, user, session_id, session_state, t0):
@@ -1758,13 +1782,21 @@ class ChatService:
                     self.auth_service.authorize_report_query(user_permitted_circles=permitted_circles, requested_circle=c, user_roles=roles)
                 except (UnauthorizedCircleError, AuthorizationError) as err:
                     raise PermissionError(str(err)) from err
+            before = {**vars(session_state), "messages": list(session_state.messages)}
             found = settings.live_sql_execution_enabled and await self._sql_fallback(
                 request, user, circle=None if named else chosen)
-            if found or not values:
+            if not values:
                 return found or self._selector_reply(request, session_id, t0, "NO_MATCH", stitching.CANT_READ).model_copy(
                     update={"intent": "SQL", "agent": "SQL_AGENT"})
-            query = distinct_values.for_reports(values, query) + (f" in {_names(named)}" if named else "")
-            request = request.model_copy(update={"query": query})  # NETIQ's node report counts them, only slower
+            if not found:  # NETIQ's node report counts them, only slower
+                counted = distinct_values.for_reports(values, query) + (f" in {_names(named)}" if named else "")
+                key = (user.username, session_id)
+                asked_before = self._nlu_contexts.get(key)
+                found = await self._process_chat_api_first(request.model_copy(update={"query": counted}), user, counting=True)
+                self._nlu_contexts.pop(key, None)
+                if asked_before:
+                    self._nlu_contexts[key] = asked_before
+            return self._only_the_values(found, values, request, user, named, chosen, before, t0)
         if page is None and ledger_lacks(query) and not _asks_about_netiq(query, circles_in_text(query)):
             return self._handle_guardrails(request, user, session_id, session_state, t0) or self._selector_reply(
                 request, session_id, t0, "NO_MATCH", _MSG_NOT_IN_LEDGER)
