@@ -30,7 +30,7 @@ from app.agents.sql_agent import default_sql_agent
 from app.agents.intent_classifier import (
     _GREETING_PREFIX_RE, _HELP_ONLY_RE, ConversationContextHint, is_yes, offered_report_named)
 from app.llms.column_conditions import (ANY_DATE, DATE_OPS, UPDATED, ColumnCondition, all_column_names, all_date_names,
-                                       as_filter, date_columns, describe, describe_date, find_conditions, find_ids, id_filter,
+                                       as_filter, date_columns, describe, describe_date, find_conditions, find_ids, id_filter, unplaced_value,
                                        india_today, kind_of_id, is_date, is_today, report_column, without)
 from app.llms.knowledge_agent import KnowledgeDocument, default_knowledge_agent
 from app.llms.report_selector import (
@@ -957,6 +957,19 @@ def _try_another_date(report_id: str, column_filters: list[dict[str, Any]]) -> s
     return "Try a wider date range."
 
 
+def _left_over_reply(report_id: str, report_name: str, name: str | None, value: str, conds: list[ColumnCondition]) -> str:
+    """Why a value in the question can't be used (`unplaced_value`): said, instead of a list with every record."""
+    if name:
+        return (f"'{report_name}' has no column called '{name}', so I haven't shown the whole report. "
+                f"Ask for the column names of {report_name} to see what it has.")
+    if conds and value.isdigit():
+        return f"I can filter by one value at a time. Please ask for {conds[-1].value} and {value} one by one."
+    example = next((c.get("ui_header") for c in (load_report_definition(report_id) or {}).get("columns") or []
+                    if re.search(r"\b(?:ID|Name)$", c.get("ui_header") or "")), "Site ID")
+    return (f"I don't know which column of '{report_name}' to look in for '{value}', so I haven't shown the whole report. "
+            f"Please write the column's name too, for example '{example} is {value}'.")
+
+
 def _condition_filter(definition: dict[str, Any], report_name: str,
                       cond: ColumnCondition) -> tuple[dict[str, Any] | None, str | None]:
     """One column condition as NETIQ's column filter for this report, or why it can't be applied."""
@@ -982,6 +995,11 @@ def _condition_filter(definition: dict[str, Any], report_name: str,
         return None, (f"'{report_name}' has no column called '{cond.said}', so I haven't counted anything. "
                       f"Ask for the column names of {report_name} to see what it has.")
     field, header, dated = col["dto_accessor"], col.get("ui_header") or col["dto_accessor"], is_date(col)
+    if cond.operator in ("AT_LEAST", "AT_MOST"):
+        least = cond.operator == "AT_LEAST"
+        number = int(cond.value) + (-1 if least else 1) if re.fullmatch(r"-?\d+", cond.value) else cond.value
+        return None, (f"I can filter {header} only by 'more than' or 'less than', not by 'at {'least' if least else 'most'}'. "
+                      f"For example, ask for {header} {'more' if least else 'less'} than {number}.")
     if (cond.operator in DATE_OPS or cond.dated) and not dated:
         return None, f"{header} in '{report_name}' is not a date, so I can't compare it with a date."
     if dated and cond.operator not in DATE_OPS | {"IS_EMPTY", "IS_NOT_EMPTY"} \
@@ -2768,6 +2786,12 @@ class ChatService:
         if len(conds) == 1 and is_today(conds[0]) and not date_columns(load_report_definition(report_id)):
             # "today's network change summary": a summary has no dates, and its latest numbers are today's
             conds, date_note = [], " This is NETIQ's latest data: the report has no dates, so I can't limit it to today."
+        # not for the stitching report (`report_filters` below reads all of its question) or a report of one ID ("site map of AB1234")
+        reads_it_itself = report_id == "STITCHING_END_TO_END_SERVICE_REPORT" or ((load_report_definition(report_id) or {}).get("api") or {}).get("id_param")
+        left_over = None if page is not None or one_site or carried or stitch or reads_it_itself else unplaced_value(report_question)
+        if left_over and left_over[1].lower() not in f"{report_id} {report_name}".lower():  # never every record instead
+            return self._selector_reply(request, session_id, t0, "NO_MATCH", _left_over_reply(report_id, report_name, *left_over, conds),
+                                        report_id=report_id, filters={"circle": authorized_circle} if authorized_circle else None)
         if conds and report_id != "STITCHING_END_TO_END_SERVICE_REPORT":  # stitching: its own filter, below
             column_filters, refusal = _condition_filters(report_id, report_name, conds)
             if refusal:

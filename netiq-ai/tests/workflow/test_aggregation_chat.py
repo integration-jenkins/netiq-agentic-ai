@@ -105,7 +105,7 @@ async def test_circles_add_up_to_netiq_s_own_total():
 @pytest.mark.anyio
 async def test_different_values_are_counted():
     reply, _ = await _chat("how many different vendors are in MW nodes")
-    assert "3 vendors: Ceragon" in reply.answer
+    assert reply.answer == "MW data is present for 3 vendors: Aviat, Ceragon and Huawei."  # only the names (29 Dec)
     reply, _ = await _chat("which vendors are deployed in MW nodes in Gujarat, and what is the share of each?")
     assert "3 vendors: " in reply.answer and "71.4%" in reply.answer
     reply, _ = await _chat("how many circles have ghost nodes")

@@ -7,6 +7,12 @@ Run from the netiq-ai folder, with Ollama running and the index built (`python -
 Gold answers come from data/knowledge/netiq_chatbot_knowledge_base.json (document + section per entry).
 A hit is a passage from the same document whose section is the gold section or one of its
 sub-sections (ingestion stores the heading number of every chunk, so no page ranges are needed).
+
+What the numbers mean, for the first k passages:
+    hit@k        the questions with at least one right passage
+    precision@k  how many of the k passages are right (the chat sends 5, so with one short gold section it stays low)
+    recall@k     how many of the question's gold sections are found
+    MRR          how high the first right passage is (1.0 = always first)
 """
 from __future__ import annotations
 
@@ -30,12 +36,23 @@ UNANSWERABLE_FILE = ROOT / "data" / "knowledge" / "kb_unanswerable.jsonl"  # que
 Gold = list[tuple[str, str]]  # (source_file, section number, e.g. "9.10.6")
 
 
+KS = (1, 3, 5)
+
+
+def _is_from(metadata: dict, source_file: str, number: str) -> bool:
+    section = str(metadata.get("section") or "")
+    return metadata.get("source_file") == source_file and (section == number or section.startswith(number + "."))
+
+
 def first_hit_rank(metadatas: list[dict], gold: Gold) -> int | None:
-    for rank, m in enumerate(metadatas, start=1):
-        section = str(m.get("section") or "")
-        if any(m.get("source_file") == f and section and (section == n or section.startswith(n + ".")) for f, n in gold):
-            return rank
-    return None
+    return next((rank for rank, m in enumerate(metadatas, start=1) if any(_is_from(m, *g) for g in gold)), None)
+
+
+def precision_recall(metadatas: list[dict], gold: Gold, k: int) -> tuple[float, float]:
+    """precision@k: right passages / k. recall@k: gold sections found in the first k / all gold sections."""
+    top, sections = metadatas[:k], set(gold)
+    return (sum(any(_is_from(m, *g) for g in sections) for m in top) / k,
+            sum(any(_is_from(m, *g) for m in top) for g in sections) / len(sections))
 
 
 def load_cases(aliases: dict[str, str]) -> list[tuple[str, Gold]]:
@@ -54,12 +71,16 @@ def load_cases(aliases: dict[str, str]) -> list[tuple[str, Gold]]:
     return cases
 
 
-def report(name: str, ranks: list[int | None], pool: str) -> None:
-    n = len(ranks)
-    hit = lambda k: sum(1 for r in ranks if r and r <= k) / n
+def report(name: str, results: list[tuple[list[dict], Gold]], pool: str) -> None:
+    n = len(results)
+    ranks = [first_hit_rank(*r) for r in results]
     mrr = sum(1 / r for r in ranks if r) / n
     in_pool = sum(1 for r in ranks if r) / n
-    print(f"  {name:<16} hit@1 {hit(1):6.1%}   hit@5 {hit(5):6.1%}   MRR {mrr:.3f}   in {pool} {in_pool:6.1%}")
+    print(f"  {name:<18} MRR {mrr:.3f}   in {pool} {in_pool:6.1%}")
+    for k in KS:
+        precision, recall = (sum(x) / n for x in zip(*(precision_recall(*r, k) for r in results)))
+        hit = sum(1 for r in ranks if r and r <= k) / n
+        print(f"      k={k}   hit {hit:6.1%}   precision {precision:6.1%}   recall {recall:6.1%}")
 
 
 def main() -> None:
@@ -98,8 +119,8 @@ def main() -> None:
     scorer = (reranker.load(str(ROOT / rcfg["model_file"]), str(ROOT / rcfg["tokenizer_file"]),
                             int(rcfg.get("max_length", 512))) if rcfg.get("enabled") else None)
 
-    ranks: dict[str, list[int | None]] = {"keyword (BM25)": [], "vector": [], "hybrid (RRF)": [],
-                                          **({"hybrid + reranker": []} if scorer else {})}
+    ranked: dict[str, list[tuple[list[dict], Gold]]] = {name: [] for name in
+        ("keyword (BM25)", "vector", "hybrid (RRF)", *(["hybrid + reranker"] if scorer else []))}
     top1_answerable = []
     for (question, gold), vector in zip(cases, vectors):
         keyword = index.search(question, 20)
@@ -108,33 +129,30 @@ def main() -> None:
                       fusion["rrf_k"], fusion["candidates"])
         top1_answerable.append(semantic[0].score)
         for name, items in (("keyword (BM25)", keyword), ("vector", semantic), ("hybrid (RRF)", hybrid)):
-            ranks[name].append(first_hit_rank([c.metadata for c in items], gold))
+            ranked[name].append(([c.metadata for c in items], gold))
         if scorer:
             reranked = reranker.rerank(question, hybrid, scorer, int(rcfg.get("top_n", 20)))
-            ranks["hybrid + reranker"].append(first_hit_rank([p.metadata for p in reranked], gold))
+            ranked["hybrid + reranker"].append(([p.metadata for p in reranked], gold))
     top1_unanswerable = [query_by_vector(store.collection, v, 1)[0].score for v in neg_vectors]
 
-    found, final_ranks, latency, rejected = 0, [], [], 0
+    found, final, latency, rejected = 0, [], [], 0
     for question, gold in ([] if args.quick else cases):
         t = time.perf_counter()
         result = retrieve(question, store=store, config=cfg)
         latency.append((time.perf_counter() - t) * 1000)
         found += result.status == FOUND
-        final_ranks.append(first_hit_rank([p.metadata for p in result.passages], gold))
+        final.append(([p.metadata for p in result.passages], gold))
     if not args.quick:
         rejected = sum(retrieve(q, store=store, config=cfg).status == NOT_FOUND for q in unanswerable)
 
     quantiles = lambda xs: statistics.quantiles(xs, n=20) if len(xs) > 1 else xs * 19
     print(f"\nRanking quality before the gate ({len(cases)} questions; hybrid uses "
           f"BM25 top {cfg['bm25']['top_n']} + vector top {cfg['vector']['top_n']}):")
-    report("keyword (BM25)", ranks["keyword (BM25)"], "top 20")
-    report("vector", ranks["vector"], "top 20")
-    report("hybrid (RRF)", ranks["hybrid (RRF)"], "candidates")
-    if scorer:
-        report("hybrid + reranker", ranks["hybrid + reranker"], "candidates")
+    for name, results in ranked.items():
+        report(name, results, "candidates" if "hybrid" in name else "top 20")
     if not args.quick:
         print(f"\nFull pipeline (gate max_distance {cfg['validation']['max_distance']}, final top {cfg['final_top_k']}):")
-        report("returned passages", final_ranks, "result")
+        report("returned passages", final, "result")
         print(f"  answerable marked FOUND      {found}/{len(cases)} = {found / len(cases):.1%}")
         print(f"  unanswerable marked NOT_FOUND {rejected}/{len(unanswerable)}")
         q = quantiles(latency)

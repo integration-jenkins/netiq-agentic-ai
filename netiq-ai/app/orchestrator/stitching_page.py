@@ -426,6 +426,8 @@ def _said(ask: Ask, r: dict[str, Any], kind: str) -> str:
         total, are = sum(n or 0 for _, n in planes), f" are {ask.statuses[0].title()}" if len(ask.statuses) == 1 else ""
         if ask.item in PLANE_NAMES and ask.item != "MPLANE":
             return f"{dict(planes)[PLANE_NAMES[ask.item]] or 0:,} {kind}{PLANE_NAMES[ask.item]} services{are}"
+        if ask.filters.get("technology") in ("4G", "5G") and not r.get("abisServices"):
+            planes.pop()  # Abis is a 2G link: "0 Abis" says nothing about 4G or 5G
         return f"{total:,} {kind}services{are}: {_and(f'{n or 0:,} {p}' for p, n in planes)}"
     if ask.figure == "confidence":
         by_plane = {"CPLANE": "cplaneConfidence", "UPLANE": "uplaneConfidence", "ABIS": "abisConfidence"}

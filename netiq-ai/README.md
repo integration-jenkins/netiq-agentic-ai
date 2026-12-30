@@ -1681,3 +1681,22 @@ This matters only where live SQL is switched on (`LIVE_SQL_EXECUTION_ENABLED=tru
   `app/orchestrator/dashboard.py`, `app/orchestrator/report_menu.py`, `app/orchestrator/result_filter.py`, `configs/report_menu.yaml`, `configs/slang.yaml`.
 - Tests: `tests/workflow/test_two_vendors.py`, `tests/unit/test_report_menu.py`, `tests/workflow/test_dashboard_kpis.py`,
   `tests/workflow/test_id_in_question.py`.
+
+## Filters in Any Wording, and Precision / Recall of the Document Search (30 Dec)
+
+- **The problem:** "give me RAN cell 2g report for BTS ID - BSC-414836/BCF-664" gave all 258,312 cells. A filter was read only after words such as
+  "where" or "with" and before "is" or "=". In any other wording it was left out, and nothing said so.
+- **Now:** the name of a column next to a value is a filter, whatever words or signs are around them: "BTS ID - X", "for BTS ID X", "LAC=1837",
+  "X as BTS ID", "jiska BTS ID X hai", "TAC ID above 41200", "admin status LOCKED". There is no list of sentences to keep up: the names come from the
+  report files, so the columns of a new report work as well.
+- **Several filters:** "LAC 1837 and RAC 204" and "LAC - 1837, RAC - 204" use both.
+- **Never the whole report instead:** when a value has no column ("2g cells for BSC-414836/BCF-664"), when the report has no such column ("PCI 100"),
+  or for two values of one column ("LAC 1837 or 1838"), the chat says what it needs.
+- **"At least" and "at most":** NETIQ compares only with "more than" and "less than", so the chat says how to ask.
+- **Text values** without a sign need capitals, a digit or quotes: 'cell name "patna"', "cell name: patna". Else "show cell name report" would be a filter.
+- **Precision@k and Recall@k** are now in `scripts/eval_retrieval.py`, next to Hit@k and MRR, for k = 1, 3 and 5. They measure the document search
+  only. Precision: how many of the first k passages are right. Recall: how many of the right sections are found.
+  Run `python -m scripts.eval_retrieval --limit 100` with Ollama on.
+- **Stitching services by technology:** an answer about 4G or 5G services no longer ends with "and 0 Abis", because Abis belongs to 2G only.
+- Files: `app/llms/column_conditions.py`, `app/orchestrator/chat_service.py`, `app/orchestrator/stitching_page.py`, `scripts/eval_retrieval.py`.
+- Tests: `tests/workflow/test_free_conditions.py`, `tests/unit/test_retrieval_measures.py`.

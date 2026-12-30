@@ -133,6 +133,19 @@ async def test_a_count_is_asked_with_netiqs_own_filters(question, filters, says)
 
 
 @pytest.mark.anyio
+@pytest.mark.parametrize("question, says", [
+    ("how many unresolved 4G services in stitching in Gujarat", "56 4G services are Unresolved: 28 control plane and 28 user plane. NETIQ counts"),
+    ("how many stitched 5G services in stitching in Gujarat", "56 5G services are Stitched: 28 control plane and 28 user plane"),
+    ("total services in stitching in Gujarat", "56 services: 28 control plane, 28 user plane and 0 Abis"),  # no technology asked: Abis stays
+    ("how many 4G abis services in stitching in Gujarat", "0 4G Abis services"),
+])
+async def test_4g_and_5g_answers_leave_out_zero_abis(monkeypatch, question, says):  # Abis is a 2G link (server, 30 Dec)
+    monkeypatch.setitem(ROWS, SUMMARY, [{**ROWS[SUMMARY][0], "cplaneServices": 28, "uplaneServices": 28, "abisServices": 0}])
+    reply, _ = await _ask(question)
+    assert says in reply.answer, reply.answer
+
+
+@pytest.mark.anyio
 async def test_the_circles_come_in_one_call():
     reply, sent = await _ask("circle wise stitched sites")
     assert [(q.report_id, q.circle) for q in sent] == [(CIRCLES, None)]

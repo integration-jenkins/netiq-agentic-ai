@@ -7,6 +7,10 @@ sends the unfiltered total, so a report applies a condition only to the columns 
 NETIQ's filter reads, from NETIQ's code), and only once the live check has proved NETIQ applies every one of them
 (`api.column_filter: true`, written by scripts.verify_live_apis). Date columns are marked `data_type: TIMESTAMP`.
 
+A column's name next to a value is a condition whatever words or signs are around them ("for BTS ID - BSC-1/BCF-6", "LAC=1837",
+"BSC-1/BCF-6 as BTS ID"; `_free_condition`): the names come from the reports, so a new report's columns are read too. A value no
+rule could place is found by `unplaced_value`, so the chat can say it instead of showing every record.
+
 A date needs no column name ("cabinet report for 20 October 2026", "yesterday's cells"): the report's created date is
 used, or its last-updated date when the question says "updated", "changed" or "modified" (`report_column`). The dates
 NETIQ filters a report by are its `api.date_filters` ({reply field: NETIQ's key}); the client checks each one when asked.
@@ -20,6 +24,7 @@ from typing import Any, Iterable
 
 from src.adapters.netiq_http.response_adapters import INDIA
 from src.schemas.intent import CANONICAL_GEOGRAPHIC_CIRCLES
+from src.session.identity import circles_in_text
 
 # NETIQ's operator, and how a question says it; "is not" is tried before "is"
 _OPS = (
@@ -36,7 +41,7 @@ DATE_OPS = {"AFTER", "BEFORE", "BETWEEN"}
 DATE_TYPES = {"TIMESTAMP", "DATE"}
 # "with", "has" after a word only: "Has site AP2233 completed SCFT?" is a yes/no question
 _MARKER = r"(?:where|whose|(?<=\w\s)(?:with|having|have|has))\s+(?:(?:the|a|an)\s+)?"
-_VALUE = r"(?P<val>\"[^\"]+\"|'[^']+'|[A-Za-z0-9][\w./:-]*)"
+_VALUE = r"(?P<val>\"[^\"]+\"|'[^']+'|[A-Za-z0-9][\w./:+-]*)"
 _NOT_A_VALUE = {"in", "for", "of", "the", "a", "an", "and", "or", "is", "are", "with", "where", "circle", "column",
                 "columns", "field", "value", "values", "report", "all", "any", "to", "from", "on", "at", "located",
                 "present", "available", "missing", "there", "it", "them", "that", "this", "each", "every",
@@ -126,6 +131,34 @@ _ODD_RANGE = re.compile(rf"{_START}{_MON}\s+{_D}\s*(?:-|\u2013|\bto\b|\band\b|,)
 # "... where TAC ID is 41201 and admin status is LOCKED": after one condition, "and" or "," starts the next one
 _NEXT = re.compile(r"\s*(?:(?:,\s*)?(?:and|&)\s+|,\s*)(?:also\s+)?", re.IGNORECASE)
 _PROBE = "where "
+
+# ---- a column's name next to its value, in any wording (30 Dec)
+_LEAD = (r"(?:where|whose|with|having|has|have|for|of|by|under|on|in|at|from|jisk[aei]|jink[aei]|the|a|an|belong(?:s|ing)?\s+to|"
+         r"filter(?:ed)?(?:\s+(?:by|on))?|matching)\s+")
+_LEAST = r"at\s*least|at\s*most|>=|<="  # NETIQ has only "more than" and "less than": said, not dropped
+_SIGN = rf"{_LEAST}|!=|<>|<|>|[=:~#\u2013\u2014\u2192]+>?|-+>?"
+_SAID_OP = "|".join(words.removesuffix("|of|as") for _, words in _OPS) + "|as"  # not "of": "site id of 4G cells"
+_FREE_VALUE = r"(?P<val>\"[^\"]+\"|'[^']+'|-?\d[\w./:+-]*|[A-Za-z][\w./:&-]*)"
+_ID_LIKE = r"(?=[\w./:-]*\d)(?=[\w./:-]*[A-Za-z_/.-])[\w./:-]{5,}"  # a value that can stand before its column
+# Names that count or are ordinary words: a number next to them isn't their value ("total links 5", "from 1", "2g cells 1800")
+_NO_VALUE_NAME = re.compile(r"(?:cells?|sites?|nodes?|links?|boards?|records?|services?|issues?|errors?|changes|deviations|attributes|params)(?:[245]g)?"
+                            r"|(?:.* )?(?:cells|sites|nodes|links|boards|records|services|issues|errors|changes|deviations|attributes|params)(?:[245]g)?"
+                            r"|[245] g|report .*|site ?[12ab]|to|from|date|count|value|range|title|section|bts|sran|enodeb|gnodeb|"
+                            r"history|hops|change|high severity|low severity|medium severity")
+_NEEDS_A_SIGN = re.compile(r"(?!(?:port|slot|shelf|lac|rac|cgi|mcc|mnc|ems|lat|lon|bcch|freq2g|earfcn|latitude|longitude|frequency|modulation|"
+                           r"subnet|vlan\d?|odu\d)$)[a-z]+")  # "status 5", "type 2" say too little; "status = 5" is clear
+_SIGNED = re.compile(r"\b(?:rss|rsl|lat|lon|latitude|longitude|power)\b")
+_NOT_AN_ID = re.compile(r"(?:(?:[2-5]g|nr|lte|mw|ubr|ran|and|or)[/_-]?)+|\d+(?:st|nd|rd|th|d|h|days?|weeks?|months?|hrs?|gb|mb|mbps|gbps|[gmk]hz|qam|km|m|k)",
+                        re.IGNORECASE)
+_STATE_NAME = re.compile(r"\b(?:status|state|severity|enabled|active|flag|risk)$")
+_STATES = frozenset("""locked unlocked enabled disabled active inactive up down yes no true false high medium low critical major minor pending
+open closed verified unverified failed passed matched unmatched used unused reusable""".split())
+_ASKS_MEANING = re.compile(r"\b(?:mean\w*|matlab|what\s+(?:happens|if)|why|explain|difference|kyu\w*)\b", re.IGNORECASE)
+_LEFT_VALUE = re.compile(r"(?<![\w./:-])(?=[\w./:-]*[A-Za-z])(?=(?:[\w./:-]*\d){2})[\w./:-]{5,}[\w]")
+# "PCI = 100", "PCI 100": a name that is no report's column
+_LEFT_PAIR = re.compile(r"\b(?P<name>[A-Za-z]\w*)\s*(?:[<>]=?|!=|=+)\s*(?P<v1>-?\w[\w./-]*)|"
+                        r"\b(?!(?:TOP|LAST|FIRST|BOTTOM|NEXT|PAGE|ONLY|THE|AND|FOR)\b)(?P<caps>[A-Z]{3,})\s+(?P<v2>\d{2,})\b(?![-/.:]\d)")
+_LEFT_NUMBER = re.compile(r"(?:\bor|\bya|\baur|\band|,)\s+(?!(?:19|20)\d\d\b)(\d{3,})\s*(?=$|[?.!,]|(?:in|for|of|ka|ke|ki|and|or)\b)", re.IGNORECASE)
 # "created after ...", "last updated before ...": the record's created / last-updated date
 _DATE_WORD = re.compile(r"\b(?:last\s+)?(?P<dw>created|added|updated|modified|changed)(?:\s+(?:date|column|field))*"
                         r"\s+(?:(?:is|was|were|are)\s+)?", re.IGNORECASE)
@@ -476,6 +509,73 @@ def _patterns(names: tuple[str, ...], date_names: tuple[str, ...]) -> tuple[re.P
     return has_value, dated, empty_after, empty_before, named, date_named, value_under, under_value, as_column
 
 
+@lru_cache(maxsize=512)
+def _free_patterns(names: tuple[str, ...]) -> tuple[re.Pattern, re.Pattern]:
+    col = rf"(?P<col>{_alts(tuple(n for n in names if not _NO_VALUE_NAME.fullmatch(n)))})"
+    after = re.compile(rf"(?:\b{_LEAD})*\b{col}(?:\s+(?:column|field|value|number)\b)?(?:\s+(?P<word>{_SAID_OP}|{_LEAST})\s+(?:[=:-]+\s+)?|"
+                       rf"\s*(?P<sign>{_SIGN})\s*|\s+){_FREE_VALUE}", re.IGNORECASE)
+    before = re.compile(rf"(?:\b{_LEAD})*(?<![\w./:-])(?P<val>{_ID_LIKE})\s+(?P<word>(?:(?:as|is|wal[aei]|the|[=:-]+)\s+)*){col}\b", re.IGNORECASE)
+    return after, before
+
+
+def _free_value(question: str, m: re.Match, col: str) -> str | None:
+    """The value after a column's name, or None when the word there isn't one ("show cell name 4g", "site id report")."""
+    said, sign, word = m.group("val"), m.group("sign") or "", m.group("word")
+    if said[0] in "\"'":
+        return said[1:-1].strip() or None
+    v = said.rstrip(".,:;/-")
+    if question[m.end("col"):m.start("val")] == "-" and _NEEDS_A_SIGN.fullmatch(col):
+        return None  # "Severity-1": one word, not a sign
+    if not v or v.lower() in _NOT_A_VALUE or _NOT_AN_ID.fullmatch(v) or _NEEDS_A_SIGN.fullmatch(col) and not (word or sign):
+        return None
+    if any(ch.isdigit() for ch in v):
+        if re.match(r"\s+(?:records?|rows?|results?|entries|pages?)\b", question[m.end():], re.IGNORECASE):
+            return None  # "LAC 10 records"
+        return "-" + v if sign == "-" and question[m.start("val") - 1] == "-" and _SIGNED.search(col) else v
+    if _ASKS_MEANING.search(question):
+        return None
+    if _STATE_NAME.search(col) and v.lower() in _STATES:
+        return v
+    if circles_in_text(v) or v.lower() in _column_words():
+        return None
+    return v if sign.strip("=:~") == "" and sign or v.isupper() and len(v) > 2 and question != question.upper() else None
+
+
+def _free_condition(question: str, names: tuple[str, ...]) -> ColumnCondition | None:
+    """The first column name with a value next to it: "LAC 1837", "BTS ID - BSC-1/BCF-6", "BSC-1/BCF-6 as BTS ID"."""
+    after, before = _free_patterns(names)
+    at = 0
+    while m := after.search(question, at):
+        col, value = _norm(m.group("col")), _free_value(question, m, _norm(m.group("col")))
+        op = m.group("word") or m.group("sign") or "="
+        if re.fullmatch(_LEAST, op, re.IGNORECASE):
+            op = "AT_MOST" if op == "<=" or "most" in op.lower() else "AT_LEAST"
+        else:
+            op = next((name for name, words in _OPS if re.fullmatch(words, op, re.IGNORECASE)), "EQUALS")
+        cond = value and ColumnCondition(col, op, value, m.start(), m.end())
+        if cond and not (op == "EQUALS" and kind_of_id(cond)):  # "site id BR0456": NETIQ's own search box (`find_ids`)
+            return cond
+        at = m.start("val")
+    for m in before.finditer(question):
+        v = m.group("val").rstrip(".,:;/-")
+        if not (_NOT_AN_ID.fullmatch(v) or _WHEN.fullmatch(v) or find_ids(v) and not m.group("word").strip()):
+            return ColumnCondition(_norm(m.group("col")), "EQUALS", v, m.start(), m.end())
+    return None
+
+
+def unplaced_value(text: str) -> tuple[str | None, str] | None:
+    """A value left in the question (without its conditions) that no rule could place, and the name before it if there is one:
+    "2g cells for BSC-1/BCF-664", "LAC 1837 or 1838", "PCI 100". An answer without it would hold every record."""
+    ids = {c.value for c in find_ids(text)}
+    for m in _LEFT_VALUE.finditer(text):
+        if not (_NOT_AN_ID.fullmatch(m[0]) or _WHEN.fullmatch(m[0]) or m[0] in ids or any(i in m[0] or m[0] in i for i in ids)):
+            return None, m[0]
+    if m := _LEFT_NUMBER.search(text):
+        return None, m[1]
+    m = _LEFT_PAIR.search(text)
+    return (m["name"] or m["caps"], m["v1"] or m["v2"]) if m else None
+
+
 def find_condition(question: str, names: Iterable[str], date_names: Iterable[str] = (),
                    today: date | None = None) -> ColumnCondition | None:
     """The first column condition in the question, for these column names (see `column_names`; `date_names` are the
@@ -529,6 +629,8 @@ def find_condition(question: str, names: Iterable[str], date_names: Iterable[str
             # "with freq band 1800": with no comparison word the value needs a digit or quotes ("with lat long")
             if value is not None and (said_op or m.group("val")[0] in "\"'" or any(ch.isdigit() for ch in value)):
                 return ColumnCondition(_norm(m.group("col")), _op(m), value, m.start(), m.end())
+        if free := _free_condition(question, tuple(n for n in names if n not in dates)):
+            return free
     m = _UNKNOWN_EMPTY.search(question)
     if m:
         empty = (m.group("state").lower() == "filled") == bool(m.group("no"))
@@ -628,6 +730,12 @@ def _all_columns() -> tuple[dict[str, Any], ...]:
 def all_column_names() -> tuple[str, ...]:
     """Every column name of every report in the catalog: a condition is found before the report is chosen."""
     return tuple(sorted(column_names(_all_columns())))
+
+
+@lru_cache(maxsize=1)
+def _column_words() -> frozenset[str]:
+    """The words of the columns' names and of the networks: capitals there are no value ("site id LAC", "node name RAN")."""
+    return frozenset(w for n in all_column_names() for w in n.split()) - _STATES | {"ran", "mw", "ubr", "txn", "netiq", "ftth", "lte", "gsm", "sran"}
 
 
 @lru_cache(maxsize=1)
