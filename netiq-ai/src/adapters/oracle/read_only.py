@@ -32,7 +32,9 @@ class UnsafeAccountError(Exception):
 # first), and a table's owner can always drop it, so the account itself has to be unable to.
 UNSAFE_PRIVILEGES_SQL = """
 SELECT 'system privilege ' || privilege FROM session_privs WHERE privilege NOT IN
-  ('CREATE SESSION', 'ALTER SESSION', 'SET CONTAINER', 'SELECT ANY TABLE', 'READ ANY TABLE', 'SELECT ANY DICTIONARY')
+  ('CREATE SESSION', 'ALTER SESSION', 'SET CONTAINER', 'SELECT ANY TABLE', 'READ ANY TABLE', 'SELECT ANY DICTIONARY',
+   'ANALYZE ANY DICTIONARY', 'CREATE ANY JOB', 'CREATE ANY PROCEDURE', 'CREATE ANY TABLE', 'EXECUTE ANY CLASS',
+   'EXECUTE ANY PROGRAM')
 UNION ALL SELECT 'owns table ' || table_name FROM user_tables
 UNION ALL SELECT privilege || ' on ' || table_name FROM user_tab_privs_recd
   WHERE privilege IN ('INSERT', 'UPDATE', 'DELETE', 'ALTER', 'INDEX', 'REFERENCES')

@@ -1,0 +1,1406 @@
+{
+  "openapi": "3.1.0",
+  "info": {
+    "title": "NetIQ Agentic AI",
+    "version": "0.1.0"
+  },
+  "paths": {
+    "/v1/results/{result_id}": {
+      "get": {
+        "tags": [
+          "reports"
+        ],
+        "summary": "Get paginated result",
+        "description": "Retrieves a specific page of a verified cached result without re-running backend queries.",
+        "operationId": "results_get_v1_results__result_id__get",
+        "parameters": [
+          {
+            "name": "result_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Result Id"
+            }
+          },
+          {
+            "name": "page",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "minimum": 0,
+              "description": "Zero-based page index",
+              "default": 0,
+              "title": "Page"
+            },
+            "description": "Zero-based page index"
+          },
+          {
+            "name": "size",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "maximum": 500,
+              "minimum": 1,
+              "description": "Rows per page",
+              "default": 50,
+              "title": "Size"
+            },
+            "description": "Rows per page"
+          },
+          {
+            "name": "search",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string",
+                  "maxLength": 200
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "Optional substring filter",
+              "title": "Search"
+            },
+            "description": "Optional substring filter"
+          },
+          {
+            "name": "Authorization",
+            "in": "header",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Authorization"
+            }
+          },
+          {
+            "name": "X-NETIQ-API-KEY",
+            "in": "header",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "X-Netiq-Api-Key"
+            }
+          },
+          {
+            "name": "X-Session-ID",
+            "in": "header",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "X-Session-Id"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "additionalProperties": true,
+                  "title": "Response Results Get V1 Results  Result Id  Get"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "SessionId": []
+          }
+        ]
+      }
+    },
+    "/v1/export": {
+      "post": {
+        "tags": [
+          "export"
+        ],
+        "summary": "Export a report",
+        "description": "Generates an Excel (.xlsx) workbook from a verified resultId.",
+        "operationId": "export_v1_export_post",
+        "parameters": [
+          {
+            "name": "Authorization",
+            "in": "header",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Authorization"
+            }
+          },
+          {
+            "name": "X-NETIQ-API-KEY",
+            "in": "header",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "X-Netiq-Api-Key"
+            }
+          },
+          {
+            "name": "X-Session-ID",
+            "in": "header",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "X-Session-Id"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ExportRequest"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ExportResponse"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "SessionId": []
+          }
+        ]
+      }
+    },
+    "/v1/export/{file_id}": {
+      "get": {
+        "tags": [
+          "export"
+        ],
+        "summary": "Download exported Excel",
+        "description": "Downloads a generated Excel workbook after verifying ownership.",
+        "operationId": "export_download_v1_export__file_id__get",
+        "parameters": [
+          {
+            "name": "file_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "File Id"
+            }
+          },
+          {
+            "name": "Authorization",
+            "in": "header",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Authorization"
+            }
+          },
+          {
+            "name": "X-NETIQ-API-KEY",
+            "in": "header",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "X-Netiq-Api-Key"
+            }
+          },
+          {
+            "name": "X-Session-ID",
+            "in": "header",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "X-Session-Id"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "SessionId": []
+          }
+        ]
+      }
+    },
+    "/v1/session/netiq": {
+      "post": {
+        "tags": [
+          "conversations"
+        ],
+        "summary": "Start a session from the NETIQ login",
+        "description": "No second login. Reads the browser's NETIQ cookie (Cookie header), asks NETIQ GET /auth/me who is logged in, and returns a session_id for the chat routes (X-Session-ID). 401 if not logged in to NETIQ. Send the user's NETIQ cookie in the Cookie header.",
+        "operationId": "session_from_netiq_v1_session_netiq_post",
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "additionalProperties": true,
+                  "type": "object",
+                  "title": "Response Session From Netiq V1 Session Netiq Post"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/v1/conversations": {
+      "get": {
+        "tags": [
+          "conversations"
+        ],
+        "summary": "List my chats",
+        "description": "Lists the logged-in user's own chats, most recently used first.",
+        "operationId": "conversations_list_v1_conversations_get",
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "additionalProperties": true,
+                  "type": "object",
+                  "title": "Response Conversations List V1 Conversations Get"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "SessionId": []
+          }
+        ]
+      },
+      "post": {
+        "tags": [
+          "conversations"
+        ],
+        "summary": "Start a new chat",
+        "description": "Creates a new chat for the logged-in user and returns its conversation_id.",
+        "operationId": "conversations_create_v1_conversations_post",
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "additionalProperties": true,
+                  "type": "object",
+                  "title": "Response Conversations Create V1 Conversations Post"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "SessionId": []
+          }
+        ]
+      }
+    },
+    "/v1/conversations/{conversation_id}": {
+      "get": {
+        "tags": [
+          "conversations"
+        ],
+        "summary": "Open a chat",
+        "description": "Returns the messages and state (last report, filters) of one of the user's own chats.",
+        "operationId": "conversations_get_v1_conversations__conversation_id__get",
+        "parameters": [
+          {
+            "name": "conversation_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Conversation Id"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "additionalProperties": true,
+                  "title": "Response Conversations Get V1 Conversations  Conversation Id  Get"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "SessionId": []
+          }
+        ]
+      }
+    },
+    "/v1/conversations/{conversation_id}/messages": {
+      "post": {
+        "tags": [
+          "conversations"
+        ],
+        "summary": "Send a message in a chat",
+        "description": "Gets the answer from the orchestrator and stores the question and the full answer (table included) in the chat; follow-up questions get the recent chat history.",
+        "operationId": "conversations_message_v1_conversations__conversation_id__messages_post",
+        "parameters": [
+          {
+            "name": "conversation_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Conversation Id"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/MessageIn"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ChatResponse"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "SessionId": []
+          }
+        ]
+      }
+    }
+  },
+  "components": {
+    "schemas": {
+      "ChatResponse": {
+        "description": "Production-standardized chat response payload returned to Streamlit and React clients.",
+        "properties": {
+          "request_id": {
+            "description": "Correlating request tracking identifier",
+            "title": "Request Id",
+            "type": "string"
+          },
+          "session_id": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "description": "Conversation session identifier",
+            "title": "Session Id"
+          },
+          "result_id": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "description": "Verified result identifier for pagination and export",
+            "title": "Result Id"
+          },
+          "status": {
+            "default": "SUCCESS",
+            "description": "Outcome: 'SUCCESS', 'EMPTY', 'ERROR', 'PARTIAL', 'AMBIGUOUS', 'NO_MATCH'",
+            "title": "Status",
+            "type": "string"
+          },
+          "intent": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "description": "Classified intent (REPORT, KNOWLEDGE, COMPARISON, EXPORT, SQL)",
+            "title": "Intent"
+          },
+          "agent": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "description": "Agent that handled the request",
+            "title": "Agent"
+          },
+          "answer": {
+            "description": "Deterministic natural language answer composed by orchestrator",
+            "title": "Answer",
+            "type": "string"
+          },
+          "metrics": {
+            "description": "Summary KPI cards",
+            "items": {
+              "$ref": "#/components/schemas/MetricCard"
+            },
+            "title": "Metrics",
+            "type": "array"
+          },
+          "table": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/TablePayload"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "description": "Dynamic table with columns, rows, and pagination"
+          },
+          "sources": {
+            "description": "Traceable data or knowledge sources",
+            "items": {
+              "$ref": "#/components/schemas/SourceReference"
+            },
+            "title": "Sources",
+            "type": "array"
+          },
+          "export": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/ExportInfo"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "description": "Excel export availability metadata"
+          },
+          "execution_time_ms": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "description": "Total backend execution latency in milliseconds",
+            "title": "Execution Time Ms"
+          },
+          "warnings": {
+            "description": "Operational warnings or data freshness notices",
+            "items": {
+              "type": "string"
+            },
+            "title": "Warnings",
+            "type": "array"
+          },
+          "structured_data": {
+            "anyOf": [
+              {
+                "items": {
+                  "additionalProperties": true,
+                  "type": "object"
+                },
+                "type": "array"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "description": "Structured tabular records for UI table rendering",
+            "title": "Structured Data"
+          },
+          "report_id": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "description": "Target report identifier if query resolved to a report",
+            "title": "Report Id"
+          },
+          "applied_filters": {
+            "additionalProperties": true,
+            "description": "Normalized filters applied during retrieval",
+            "title": "Applied Filters",
+            "type": "object"
+          },
+          "source_api": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "description": "Backend API path or endpoint template utilized",
+            "title": "Source Api"
+          },
+          "evidence": {
+            "description": "Traceable evidence items supporting the answer",
+            "items": {
+              "$ref": "#/components/schemas/EvidenceItem"
+            },
+            "title": "Evidence",
+            "type": "array"
+          },
+          "data_version": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "description": "Backend snapshot version identifier if provided",
+            "title": "Data Version"
+          },
+          "data_freshness": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "description": "Backend data freshness timestamp if provided",
+            "title": "Data Freshness"
+          },
+          "mode": {
+            "default": "MOCK",
+            "description": "Execution mode provenance: 'MOCK' or 'LIVE'",
+            "title": "Mode",
+            "type": "string"
+          },
+          "pagination": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/ReportPagination"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "description": "Pagination metadata if result is paginated"
+          },
+          "limitations": {
+            "description": "Operational disclosures, synthetic warnings, or limits reached",
+            "items": {
+              "type": "string"
+            },
+            "title": "Limitations",
+            "type": "array"
+          },
+          "errors": {
+            "description": "List of structured errors if execution failed",
+            "items": {
+              "$ref": "#/components/schemas/StandardError"
+            },
+            "title": "Errors",
+            "type": "array"
+          }
+        },
+        "required": [
+          "request_id",
+          "answer"
+        ],
+        "title": "ChatResponse",
+        "type": "object"
+      },
+      "ColumnMeta": {
+        "properties": {
+          "field": {
+            "type": "string",
+            "title": "Field",
+            "description": "JSON key in each row object"
+          },
+          "label": {
+            "type": "string",
+            "title": "Label",
+            "description": "Human-readable display header"
+          },
+          "type": {
+            "type": "string",
+            "title": "Type",
+            "description": "Data type hint ('string', 'integer', 'float', 'datetime')",
+            "default": "string"
+          }
+        },
+        "type": "object",
+        "required": [
+          "field",
+          "label"
+        ],
+        "title": "ColumnMeta",
+        "description": "Metadata describing a single column in a dynamic report table."
+      },
+      "ErrorCode": {
+        "type": "string",
+        "enum": [
+          "INVALID_QUERY",
+          "UNAUTHORIZED_CIRCLE",
+          "UNVERIFIED_CONTRACT",
+          "SECURITY_VIOLATION",
+          "BACKEND_TIMEOUT",
+          "BACKEND_UNAVAILABLE",
+          "MALFORMED_RESPONSE",
+          "CONTRADICTORY_PAGINATION",
+          "REPORT_NOT_FOUND",
+          "PAGINATION_LIMIT_EXCEEDED",
+          "UNSUPPORTED_OPERATION"
+        ],
+        "title": "ErrorCode",
+        "description": "Categorized error codes for deterministic system behavior.\n\n- INVALID_QUERY: Query parameters fail validation (e.g. negative page number or invalid sort).\n- UNAUTHORIZED_CIRCLE: User attempts to access telecom circle data outside their granted scope.\n- UNVERIFIED_CONTRACT: LIVE mode attempted against an unverified Java API contract.\n- SECURITY_VIOLATION: Attempted access to non-whitelisted path, mutation API, or path traversal.\n- BACKEND_TIMEOUT: Network read or connection timeout communicating with backend gateway.\n- BACKEND_UNAVAILABLE: Backend gateway returned HTTP 500, 502, 503, or failed to connect.\n- MALFORMED_RESPONSE: Backend returned non-JSON, invalid JSON, or missing required rows path.\n- CONTRADICTORY_PAGINATION: Backend returned inconsistent counts (e.g. returnedRecords != len(data)).\n- REPORT_NOT_FOUND: Requested report identifier does not exist in version-controlled catalog.\n- PAGINATION_LIMIT_EXCEEDED: Requested retrieval exceeded safe bounded pagination limits.\n- UNSUPPORTED_OPERATION: Requested operation is not supported by current offline or mock runtime."
+      },
+      "EvidenceItem": {
+        "properties": {
+          "evidence_type": {
+            "$ref": "#/components/schemas/EvidenceType",
+            "description": "Classification of evidence origin",
+            "default": "REPORT_PAGE"
+          },
+          "report_id": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Report Id",
+            "description": "Catalog report ID (e.g., 'RAN_CELL_4G')"
+          },
+          "endpoint": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Endpoint",
+            "description": "Backend API path or endpoint invoked"
+          },
+          "mode": {
+            "type": "string",
+            "title": "Mode",
+            "description": "Execution mode provenance: 'MOCK' or 'LIVE'",
+            "default": "MOCK"
+          },
+          "record_count": {
+            "type": "integer",
+            "title": "Record Count",
+            "description": "Total matching or returned records supporting this evidence",
+            "default": 0
+          },
+          "sample_records": {
+            "items": {
+              "additionalProperties": true,
+              "type": "object"
+            },
+            "type": "array",
+            "title": "Sample Records",
+            "description": "Top sample rows proving factual backing"
+          },
+          "data_version": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Data Version",
+            "description": "Backend snapshot or ETL version identifier if provided"
+          },
+          "data_as_of": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Data As Of",
+            "description": "Freshness timestamp of underlying telecom data"
+          },
+          "contract_status": {
+            "type": "string",
+            "title": "Contract Status",
+            "description": "Contract verification level ('UNVERIFIED' vs 'VERIFIED')",
+            "default": "UNVERIFIED"
+          },
+          "citation": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Citation",
+            "description": "Human-readable citation string displayed in UI"
+          }
+        },
+        "type": "object",
+        "title": "EvidenceItem",
+        "description": "Traceable unit of source evidence backing an agent response.\n\nAttached to final chat payloads to enable users and audit systems to verify\nthe exact query, endpoint, and dataset that produced an answer."
+      },
+      "EvidenceType": {
+        "type": "string",
+        "enum": [
+          "REPORT_PAGE",
+          "METRIC_SUMMARY",
+          "CATALOG_METADATA",
+          "KNOWLEDGE_DOC"
+        ],
+        "title": "EvidenceType",
+        "description": "Categorized origin type for supporting evidence.\n\n- REPORT_PAGE: Tabular rows extracted from a standardized ReportPage.\n- METRIC_SUMMARY: Extracted numeric metric summary item.\n- CATALOG_METADATA: Structural column or filter definition from report metadata.\n- KNOWLEDGE_DOC: Curated telecom documentation or glossary citation."
+      },
+      "ExportInfo": {
+        "properties": {
+          "available": {
+            "type": "boolean",
+            "title": "Available",
+            "description": "True if a verified tabular result is exportable",
+            "default": false
+          },
+          "resultId": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Resultid",
+            "description": "Verified result ID for POST /v1/export"
+          },
+          "formats": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array",
+            "title": "Formats",
+            "description": "Supported export formats"
+          }
+        },
+        "type": "object",
+        "title": "ExportInfo",
+        "description": "Metadata indicating whether a verified result can be exported to Excel."
+      },
+      "ExportRequest": {
+        "properties": {
+          "resultId": {
+            "type": "string",
+            "minLength": 1,
+            "title": "Resultid",
+            "description": "Verified result identifier"
+          },
+          "format": {
+            "type": "string",
+            "const": "XLSX",
+            "title": "Format",
+            "description": "Target export file format",
+            "default": "XLSX"
+          }
+        },
+        "type": "object",
+        "required": [
+          "resultId"
+        ],
+        "title": "ExportRequest",
+        "description": "Request payload for POST /v1/export."
+      },
+      "ExportResponse": {
+        "properties": {
+          "status": {
+            "type": "string",
+            "title": "Status",
+            "description": "Job status ('COMPLETED', 'FAILED')",
+            "default": "COMPLETED"
+          },
+          "fileId": {
+            "type": "string",
+            "title": "Fileid",
+            "description": "Unique generated file identifier"
+          },
+          "fileName": {
+            "type": "string",
+            "title": "Filename",
+            "description": "Sanitized download filename"
+          },
+          "downloadUrl": {
+            "type": "string",
+            "title": "Downloadurl",
+            "description": "Relative API download URL (/v1/export/{file_id})"
+          },
+          "rowCount": {
+            "type": "integer",
+            "title": "Rowcount",
+            "description": "Total rows exported",
+            "default": 0
+          }
+        },
+        "type": "object",
+        "required": [
+          "fileId",
+          "fileName",
+          "downloadUrl"
+        ],
+        "title": "ExportResponse",
+        "description": "Response payload returned after generating an Excel export."
+      },
+      "HTTPValidationError": {
+        "properties": {
+          "detail": {
+            "items": {
+              "$ref": "#/components/schemas/ValidationError"
+            },
+            "type": "array",
+            "title": "Detail"
+          }
+        },
+        "type": "object",
+        "title": "HTTPValidationError"
+      },
+      "MessageIn": {
+        "properties": {
+          "question": {
+            "type": "string",
+            "maxLength": 4000,
+            "minLength": 1,
+            "title": "Question",
+            "description": "The user's question"
+          },
+          "circle": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Circle",
+            "description": "Circle the user picked in the UI, if any"
+          },
+          "domain": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Domain",
+            "description": "Domain the user picked in the UI, if any"
+          },
+          "report_id": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Report Id",
+            "description": "Report the user picked in the UI, if any"
+          },
+          "page_size": {
+            "type": "integer",
+            "maximum": 500.0,
+            "minimum": 1.0,
+            "title": "Page Size",
+            "description": "Rows in the first page of a table answer",
+            "default": 50
+          }
+        },
+        "type": "object",
+        "required": [
+          "question"
+        ],
+        "title": "MessageIn"
+      },
+      "MetricCard": {
+        "properties": {
+          "label": {
+            "type": "string",
+            "title": "Label",
+            "description": "Human-readable metric label"
+          },
+          "value": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "number"
+              },
+              {
+                "type": "string"
+              }
+            ],
+            "title": "Value",
+            "description": "Deterministic metric value"
+          }
+        },
+        "type": "object",
+        "required": [
+          "label",
+          "value"
+        ],
+        "title": "MetricCard",
+        "description": "Single KPI or summary metric card rendered by the UI."
+      },
+      "ReportPagination": {
+        "properties": {
+          "page": {
+            "type": "integer",
+            "minimum": 0.0,
+            "title": "Page",
+            "description": "0-indexed current page number"
+          },
+          "size": {
+            "type": "integer",
+            "exclusiveMinimum": 0.0,
+            "title": "Size",
+            "description": "Requested page size limit"
+          },
+          "returnedRecords": {
+            "type": "integer",
+            "minimum": 0.0,
+            "title": "Returnedrecords",
+            "description": "Exact number of records returned in this page payload"
+          },
+          "totalRecords": {
+            "anyOf": [
+              {
+                "type": "integer",
+                "minimum": 0.0
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Totalrecords",
+            "description": "Total matching records across all pages, if provided by backend"
+          },
+          "hasNext": {
+            "type": "boolean",
+            "title": "Hasnext",
+            "description": "True if subsequent pages are available from backend"
+          }
+        },
+        "type": "object",
+        "required": [
+          "page",
+          "size",
+          "returnedRecords",
+          "hasNext"
+        ],
+        "title": "ReportPagination",
+        "description": "Standardized pagination metadata returned in report pages.\n\nProvides deterministic pagination state for UI rendering and agent navigation."
+      },
+      "SourceReference": {
+        "properties": {
+          "reportId": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Reportid",
+            "description": "Canonical report ID if applicable"
+          },
+          "reportName": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Reportname",
+            "description": "Human-readable report name"
+          },
+          "circle": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Circle",
+            "description": "Authorized circle code"
+          },
+          "domain": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Domain",
+            "description": "Telecom domain (RAN, MW, FTTH, etc.)"
+          },
+          "dataVersion": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Dataversion",
+            "description": "Backend snapshot version if available"
+          },
+          "dataAsOf": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Dataasof",
+            "description": "Actual source snapshot timestamp if available"
+          },
+          "mode": {
+            "type": "string",
+            "title": "Mode",
+            "description": "Execution mode provenance: 'MOCK' or 'LIVE'",
+            "default": "MOCK"
+          },
+          "docId": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Docid",
+            "description": "Knowledge document ID if grounded in SOP/glossary"
+          }
+        },
+        "type": "object",
+        "title": "SourceReference",
+        "description": "Traceable source reference for a report or knowledge document."
+      },
+      "StandardError": {
+        "properties": {
+          "code": {
+            "$ref": "#/components/schemas/ErrorCode",
+            "description": "Machine-readable standardized error classification"
+          },
+          "message": {
+            "type": "string",
+            "title": "Message",
+            "description": "Descriptive explanation of the error cause"
+          },
+          "details": {
+            "additionalProperties": true,
+            "type": "object",
+            "title": "Details",
+            "description": "Structured debugging context or error parameters"
+          },
+          "timestamp": {
+            "type": "string",
+            "title": "Timestamp",
+            "description": "ISO 8601 UTC timestamp of error occurrence"
+          }
+        },
+        "type": "object",
+        "required": [
+          "code",
+          "message"
+        ],
+        "title": "StandardError",
+        "description": "Normalized structured error representation.\n\nEmitted whenever an operation in the retrieval service, HTTP client, or\norchestrator fails. Included in the `errors` array of `ChatResponse`."
+      },
+      "TablePayload": {
+        "properties": {
+          "columns": {
+            "items": {
+              "$ref": "#/components/schemas/ColumnMeta"
+            },
+            "type": "array",
+            "title": "Columns",
+            "description": "Ordered column definitions"
+          },
+          "rows": {
+            "items": {
+              "additionalProperties": true,
+              "type": "object"
+            },
+            "type": "array",
+            "title": "Rows",
+            "description": "Current page of records"
+          },
+          "pagination": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/ReportPagination"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Pagination metadata"
+          }
+        },
+        "type": "object",
+        "title": "TablePayload",
+        "description": "Dynamic tabular dataset with column metadata and server-side pagination."
+      },
+      "ValidationError": {
+        "properties": {
+          "loc": {
+            "items": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "integer"
+                }
+              ]
+            },
+            "type": "array",
+            "title": "Location"
+          },
+          "msg": {
+            "type": "string",
+            "title": "Message"
+          },
+          "type": {
+            "type": "string",
+            "title": "Error Type"
+          },
+          "input": {
+            "title": "Input"
+          },
+          "ctx": {
+            "type": "object",
+            "title": "Context"
+          }
+        },
+        "type": "object",
+        "required": [
+          "loc",
+          "msg",
+          "type"
+        ],
+        "title": "ValidationError"
+      }
+    },
+    "securitySchemes": {
+      "SessionId": {
+        "type": "apiKey",
+        "in": "header",
+        "name": "X-Session-ID"
+      }
+    }
+  }
+}
