@@ -11,6 +11,7 @@ from __future__ import annotations
 import asyncio
 import re
 import time
+from dataclasses import replace
 from decimal import Decimal
 from typing import Any
 
@@ -18,7 +19,7 @@ import sqlglot
 from sqlglot import exp
 
 from app.llms.llm_client import LLMClient, default_llm_client
-from app.sql import distinct_values, stitching
+from app.sql import both_types, distinct_values, stitching
 from app.sql.plan_cache import CachedSQLTemplate, SQLPlanTemplateCache, default_sql_plan_cache
 from app.sql.planner import (
     _NODE_TYPES,
@@ -31,6 +32,7 @@ from app.sql.planner import (
 from app.sql.readiness_and_selector import check_schema_readiness_and_select
 from app.sql.registry import UnifiedSchemaRegistry, get_schema_registry
 from src.adapters.llm.provider import LLMProviderError
+from src.observability import sql_log
 from src.observability.audit import audit_log
 from src.observability.correlation import request_id as get_correlation_id
 from src.adapters.oracle.read_only import LiveSQLDisabledError, blocked_reply, run_read_only
@@ -46,7 +48,7 @@ from src.schemas.user import UserContext
 from src.security.circle_access import UnauthorizedCircleError
 from src.security.destructive_guard import DESTRUCTIVE_REPLY, is_destructive_request
 from src.security.sql_guard import OracleSQLGuard, SQLSecurityError
-from src.session.identity import _ALIASES, circle_name
+from src.session.identity import _ALIASES, circle_name, normalize_circle
 from src.settings.env import settings
 
 _READINESS_TO_GEN_STATUS = {
@@ -235,6 +237,12 @@ def _scope(circles: tuple[str, ...], user: UserContext) -> str:
         f"your circles ({_and(sorted(circle_name(c) for c in user.permitted_circles))})"
 
 
+def _circles_with_stitching(user: UserContext, **connected: Any) -> set[str]:
+    """The circles the stitching table has rows for, of those the user may see."""
+    sql, binds = OracleSQLGuard.enforce_circle_scope(stitching.CIRCLES_SQL, user=user)
+    return {normalize_circle(c) for (c,) in run_read_only(sql, user, binds=binds, **connected).rows if c}
+
+
 def _describe_values(question: str, plan: Any, rows: list[tuple], user: UserContext) -> str:
     """"3 vendors have RAN nodes in Bihar: Samsung 900, ...", or the circles with data and those without."""
     table, column = plan.group_by[0]
@@ -335,6 +343,23 @@ class SQLAgent:
         force_llm: bool = False,
         connect: Any = None,
     ) -> SQLAgentResult:
+        """All 10 steps (_run), and a line in logs/sql_queries.log."""
+        res = await self._run(question, user_context=user_context, intent_result=intent_result, request_context=request_context,
+                              explicit_circle=explicit_circle, force_llm=force_llm, connect=connect)
+        sql_log.add(res, user_context.username)
+        return res
+
+    async def _run(
+        self,
+        question: str,
+        *,
+        user_context: UserContext,
+        intent_result: IntentResult | None,
+        request_context: dict[str, Any] | None,
+        explicit_circle: str | None,
+        force_llm: bool,
+        connect: Any,
+    ) -> SQLAgentResult:
         """All 10 steps: generate (1-7), then run read-only on Oracle (8), check the rows (9) and answer (10).
 
         Step 8 runs only while LIVE_SQL_EXECUTION_ENABLED is on; the agent checks it here, and run_read_only
@@ -350,32 +375,51 @@ class SQLAgent:
         if not settings.live_sql_execution_enabled:
             return res.model_copy(update={"execution_status": "EXECUTION_OFF",
                                           "answer": blocked_reply(LiveSQLDisabledError(), user_context)})
+        plan = res.query_plan
+        bound = {str(v) for v in (res.bind_parameters or {}).values()}
+        searched = plan.effective_circle_scope or tuple(
+            c for c in _named_circles(question, intent_result) if f"'{c}'" in res.final_sql or c in bound)
+        connected = {"connect": connect} if connect else {}
+        have: set[str] | None = None  # the circles in the stitching table, where the answer depends on them
         db_timings: dict[str, float] = {}
         t_exec0 = time.perf_counter()
         try:
             out = await asyncio.to_thread(
-                run_read_only, res.final_sql, user_context, max_rows=res.query_plan.effective_row_limit,
-                binds=res.bind_parameters, timing_out=db_timings, **({"connect": connect} if connect else {}),
+                run_read_only, res.final_sql, user_context, max_rows=plan.effective_row_limit,
+                binds=res.bind_parameters, timing_out=db_timings, **connected,
             )
+            exec_total_ms = (time.perf_counter() - t_exec0) * 1000
+            # One circle with a result has data. A 0 can also mean that the table has nothing for that circle
+            if stitching.TABLE in res.final_sql and not (len(searched) == 1 and any(map(any, out.rows))):
+                have = await asyncio.to_thread(_circles_with_stitching, user_context, **connected)
         except Exception as err:  # run_read_only has written the audit line; the user gets the plain reason
             exec_ms = int((time.perf_counter() - t_exec0) * 1000)
             return res.model_copy(update={
                 "execution_status": "FAILED",
+                "execution_error": str(err),
                 "execution_latency_ms": exec_ms,
                 "total_latency_ms": int((time.perf_counter() - t_run0) * 1000),
                 "answer": blocked_reply(err, user_context),
             })
-        exec_total_ms = (time.perf_counter() - t_exec0) * 1000
-        plan = res.query_plan
+        no_data = have is not None and not have.intersection(searched or have)
+        if no_data:
+            out = replace(out, rows=[])  # not a table with a 0 in it
         truncated = out.truncated or (plan.requested_limit is None and len(out.rows) >= plan.effective_row_limit)
-        bound = {str(v) for v in (res.bind_parameters or {}).values()}
-        searched = plan.effective_circle_scope or tuple(
-            c for c in _named_circles(question, intent_result) if f"'{c}'" in res.final_sql or c in bound)
         t_comp = time.perf_counter()
         values = distinct_values.column(question)
         by_value = out.rows and res.generation_path != "LLM" and [c for _, c in plan.group_by] == [values]
         answer = _describe_values(question, plan, out.rows, user_context) if by_value else _describe_rows(
-            out.columns, out.rows, truncated, user_context, searched, plan.requested_limit)
+            out.columns, out.rows, truncated, user_context,
+            searched if have is None else tuple(have.intersection(searched or have)), plan.requested_limit)
+        if any(r.same_circle for r in plan.approved_joins):  # an inner join: rows whose node is in no node list are not in it
+            answer += " Sites whose vendor isn't known are left out."
+        if no_data:
+            answer = (f"This stitching data isn't available for {_scope(searched, user_context) if searched else 'any circle'} yet, "
+                      "so I can't give a number or a list."
+                      + (f" It's available for {_scope(tuple(have), user_context)}." if have else ""))
+        elif have is not None and (lacking := set(searched or CANONICAL_GEOGRAPHIC_CIRCLES) - have):
+            others = _scope(tuple(lacking), user_context) if searched else "the other circles"
+            answer += f" This data isn't available for {others} yet."
         comp_ms = (time.perf_counter() - t_comp) * 1000
         end_to_end_ms = (time.perf_counter() - t_run0) * 1000
         perf = (res.performance or SQLPerformanceProfile()).model_copy(update={
@@ -489,7 +533,8 @@ class SQLAgent:
         can_use_deterministic = (
             not force_llm
             and not _rules_leave_out_a_condition(
-                stitching.read(question).rest if plan.database_objects[0] == stitching.TABLE else distinct_values.without(question))
+                stitching.read(question).rest if plan.database_objects[0] == stitching.TABLE
+                else both_types.without(question) if "SITES_WITH_BOTH" in plan.operations else distinct_values.without(question))
             and _plan_leaves_out(question, plan, intent_result) is None
         )
 

@@ -175,6 +175,17 @@ approved_relationships:
     business_purpose: "Retrieve import run timestamp for as-of display (not current-row filtering)."
     expected_grain: "One row per node with import run metadata."
 
+  - relationship_id: stitching_to_ran_node
+    left_object: STITCHING_LINEAR_DATA
+    left_column: RAN_NODE_ID
+    right_object: NODE_DATA
+    right_column: NODE_ID
+    join_type: INNER
+    cardinality: MANY_TO_ONE
+    same_circle: true
+    business_purpose: "The vendor of a stitched site: the vendor of its RAN node."
+    expected_grain: "One row per stitched RAN node and technology; a node stored twice repeats it, so count DISTINCT."
+
 # Mandatory deterministic SQL business rules
 business_rules:
   - rule_id: ran_current_rows

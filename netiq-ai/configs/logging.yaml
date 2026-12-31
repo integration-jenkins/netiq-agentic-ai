@@ -4,7 +4,7 @@
 # Every part of the code logs under its module name (logging.getLogger(__name__)), and the
 # "loggers" section below sends each part to its own file in LOG_DIR (default: logs/).
 # Warnings and errors from every part are also copied into errors.log, and everything is shown
-# in the terminal. Files hold one JSON object per line; a new file starts every midnight and old
+# in the terminal. Files hold one JSON object per line (sql_queries.log: plain lines to read); a new file starts every midnight and old
 # files are never deleted automatically (backupCount: 0). LOG_LEVEL in .env sets the level (default INFO).
 # ponytail: one server process per log folder. If the server is ever run with several workers,
 # give each worker its own LOG_DIR (or add a QueueHandler), else they clash at midnight rotation.
@@ -16,6 +16,8 @@ formatters:
     (): src.observability.logging.JsonFormatter
   console:
     (): src.observability.logging.ConsoleFormatter
+  plain:
+    format: "%(message)s"
 
 handlers:
   app: &file                       # general: start-up, shutdown, config, anything not listed below
@@ -32,6 +34,7 @@ handlers:
   tools:    {<<: *file, filename: tools.log}      # NETIQ API calls and report tools: time, rows
   database: {<<: *file, filename: database.log}   # chat DB and Oracle: failures, clean-ups
   audit:    {<<: *file, filename: audit.log}      # logins, logouts, refused requests
+  sql:      {<<: *file, filename: sql_queries.log, formatter: plain}   # question, SQL, rows and times, in plain lines
   errors:   {<<: *file, filename: errors.log, level: WARNING}   # copy of every warning and error
   console:
     class: logging.StreamHandler
@@ -40,6 +43,7 @@ handlers:
 loggers:
   src.api:                 {handlers: [api, errors, console], propagate: false}
   netiq.audit:             {handlers: [audit, errors, console], propagate: false}
+  netiq.sql:               {handlers: [sql], propagate: false}
   src.adapters.llm:        {handlers: [llm, errors, console], propagate: false}
   app.llms:                {handlers: [llm, errors, console], propagate: false}
   app.agents:              {handlers: [agents, errors, console], propagate: false}

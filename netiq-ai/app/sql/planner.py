@@ -6,7 +6,7 @@ import re
 import uuid
 from typing import Any
 
-from app.sql import distinct_values, stitching
+from app.sql import both_types, distinct_values, stitching
 from app.sql.registry import UnifiedSchemaRegistry, get_schema_registry
 from src.schemas.intent import IntentResult, RequestedOperation
 from src.schemas.sql_registry import (
@@ -17,7 +17,7 @@ from src.schemas.sql_registry import (
 )
 from src.settings.loader import load_limits_config
 
-_VENDORS = ("nokia", "ericsson", "huawei", "zte", "samsung")
+_VENDORS = stitching.VENDORS
 _NODE_TYPES = {
     "ghost": "GHOST",
     "enodeb": "ENODEB", 
@@ -83,6 +83,8 @@ def build_sql_query_plan(
     values_in = next((o for o in readiness.selected_objects if values in readiness.selected_columns.get(o, ())), None)
     if values_in and "COUNT" not in ops:
         ops.append("COUNT")
+    if primary_obj == "NODE_MW_DATA" and both_types.asks(question):
+        ops.append("SITES_WITH_BOTH")
     if not ops:
         ops.append("LIST")
 
@@ -149,7 +151,7 @@ def build_sql_query_plan(
 
     if stitched:
         filters += stitched.filters
-        group_by += [(primary_obj, c) for c in stitched.groups]
+        group_by += [(stitching.table_of(c), c) for c in stitched.groups]
 
     if values_in:
         filters.append(SQLFilterSpec(object_name=values_in, column_name=values, operator="IS_NOT_NULL"))
@@ -166,8 +168,8 @@ def build_sql_query_plan(
             group_by.append((primary_obj, "VENDOR"))
 
     if is_count:  # two vendors or node types named: a number for each, not one sum
-        group_by += [(primary_obj, f.column_name) for f in filters
-                     if isinstance(f.value, tuple) and len(f.value) > 1 and (primary_obj, f.column_name) not in group_by]
+        group_by += [(f.object_name, f.column_name) for f in filters
+                     if isinstance(f.value, tuple) and len(f.value) > 1 and (f.object_name, f.column_name) not in group_by]
 
     if is_count and primary_obj == "SITE_DATA" and "SITE_ID" in avail_cols:
         distinct_identity = "SITE_DATA.SITE_ID"
@@ -176,13 +178,15 @@ def build_sql_query_plan(
             projections.append((g_obj, g_col, None))
         projections.append((primary_obj, "SITE_ID", "SITE_COUNT"))
     elif is_count and stitched:
-        if stitched.distinct:
-            distinct_identity = f"{primary_obj}.{stitched.distinct}"
-        aggregations.append(f"COUNT(DISTINCT {stitched.distinct})" if stitched.distinct else "COUNT(*)")
+        # a node stored twice repeats the row it is joined to, so with a vendor the rows are counted by their ID
+        counted = stitched.distinct or ("ID" if readiness.approved_relationships else None)
+        if counted:
+            distinct_identity = f"{primary_obj}.{counted}"
+        aggregations.append(f"COUNT(DISTINCT {counted})" if counted else "COUNT(*)")
         if group_by:  # the largest group first
             order_by.append((_count_name(distinct_identity), "DESC"))
     elif stitched:
-        projections += [(primary_obj, c, None) for c in stitched.columns]
+        projections += [(stitching.table_of(c), c, None) for c in stitched.columns]
     elif is_count:
         aggregations.append("COUNT(*)")
         for g_obj, g_col in group_by:
@@ -219,7 +223,7 @@ def build_sql_query_plan(
 
 def _count_name(distinct_identity: str | None) -> str:
     """The count column's name, which the answer reads: SITE_COUNT -> "sites"."""
-    return "RECORD_COUNT" if not distinct_identity else "NODE_COUNT" if distinct_identity.endswith("NODE_ID") else "SITE_COUNT"
+    return "RECORD_COUNT" if not distinct_identity or distinct_identity.endswith(".ID") else "NODE_COUNT" if distinct_identity.endswith("NODE_ID") else "SITE_COUNT"
 
 
 def _bind_values(flt: SQLFilterSpec, binds: dict[str, Any]) -> str:
@@ -234,6 +238,8 @@ def compile_deterministic_oracle_sql(
     registry: UnifiedSchemaRegistry | None = None,
 ) -> tuple[str, dict[str, Any]]:
     """Compile a validated SQLQueryPlan into parameterized Oracle 19c SQL + bind params."""
+    if "SITES_WITH_BOTH" in plan.operations:
+        return both_types.compile_sql(plan.database_objects, plan.effective_circle_scope, "COUNT" in plan.operations, plan.effective_row_limit)
     reg = registry or get_schema_registry()
     aliases = {obj: f"t{i + 1}" for i, obj in enumerate(plan.database_objects)}
     primary_obj = plan.database_objects[0]
@@ -264,6 +270,7 @@ def compile_deterministic_oracle_sql(
             la, ra = aliases[rel.left_object], aliases[rel.right_object]
             join_clauses.append(
                 f"{rel.join_type} JOIN {rel.right_object} {ra} ON {la}.{rel.left_column} = {ra}.{rel.right_column}"
+                + (f" AND {la}.CIRCLE = {ra}.CIRCLE" if rel.same_circle else "")
             )
             joined.add(rel.right_object)
         elif rel.right_object in joined and rel.left_object in aliases and rel.left_object not in joined:
@@ -317,7 +324,8 @@ def compile_deterministic_oracle_sql(
             # In Oracle SQL '' is NULL, so TRIM(col) IS NULL covers both NULL and whitespace-only strings
             where_parts.append(f"({a}.{flt.column_name} IS NULL OR TRIM({a}.{flt.column_name}) IS NULL)")
 
-    parts = [f"SELECT {', '.join(select_parts)}", from_clause]
+    once = "DISTINCT " if any(r.same_circle for r in plan.approved_joins) and "COUNT" not in plan.operations else ""
+    parts = [f"SELECT {once}{', '.join(select_parts)}", from_clause]
     parts.extend(join_clauses)
     if where_parts:
         parts.append("WHERE " + " AND ".join(where_parts))

@@ -73,6 +73,9 @@ def test_the_approved_columns_are_the_servers_own():
     ("download stitching error report of Bihar", ["t1.ERROR_REMARK"]),
     ("first 20 sites stitched till L2 in Bihar", ["FETCH FIRST 20 ROWS ONLY"]),
     ("unstitched sites ka error remark dikhao Bihar me", ["t1.ERROR_REMARK", "= 'UNSTITCHED'"]),
+    ("vendor wise count of sites stitched till L2 in Bihar",  # 31 Dec: the vendor is on the site's RAN node
+     ["JOIN NODE_DATA t2 ON t1.RAN_NODE_ID = t2.NODE_ID AND t1.CIRCLE = t2.CIRCLE", "GROUP BY t2.VENDOR", "t2.CIRCLE = 'BR'"]),
+    ("error category wise count of Nokia sites in Bihar", ["UPPER(TRIM(t2.VENDOR)) = 'NOKIA'", "GROUP BY t1.ERROR_CATEGORY"]),
 ])
 @pytest.mark.anyio
 async def test_the_rules_write_the_whole_question(question, parts):
@@ -85,9 +88,9 @@ async def test_the_rules_write_the_whole_question(question, parts):
 
 
 @pytest.mark.parametrize("question", [
-    "error category wise count of Nokia sites in Bihar", "outdoor sites stitched till L2 in Bihar",
+    "error category wise count of Nokia outdoor sites in Bihar", "outdoor sites stitched till L2 in Bihar",
     "error category of sites with more than 4 hops in Bihar", "sites stitched till L2 without NO_TX_NODE in Bihar",
-    "error category of 0456_BR and 0789_BR", "vendor wise count of sites stitched till L2 in Bihar",
+    "error category of 0456_BR and 0789_BR", "region wise count of sites stitched till L2 in Bihar",
     "sites with the largest PCM path in Bihar", "error categories except MISSING_AGW in Bihar",
 ])
 @pytest.mark.anyio

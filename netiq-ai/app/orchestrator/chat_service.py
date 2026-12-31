@@ -50,6 +50,7 @@ from app.orchestrator.aggregation import (PERIODS, VENDORS, Aggregation, _and, _
 from app.orchestrator.entities import _CANONICAL_VENDORS, extract_entities_deterministic
 from app.orchestrator import result_filter
 from app.orchestrator.intent_understanding import IntentUnderstandingService
+from app.orchestrator.plain_conditions import in_report_words, no_such_list
 from app.orchestrator.planner import PlanValidationError, default_orchestration_planner, unavailable_reason
 from app.orchestrator.query_normalizer import close_words, normalize_query
 from app.orchestrator.screen_columns import card_columns, screen_columns, table_headers
@@ -68,6 +69,7 @@ from src.adapters.netiq_http.client import (
     SearchNotAppliedError,
 )
 from src.adapters.netiq_http.response_adapters import MalformedResponseError, NetiqReportError
+from src.observability import sql_log
 from src.observability.audit import audit_log
 from src.schemas.chat import (
     ChatRequest,
@@ -1644,6 +1646,10 @@ class ChatService:
 
     async def process_chat(self, request: ChatRequest, user: UserContext) -> ChatResponse:
         """API first. A data question no NETIQ report could answer goes to the SQL Agent (read-only database)."""
+        with sql_log.of_question(request.query, user.username):
+            return await self._answer(request, user)
+
+    async def _answer(self, request: ChatRequest, user: UserContext) -> ChatResponse:
         request = request.model_copy(update={"session_id": request.session_id or f"session-{uuid.uuid4().hex[:10]}"})
         refined = await self._refine_reply(request, user)  # "only Nokia", "hide vendor": cut the answer shown
         if refined is not None:
@@ -1738,7 +1744,7 @@ class ChatService:
         t0 = time.perf_counter()
         session_id = request.session_id or f"session-{uuid.uuid4().hex[:10]}"
         # Slang, short forms and typos become plain words for every step below
-        said = normalize_query(request.query)
+        said = in_report_words(normalize_query(request.query))
         request = request.model_copy(update={"query": dashboard.in_netiqs_words(said, _without_circles(said, circles_in_text(said)))})
         query = request.query
         q_lower = query.lower()
@@ -2655,6 +2661,10 @@ class ChatService:
                     "records: they wouldn't match what you asked. Ask for the report itself, like 'MW capacity hops "
                     "in Bihar', and use the filter box above the table to narrow it down.",
                     filters={"circle": authorized_circle} if authorized_circle else None)
+            if not any(c.operator in ("IS_EMPTY", "IS_NOT_EMPTY") for c in conds) and not _KNOWLEDGE_QUESTION.search(report_question) and (
+                    unknown := no_such_list(report_question)):  # "sites that don't have boards": never every site instead
+                return self._selector_reply(request, session_id, t0, "NO_MATCH", unknown,
+                                            filters={"circle": authorized_circle} if authorized_circle else None)
             sel = default_report_selector.select_report(report_question)
             if sel.domain_choice:
                 ready = [c for c in sel.candidate_ids if _can_fetch(c, "*" in {p.strip() for p in permitted_circles})]

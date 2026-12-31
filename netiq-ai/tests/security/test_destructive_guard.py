@@ -1,6 +1,7 @@
 """A user's request can't delete or change the database: refused in words, and again at the account."""
 
 import re
+import sqlite3
 from pathlib import Path
 
 import pytest
@@ -82,6 +83,55 @@ def test_an_account_that_can_write_runs_nothing(monkeypatch):
         read_only.run_read_only(sql, ADMIN, connect=Conn)
     assert ran == ["SET TRANSACTION READ ONLY", read_only.UNSAFE_PRIVILEGES_SQL]
     assert "read-only" in read_only.blocked_reply(err.value, ADMIN)
+
+
+# The server's login DEV_READ on 31 Dec: 6 privileges every login there gets through PUBLIC, and 2 tables of its own
+DEV_READ = {"session_privs": ["CREATE SESSION", "SET CONTAINER", "ANALYZE ANY DICTIONARY", "CREATE ANY JOB", "CREATE ANY PROCEDURE",
+                              "CREATE ANY TABLE", "EXECUTE ANY CLASS", "EXECUTE ANY PROGRAM"],
+            "user_tables": ["API_DETAIL_DATA", "TEMP_ROUTEINFO_DATA"], "user_tab_privs_recd": ["SELECT", "EXECUTE"]}
+
+
+def _run_as(monkeypatch, **more):
+    """A query with a login that has DEV_READ's rights and `more`: the real account check runs, on SQLite."""
+    monkeypatch.setattr(read_only.settings, "live_sql_execution_enabled", True)
+    db = sqlite3.connect(":memory:")
+    for view, columns in (("session_privs", "privilege"), ("user_tables", "table_name"), ("user_tab_privs_recd", "privilege, table_name"),
+                          ("role_tab_privs", "privilege, table_name, role"), ("session_roles", "role")):
+        db.execute(f"CREATE TABLE {view} ({columns})")
+        for value in DEV_READ.get(view, []) + more.get(view, []):
+            db.execute(f"INSERT INTO {view} VALUES (?{', ?' * columns.count(',')})", (value, "NODE_DATA", "CONNECT")[:columns.count(",") + 1])
+    db.execute("INSERT INTO session_roles VALUES ('CONNECT')")
+
+    class Conn:
+        call_timeout, description, rows = 0, [("CELL_ID",)], []
+
+        def cursor(self):
+            return self
+
+        def execute(self, sql, params=None):
+            self.rows = db.execute(sql).fetchall() if sql == read_only.UNSAFE_PRIVILEGES_SQL else [("C1",)]
+
+        def fetchmany(self, n):
+            return self.rows[:n]
+
+        def close(self):
+            pass
+
+    return read_only.run_read_only("SELECT cell_id FROM cell4g_data FETCH FIRST 5 ROWS ONLY", ADMIN, connect=Conn).rows
+
+
+def test_the_servers_login_may_run_queries(monkeypatch):
+    assert _run_as(monkeypatch) == [("C1",)]
+
+
+@pytest.mark.parametrize("more, named", [
+    ({"user_tables": ["CELL4G_DATA"]}, "owns table CELL4G_DATA"), ({"user_tables": ["API_DETAIL_DATA_2"]}, "owns table API_DETAIL_DATA_2"),
+    ({"session_privs": ["DROP ANY TABLE"]}, "system privilege DROP ANY TABLE"), ({"session_privs": ["CREATE TABLE"]}, "system privilege CREATE TABLE"),
+    ({"user_tab_privs_recd": ["DELETE"]}, "DELETE on NODE_DATA"), ({"role_tab_privs": ["UPDATE"]}, "UPDATE on NODE_DATA")])
+def test_one_more_right_and_the_servers_login_is_refused(monkeypatch, more, named):
+    with pytest.raises(read_only.UnsafeAccountError) as err:
+        _run_as(monkeypatch, **more)
+    assert str(err.value) == f"The Oracle account is not read-only: {named}"
 
 
 SCRIPT = Path(__file__).resolve().parents[2] / "deploy" / "oracle_read_only_user.sql"

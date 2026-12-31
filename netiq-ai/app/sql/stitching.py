@@ -14,6 +14,9 @@ from src.schemas.sql_registry import SQLFilterSpec
 from src.session.identity import circles_in_text
 
 TABLE = "STITCHING_LINEAR_DATA"
+CIRCLES_SQL = f"SELECT DISTINCT CIRCLE FROM {TABLE} FETCH FIRST 100 ROWS ONLY"  # it holds only some (31 Dec, server: BR and RJ)
+VENDORS = ("nokia", "ericsson", "huawei", "zte", "samsung")
+_VENDOR = r"\b(?:vendors?|manufacturers?|oems?)\b"
 
 ERRORS = ("BLANK_GATEWAY_AND_VLAN", "BLANK_GATEWAY_IP", "BLANK_VLAN", "NO_TX_NODE", "NO_VLAN_ON_MW_PORT", "NO_VLAN_ON_WIRELINE_SITE",
           "MW_CHAIN_NO_WIRELINE", "UBR_CHAIN_NO_WIRELINE", "FTTH_CHAIN_NO_WIRELINE", "MW_LINK_NOT_FOUND", "UBR_LINK_NOT_FOUND",
@@ -36,10 +39,12 @@ _SHOWN = (
     (r"\blast\s+miles?\b", ("LAST_MILE",)),
     (r"\bagw\b(?:\s+(?:sites?|nodes?))?", ("AGW_SITE", "AGW_NODE")),
     (r"\b(?:l2|access)\s*pops?\b", ("L2_POP",)),
+    (_VENDOR, ("VENDOR",)),
 )
 _GROUPS = (("ERROR_CATEGORY", r"error[\s_]*(?:categor(?:y|ies)|types?|codes?)|errors?"), ("LAST_MILE", r"last\s+miles?"),
            ("TECHNOLOGY", r"technolog(?:y|ies)|tech"), ("CIRCLE", r"circles?"), ("STITCHING_STATUS", r"(?:stitching\s+)?status(?:es)?"),
-           ("AGW_SITE", r"agws?(?:\s+sites?)?"), ("L2_POP", r"(?:l2|access)\s*pops?"))
+           ("AGW_SITE", r"agws?(?:\s+sites?)?"), ("L2_POP", r"(?:l2|access)\s*pops?"),
+           ("VENDOR", r"vendors?|manufacturers?|oems?"))
 _ALWAYS_FILLED = {"TECHNOLOGY", "CIRCLE", "STITCHING_STATUS"}
 _PLANES = (("UPLANE", r"\bu(?:ser)?[\s-]?plane\b"), ("CPLANE", r"\bc(?:ontrol)?[\s-]?plane\b"), ("MPLANE", r"\bm(?:anagement)?[\s-]?plane\b"))
 _LAST_MILE_IS = r"\blast\s+mile\s*(?:is|=|as|on|over|via|type)?\s*(mw|microwave|ubr|ftth|pop)\b|\b(mw|microwave|ubr|ftth|pop)\s+last\s+mile\b"
@@ -78,6 +83,15 @@ def asks(question: str, circles_of: Callable[[str], list[str]] = circles_in_text
         _NUMBER.search(question) or re.search(_ID, question, re.I) or circles_of(question)))
 
 
+def table_of(column: str) -> str:
+    """The vendor is no column of this table: it is the vendor of the row's RAN node."""
+    return "NODE_DATA" if column == "VENDOR" else TABLE
+
+
+def names_vendor(question: str) -> bool:
+    return bool(re.search(rf"{_VENDOR}|\b(?:{'|'.join(VENDORS)})\b", question, re.I))
+
+
 @dataclass(frozen=True)
 class Reading:
     filters: tuple[SQLFilterSpec, ...]
@@ -102,7 +116,7 @@ def read(question: str) -> Reading:
         return found
 
     def add(column: str, operator: str, value: object = None) -> None:
-        filters.append(SQLFilterSpec(object_name=TABLE, column_name=column, operator=operator, value=value,
+        filters.append(SQLFilterSpec(object_name=table_of(column), column_name=column, operator=operator, value=value,
                                      bind_name=None if value is None else column.lower()))
 
     codes = {c.upper() for c in re.findall(_CODE, text, re.I)}
@@ -136,6 +150,10 @@ def read(question: str) -> Reading:
     techs = tuple(dict.fromkeys(t.upper() for t in re.findall(r"\b[245]g\b", text, re.I)))
     if techs:
         add("TECHNOLOGY", "=", techs)
+
+    vendors = tuple(v.upper() for v in VENDORS if take(rf"\b{v}\b"))
+    if vendors:
+        add("VENDOR", "UPPER_TRIM_EQ", vendors)
 
     groups = [column for column, name in _GROUPS if take(
         rf"\b(?:{name})[\s-]*wise\b|\b(?:by|per|each|every)\s+(?:{name})\b|\b(?:top(?:\s+\d+)?|most\s+common)\s+(?:{name})\b"

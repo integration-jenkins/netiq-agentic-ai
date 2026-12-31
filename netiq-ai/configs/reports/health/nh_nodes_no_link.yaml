@@ -1,7 +1,7 @@
 id: NH_NODES_NO_LINK
-name: RAN - Nodes With No Link
-description: RAN nodes with no transmission link (Network Health).
-domain: RAN
+name: MW / UBR - Nodes With No Link
+description: MW and UBR nodes with no transmission link (Network Health).
+domain: MW
 report_code: node-discovery
 file_path: configs/reports/health/nh_nodes_no_link.yaml
 source_provenance:
@@ -25,6 +25,8 @@ api:
   request_dto: NetworkHealthReportRequest
   body_extra:
     auditSubCategory: NODE WITH NO LINK
+    filters:
+      subCategory: ALL  # NETIQ keeps this list for MW and UBR nodes only; without a type it looks among the RAN nodes and sends 0
   paged: true
   page_size: 50
   read_only: true

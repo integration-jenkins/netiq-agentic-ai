@@ -28,7 +28,8 @@ then the `X-Session-ID` header). Calling the chatbot directly means doing those 
 - One read-only SELECT per query, checked by the SQL guard; circle access enforced; row and time limits.
 - The Oracle account check now ignores: ANALYZE ANY DICTIONARY, CREATE ANY JOB, CREATE ANY PROCEDURE,
   CREATE ANY TABLE, EXECUTE ANY CLASS, EXECUTE ANY PROGRAM. These weaken the account; ask the DBA
-  to review and revoke them from PUBLIC.
+  to review and revoke them from PUBLIC. It also accepts two tables the account owns: API_DETAIL_DATA
+  and TEMP_ROUTEINFO_DATA. Any other table, privilege or write grant still stops every query.
 
 ## Before deploying
 - Only the Java server may reach port 8000 (`/auth/debug/*` has no authentication).

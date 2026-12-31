@@ -94,6 +94,7 @@ class ApprovedRelationship(BaseModel):
     join_type: str = "INNER"
     cardinality: str = "MANY_TO_ONE"
     business_purpose: str
+    same_circle: bool = False  # joined by a node's name, which another circle can have too: the circles must match as well
     circle_scope_rule: str = "Both sides must satisfy authorized circle scope where applicable."
     expected_grain: str = ""
     deduplication_note: str | None = None
@@ -304,6 +305,7 @@ class SQLAgentResult(BaseModel):
     live_execution: bool = False
     # Steps 8-10 (SQLAgent.run): the read-only run on Oracle, only while LIVE_SQL_EXECUTION_ENABLED is on
     execution_status: str = "NOT_RUN"  # NOT_RUN | EXECUTION_OFF | EXECUTED | FAILED
+    execution_error: str | None = None  # the database's own words, for the log: never shown to the user
     columns: list[str] = Field(default_factory=list)
     rows: list[list[Any]] = Field(default_factory=list)
     truncated: bool = False  # Oracle had more rows than the row limit

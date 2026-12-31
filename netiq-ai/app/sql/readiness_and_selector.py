@@ -6,7 +6,7 @@ import re
 from functools import lru_cache
 from typing import Iterable
 
-from app.sql import distinct_values, stitching
+from app.sql import both_types, distinct_values, stitching
 from app.sql.registry import UnifiedSchemaRegistry, get_schema_registry
 from src.schemas.intent import (
     CANONICAL_GEOGRAPHIC_CIRCLES,
@@ -119,6 +119,8 @@ def _detect_domain(question: str, intent_result: IntentResult | None) -> str:
     q = question.lower()
     if stitching.about(question):  # first: "last mile is UBR" is no question about UBR links
         return "Stitching"
+    if both_types.asks(question):
+        return "MW"
     if intent_result and intent_result.entities.domains:
         for d in intent_result.entities.domains:
             dl = d.lower()
@@ -255,7 +257,10 @@ def _select_mw_objects_and_columns(
                  "NODE_IP_ADDRESS", "SW_VERSION", "NODE_CATEGORY", "STATUS")
     objs: list[str]
     cols: dict[str, tuple[str, ...]] = {}
-    if has_board:
+    if both_types.asks(question):
+        report_id, objs = "mw-links", both_types.tables(question)
+        cols["TR_LINK_MW_DATA"] = ("ID", "CIRCLE", "LINK_ID", "NODE_CATEGORY", "NODE1_DATA", "NODE2_DATA", "STATUS")
+    elif has_board:
         report_id, objs = "mw-boards", ["BOARD_MW_DATA", "NODE_MW_DATA"] if has_node else ["BOARD_MW_DATA"]
         cols["BOARD_MW_DATA"] = ("ID", "CIRCLE", "NODE_DATA", "NODE_ID", "NODE_NAME", "BOARD_NAME", "BOARD_TYPE",
                                  "VENDOR", "SERIAL_NUMBER", "STATUS")
@@ -284,10 +289,14 @@ def _select_stitching_columns(
     intent_result: IntentResult | None,
     registry: UnifiedSchemaRegistry,
 ) -> tuple[str | None, list[str], dict[str, tuple[str, ...]], list[ApprovedRelationship], str | None]:
-    """The stitching result table with all its columns: one row per RAN node of a site and technology."""
+    """The stitching result table with all its columns: one row per RAN node of a site and technology. A vendor is on that node."""
     meta = registry.get_object(stitching.TABLE)
+    objs, rels = [stitching.TABLE], []
     cols = {stitching.TABLE: tuple(meta.columns) if meta else ()}
-    return _keep_real_columns(question.lower(), "stitching-linear", [stitching.TABLE], cols, [], registry)
+    if stitching.names_vendor(question) and (rel := registry.find_relationship(stitching.TABLE, "NODE_DATA")):
+        objs, rels = [stitching.TABLE, "NODE_DATA"], [rel]
+        cols["NODE_DATA"] = ("CIRCLE", "NODE_ID", "VENDOR", "STATUS")
+    return _keep_real_columns(question.lower(), "stitching-linear", objs, cols, rels, registry)
 
 
 def _keep_real_columns(
@@ -382,7 +391,8 @@ def _cached_focused_ddl(
         lines.append("-- Approved Joins:")
         for r in reg.relationships:
             if r.relationship_id in rel_ids:
-                lines.append(f"--   {r.left_object}.{r.left_column} = {r.right_object}.{r.right_column} ({r.business_purpose})")
+                lines.append(f"--   {r.left_object}.{r.left_column} = {r.right_object}.{r.right_column}"
+                             + (f" AND {r.left_object}.CIRCLE = {r.right_object}.CIRCLE" if r.same_circle else "") + f" ({r.business_purpose})")
     if rule_ids:
         rule_list = [r for r in reg.business_rules if r.rule_id in rule_ids]
         must = [r for r in rule_list if "current rows" in r.title.lower()]

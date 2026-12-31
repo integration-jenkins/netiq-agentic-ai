@@ -106,9 +106,10 @@ _EXTRA_WORDS: dict[str, tuple[str, ...]] = {
                                      "txn site without gps"),
     "DASH_RAN_MATCHED_SITES": ("ran site with txn", "ran with txn"),
     "DASH_HARDWARE_MISSING_SERIAL": ("without serial number", "no serial number", "missing serial number", "serial number missing"),
-    "AUDIT_DUPLICATE_2G_CELL": ("2g duplicate cell", "duplicate 2g cell"),
-    "AUDIT_DUPLICATE_4G_CELL": ("4g duplicate cell", "duplicate 4g cell"),
-    "AUDIT_DUPLICATE_5G_CELL": ("5g duplicate cell", "duplicate 5g cell"),
+    "AUDIT_DUPLICATE_2G_CELL": ("2g duplicate cell", "duplicate 2g cell", "duplicate cell"),  # "duplicate cell" alone: which of the three?
+    "AUDIT_DUPLICATE_4G_CELL": ("4g duplicate cell", "duplicate 4g cell", "duplicate cell"),
+    "AUDIT_DUPLICATE_5G_CELL": ("5g duplicate cell", "duplicate 5g cell", "duplicate cell"),
+    "AUDIT_DUPLICATE_EQUIPMENT": ("duplicate equipment", "duplicate hardware"),
     # NETIQ's own smart shortcuts on its home screen, worded as NETIQ words them
     # ...and the audit summary NETIQ's dashboard shows ("latest audit result for RAN in Gujarat")
     "RAN_AUDIT_INSIGHTS": ("critical anomalies", "anomalies", "anomaly", "audit insight", "top audit issue",
@@ -212,7 +213,7 @@ _STITCHED_LIST = re.compile(r"\bstit?ched\b.*\b(?:services?|sites?|paths?)\b|\b(
 # "unresolved sites in Punjab", "sites that are partial": statuses only NETIQ's stitching has, so the word itself is not needed
 STITCH_STATUS_LIST = re.compile(
     r"^(?!.*\b(?:gps|parameters?|cells?|nodes?|boards?|hardware|upgrade|audits?|issues?|ip|links?|names?|locations?)\b)(?=.*(?:"
-    r"\b(?:partial(?:ly)?|unresolved)\s+(?:sites?|services?|paths?)\b|\b(?:sites?|services?|paths?)\s+(?:\w+\s+){0,2}(?:partial|unresolved)\b"
+    r"\b(?:partial(?:ly)?|unresolved)\s+(?:[245]g\s+)?(?:sites?|services?|paths?)\b|\b(?:sites?|services?|paths?)\s+(?:\w+\s+){0,2}(?:partial|unresolved)\b"
     r"|\bsuggested\s+(?:services?|paths?)\b|\b(?:services?|paths?)\s+(?:\w+\s+){0,2}suggested\b))"
     # and the lists NETIQ's Stitching page opens itself
     r"|\bedge\s+rout\w+\s+(?:discrepanc|issue|problem)|\bedge\s+vlans?\s+mis-?match|\bun-?assigned\s+(?:service\s+)?node\s+identifiers?\b"
@@ -337,6 +338,12 @@ class ReportSelector:
         asks for that report, not for an "is empty" condition on another report."""
         _, keys, _ = self._get_index()
         return {rep for rep, k in keys.items() if any(re.search(r"\b(?:missing|without|no)\b", w) for w in k)}
+
+    def names_missing_list(self, question: str) -> bool:
+        """The question already has NETIQ's words for a list of something missing ("txn sites without gps", "no gateway")."""
+        report, said = self.select_report(question).report_id, f" {' '.join(_words(question))} "
+        return report in self.missing_value_reports() and not report.startswith("AI_") and any(
+            " " in k and f" {k} " in said and re.search(r"\b(?:missing|without|no)\b", k) for k in self._get_index()[1][report])
 
     def select_report(self, query: str) -> ReportSelectionResult:
         """Deterministically match user query to verified report in catalog."""

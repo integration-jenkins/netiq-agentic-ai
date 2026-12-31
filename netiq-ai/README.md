@@ -146,7 +146,7 @@ What it does
 - One line per NETIQ API call in `tools.log`: report, mode, circle, rows returned, and time taken, or the error.
 - Audit trail in `audit.log`: successful and failed logins, logouts, and requests refused with 401 or 403.
 - Errors: every warning and error is also copied to `errors.log`. A crash is written with its full stack trace. The user gets a short 500 reply that includes the request ID, so a complaint can be traced.
-- Never logged: passwords, tokens, cookies, session IDs and API keys. They are replaced with `[REDACTED]` wherever they appear, even inside a URL or an error message. The question text is not logged either, only its length. Library lines that print full URLs are switched off, because the NETIQ login can send the password in the URL.
+- Never logged: passwords, tokens, cookies, session IDs and API keys. They are replaced with `[REDACTED]` wherever they appear, even inside a URL or an error message. The question text is not logged either, only its length; the one exception is `sql_queries.log`, which shows the question next to its SQL. Library lines that print full URLs are switched off, because the NETIQ login can send the password in the URL.
 - Format: each line in a file is one JSON object with the same core fields: `timestamp`, `level`, `module`, `event`, `request_id`, plus that event's own fields. The console shows a short, readable version.
 - Old files: at midnight each file starts fresh. The old one is kept with the date added to its name. Old files are never deleted automatically; clearing them is a manual decision.
 
@@ -160,6 +160,7 @@ Log files
 | `agents.log` | orchestrator and agents (empty until they are built) |
 | `database.log` | chat database failures and clean-ups |
 | `audit.log` | logins, logouts, refused requests |
+| `sql_queries.log` | every query the SQL Agent wrote: the question, the SQL, the rows and the time it took, as plain text |
 | `errors.log` | a copy of every warning and error |
 | `app.log` | everything else, including server start and stop |
 
@@ -1700,3 +1701,34 @@ This matters only where live SQL is switched on (`LIVE_SQL_EXECUTION_ENABLED=tru
 - **Stitching services by technology:** an answer about 4G or 5G services no longer ends with "and 0 Abis", because Abis belongs to 2G only.
 - Files: `app/llms/column_conditions.py`, `app/orchestrator/chat_service.py`, `app/orchestrator/stitching_page.py`, `scripts/eval_retrieval.py`.
 - Tests: `tests/workflow/test_free_conditions.py`, `tests/unit/test_retrieval_measures.py`.
+
+## Lists Asked in Plain Words (31 Dec)
+
+- **The problem:** "MW node with no links" opened the right list, but "how many MW nodes in Bihar don't have MW links" showed all the links instead.
+- **Now:** the same thing in everyday words opens NETIQ's own list: "nodes that don't have any link", "nodes jinka link nahi hai", "sites without
+  coordinates", "cells jinme TAC nahi hai", "IPs used by more than one node", "links whose frequency is not as per plan".
+- **No sentence list to keep up:** the lists are read from the report names, so a new "X Missing Y" report works as well. Other words for the same thing
+  (coordinates for GPS, sector for cell) are in `configs/slang.yaml`, under `same_thing`.
+- **No such list in NETIQ:** for "sites that don't have boards" the chat says so. It never shows every site instead.
+- **MW and UBR nodes with no link:** the report asked NETIQ for the wrong node type and got 0 records. It now asks for MW and UBR nodes.
+- Files: `app/orchestrator/plain_conditions.py`, `app/orchestrator/chat_service.py`, `app/llms/report_selector.py`, `configs/slang.yaml`,
+  `configs/reports/catalog.yaml`, `configs/reports/health/nh_nodes_no_link.yaml`.
+- Tests: `tests/workflow/test_plain_conditions.py`.
+
+## SQL Agent: Two More Questions, Its Own Log, and the Server's Login (31 Dec)
+
+- **Sites with both MW and UBR links:** "which sites in Bihar have both MW and UBR links" is answered now. Before, the SQL Agent looked at one table
+  where the answer needs two.
+- **Vendor of stitched sites:** "vendor wise count of sites stitched till L2 in Bihar" takes the vendor from the site's RAN node. Sites whose vendor isn't
+  known are left out, and the answer says so.
+- **Circles with stitching data:** the table of stitching errors and paths holds only some circles. For a circle without data the chat says it isn't
+  available yet and names the circles that have it, instead of answering 0. The circles are read from the table, so a new one needs no change here.
+- **`logs/sql_queries.log`:** for each question that reached the SQL Agent, the SQL it wrote, how many rows came back, how long the SQL took and how long the
+  full answer took. A failed or refused query is there too, with the reason.
+- **The server's database login:** the chat runs no query with a login that could change data. Two tables that the server's login owns
+  (`API_DETAIL_DATA`, `TEMP_ROUTEINFO_DATA`) are accepted now, next to the 6 rights accepted earlier the same day. Any other table or right still stops every
+  query. The chat itself can neither read nor change those two tables.
+- Files: `app/agents/sql_agent.py`, `app/sql/both_types.py`, `app/sql/stitching.py`, `app/sql/planner.py`, `app/sql/readiness_and_selector.py`,
+  `src/observability/sql_log.py`, `src/adapters/oracle/read_only.py`, `src/schemas/sql_registry.py`, `configs/logging.yaml`, `configs/sql_domains/ran.yaml`.
+- Tests: `tests/unit/test_sql_two_tables.py`, `tests/unit/test_stitching_circles.py`, `tests/unit/test_stitching_database.py`,
+  `tests/workflow/test_sql_query_log.py`, `tests/security/test_destructive_guard.py`.

@@ -95,3 +95,24 @@ vocabulary: [show, list, give, count, total, number, many, compare, comparison, 
 never_change: [netiq, enodeb, gnodeb, nodeb, sran, ftth, cplane, uplane, earfcn, kitne, kitna, kitni, dikhao,
   dikha, batao, bata, nahi, nahin, mujhe, chahiye, sabhi, karo, kardo, wale, wala, wali, phir, iska, iski,
   iske, uska, uski, uske, inka, unka, wahi, wohi, yahi]
+
+# Other words for what NETIQ's lists say is missing, and for the records they hold ("Sites With No GPS": also "sites without
+# coordinates"). The left side is the word in the report's name, one of it. Used by app/orchestrator/plain_conditions.py.
+same_thing:
+  gps: [gps coordinates, gps location, coordinate, lat long, latitude and longitude, latitude or longitude, location]
+  name: [naam]
+  cell: [sector]
+  gateway: [gateway ip, gw]
+  vlan: [vlan id]
+  tac: [tracking area code, tac id]
+  lac: [location area code, lac id]
+  earfcn: [erfcn]
+  serial number: [serial no, sr no, serial]
+  hardware info: [hardware information, hardware details, hardware data]
+  abis ip: [abis]
+  m-plane ip: [m plane, management plane ip, management plane]
+  u-plane ip: [u plane, user plane ip, user plane]
+  c-plane ip: [c plane, control plane ip, control plane]
+  ip: [ip address]
+  link: [hop]
+  hardware: [board, module, equipment]

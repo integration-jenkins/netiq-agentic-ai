@@ -30,12 +30,15 @@ class UnsafeAccountError(Exception):
 
 # Anything this returns lets the account write. SET TRANSACTION READ ONLY does not stop DROP or TRUNCATE (DDL commits
 # first), and a table's owner can always drop it, so the account itself has to be unable to.
+# Accepted for the server's login DEV_READ (31 Dec): the 6 privileges from ANALYZE ANY DICTIONARY on, which PUBLIC gives every login
+# there, and its own 2 tables. For these only the SQL guard stands in the way: it lets nothing but a SELECT on approved tables pass.
 UNSAFE_PRIVILEGES_SQL = """
 SELECT 'system privilege ' || privilege FROM session_privs WHERE privilege NOT IN
   ('CREATE SESSION', 'ALTER SESSION', 'SET CONTAINER', 'SELECT ANY TABLE', 'READ ANY TABLE', 'SELECT ANY DICTIONARY',
    'ANALYZE ANY DICTIONARY', 'CREATE ANY JOB', 'CREATE ANY PROCEDURE', 'CREATE ANY TABLE', 'EXECUTE ANY CLASS',
    'EXECUTE ANY PROGRAM')
 UNION ALL SELECT 'owns table ' || table_name FROM user_tables
+  WHERE table_name NOT IN ('API_DETAIL_DATA', 'TEMP_ROUTEINFO_DATA')
 UNION ALL SELECT privilege || ' on ' || table_name FROM user_tab_privs_recd
   WHERE privilege IN ('INSERT', 'UPDATE', 'DELETE', 'ALTER', 'INDEX', 'REFERENCES')
 UNION ALL SELECT privilege || ' on ' || table_name FROM role_tab_privs

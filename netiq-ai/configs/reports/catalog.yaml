@@ -1158,8 +1158,8 @@ reports:
   production_eligible: false
   verification_status: SOURCE_DERIVED
 - id: NH_NODES_NO_LINK
-  name: RAN - Nodes With No Link
-  domain: RAN
+  name: MW / UBR - Nodes With No Link
+  domain: MW
   report_code: node-discovery
   folder: health
   file_path: configs/reports/health/nh_nodes_no_link.yaml
